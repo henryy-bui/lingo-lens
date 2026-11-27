@@ -47,17 +47,56 @@ function isSentenceEnd(text, i) {
   let j = i + 1;
   while (j < text.length && /["'”’)\]]/.test(text[j])) j++;
   if (j >= text.length) return true;
-  if (!/\s/.test(text[j])) return false; // "3.5", "e.g.x", "U.S"
+  // "3.5", "e.g.x" and "U.S" go on, but "end.Next" is a new sentence whose space the PDF left out.
+  if (!/\s/.test(text[j])) return /\p{Lu}\p{Ll}/u.test(text.slice(j, j + 2)) && /\p{Ll}{2}$/u.test(text.slice(0, i));
   while (j < text.length && /\s/.test(text[j])) j++;
   if (j >= text.length) return true;
   return !/\p{Ll}/u.test(text[j]); // "e.g. this" is not a new sentence
 }
 
+/**
+ * Finds paragraph edges in a PDF text layer, which has positioned lines but no paragraphs.
+ * Takes the on-screen box and text of each run in reading order, and returns what goes before
+ * each run: a block break where a new paragraph, heading, caption, column, list item or table
+ * cell starts, a space where the PDF left one out between runs on a line, and '' otherwise.
+ */
+export function layoutSeparators(runs) {
+  const size = (r) => r.bottom - r.top;
+  const sameLine = (a, b) => Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < Math.min(size(a), size(b)) * 0.5;
+
+  // The usual gap between lines on this page, so double spaced text is not split at every line.
+  // Taken from the lower third: pages with short paragraphs have many paragraph gaps too.
+  const gaps = [];
+  for (let i = 1; i < runs.length; i++) {
+    const a = runs[i - 1];
+    const b = runs[i];
+    if (!sameLine(a, b) && b.top >= a.top) gaps.push(b.top - a.bottom);
+  }
+  gaps.sort((x, y) => x - y);
+  const lineGap = gaps.length ? gaps[Math.floor(gaps.length * 0.3)] : 0;
+
+  return runs.map((run, i) => {
+    const prev = runs[i - 1];
+    if (!prev) return '';
+    const small = Math.min(size(prev), size(run));
+    const large = Math.max(size(prev), size(run));
+    const spaced = /\s$/.test(prev.text) || /^\s/.test(run.text);
+    if (sameLine(prev, run)) {
+      const gap = run.left - prev.right;
+      if (gap > small * 2.5) return BLOCK_BREAK; // a table cell or the next column
+      return gap > small * 0.2 && !spaced ? ' ' : '';
+    }
+    if (run.top < prev.top - small * 0.5) return BLOCK_BREAK; // back up the page: a new column
+    if (large > small * 1.25) return BLOCK_BREAK; // a heading, caption or footnote in another size
+    if (/^\s*(?:[•▪◦‣●■□➢✓-]|\(?\d{1,2}[.)])\s/.test(run.text)) return BLOCK_BREAK; // a list item
+    if (run.top - prev.bottom > Math.max(small * 0.6, lineGap + small * 0.4)) return BLOCK_BREAK; // paragraph spacing
+    return '';
+  });
+}
+
 /** Examples longer than this many words are shortened to the part around the saved word. */
 export const MAX_EXAMPLE_WORDS = 20;
 
-/* Three dots rather than one character: cleanPdfText normalises the character to three dots anyway. */
-const ELLIPSIS = '...';
 const countWords = (text) => text.split(/\s+/).filter(Boolean).length;
 
 /* Where a sentence can be cut: after , ; : and around dashes, or before a word that starts a new clause. */
@@ -111,8 +150,7 @@ function wordWindow(text, start, end, maxWords) {
 
 /**
  * Shortens a long sentence to the meaningful part around text[start, end): the clause that holds
- * the word plus neighbouring clauses that fit, then a word window as a last resort. Cut ends get
- * an ellipsis so the learner can see the sentence goes on.
+ * the word plus neighbouring clauses that fit, then a word window as a last resort.
  */
 export function shortenExample(text, start, end, maxWords = MAX_EXAMPLE_WORDS) {
   const source = String(text ?? '');
@@ -122,11 +160,8 @@ export function shortenExample(text, start, end, maxWords = MAX_EXAMPLE_WORDS) {
     growClauses(source, clausesOf(source, CONNECTOR_CUT, start, end), start, end, maxWords) ||
     wordWindow(source, start, end, maxWords);
   const piece = source.slice(part.from, part.to);
-  let out = piece.trim().replace(/^[,;:—–-]\s*/, '').replace(/\s*[,;:—–-]$/, '');
-  if (!out) return source.trim();
-  if (source.slice(0, part.from).trim()) out = `${ELLIPSIS} ${out}`;
-  if (source.slice(part.to).trim()) out = `${out} ${ELLIPSIS}`;
-  return out;
+  const out = piece.trim().replace(/^[,;:—–-]\s*/, '').replace(/\s*[,;:—–-]$/, '');
+  return out || source.trim();
 }
 
 /**
@@ -216,8 +251,7 @@ export function textFragmentUrl(pageUrl, example) {
   const url = String(pageUrl ?? '');
   const base = url.split('#')[0];
   if (!/^https?:\/\//i.test(base)) return url;
-  // A shortened example starts or ends with an ellipsis, which is not on the page.
-  const words = String(example ?? '').split(/\s+/).filter((word) => word && !/^(\.\.\.|…)$/.test(word));
+  const words = String(example ?? '').split(/\s+/).filter(Boolean);
   if (!words.length) return base;
   const encode = (text) => encodeURIComponent(text).replace(/-/g, '%2D');
   if (words.length <= 8) return `${base}#:~:text=${encode(words.join(' '))}`;

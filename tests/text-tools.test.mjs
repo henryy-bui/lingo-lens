@@ -7,6 +7,7 @@ import {
   cleanPdfText,
   extractSentence,
   findKnownTerms,
+  layoutSeparators,
   MAX_EXAMPLE_WORDS,
   shortenExample,
   looksLikePdfUrl,
@@ -97,14 +98,14 @@ test('looksLikePdfUrl recognises common PDF links', () => {
   assert.ok(!looksLikePdfUrl('chrome://settings'));
 });
 
-const words = (text) => text.split(' ').filter((w) => w !== '...').length;
+const words = (text) => text.split(' ').length;
 
-test('long examples keep the clause around the word and mark the cut with three dots', () => {
+test('long examples keep the clause around the word', () => {
   const text = 'In the last decade, researchers at several universities, who had been working independently on the problem for years, finally discovered that the protein folds in a predictable way when exposed to heat.';
-  assert.equal(around(text, 'predictable'), '... finally discovered that the protein folds in a predictable way when exposed to heat.');
+  assert.equal(around(text, 'predictable'), 'finally discovered that the protein folds in a predictable way when exposed to heat.');
   const start = around(text, 'researchers');
   assert.match(start, /^In the last decade, researchers/);
-  assert.match(start, / \.\.\.$/);
+  assert.match(start, /for years$/, 'no dots are added at the cut');
   assert.ok(words(start) <= MAX_EXAMPLE_WORDS);
 });
 
@@ -121,7 +122,7 @@ test('with no place to cut, the example keeps a window of words around the selec
   const start = text.indexOf('target');
   const example = shortenExample(text, start, start + 6);
   assert.ok(example.includes('target'));
-  assert.ok(example.startsWith('... ') && example.endsWith(' ...'));
+  assert.ok(!example.includes('...'));
   assert.equal(words(example), MAX_EXAMPLE_WORDS);
 });
 
@@ -132,7 +133,45 @@ test('short sentences and the selected phrase are never cut', () => {
   assert.ok(shortenExample(text, start, start + 'carry on with'.length, 8).includes('carry on with'));
 });
 
-test('a text fragment link ignores the three dots of a shortened example', () => {
-  const url = textFragmentUrl('https://example.com/a', '... the protein folds in a predictable way when exposed to heat.');
-  assert.equal(url, 'https://example.com/a#:~:text=the%20protein%20folds%20in,when%20exposed%20to%20heat.');
+test('a full stop with no space before a capitalised word still ends the sentence', () => {
+  const text = 'The results were clear.Further work is needed on the second dataset.';
+  assert.equal(around(text, 'second'), 'Further work is needed on the second dataset.');
+  assert.equal(around('Prices in the U.S. rose.', 'Prices'), 'Prices in the U.S. rose.');
+  assert.equal(around('We tested it, e.g.The demo and more.', 'tested'), 'We tested it, e.g.The demo and more.');
+});
+
+/* A PDF page as text runs: [text, left, top, right, bottom]. Body text is 12px high with 4px between lines. */
+const run = ([text, left, top, right, bottom]) => ({ text, left, top, right, bottom });
+
+test('layoutSeparators finds headings, paragraphs, columns, list items and table cells in a PDF layer', () => {
+  const runs = [
+    ['1 Introduction', 50, 40, 200, 58], // heading, larger font
+    ['Vocabulary grows through reading and', 50, 70, 400, 82],
+    ['listening every day', 50, 86, 220, 98], // the next line of the same paragraph
+    ['A new paragraph starts here', 50, 110, 330, 122], // 12px gap instead of 4px
+    ['• first point of a list', 50, 126, 300, 138],
+    ['Name', 50, 160, 90, 172],
+    ['Meaning', 300, 160, 380, 172], // a table cell on the same line, far right
+    ['Right column text', 450, 40, 650, 52], // back up the page: a new column
+    ['joined', 650, 40, 700, 52], // same line, touching: no space needed
+    ['word', 704, 40, 740, 52], // same line with a gap but no space in the text
+  ].map(run);
+  assert.deepEqual(layoutSeparators(runs), ['', BLOCK_BREAK, '', BLOCK_BREAK, BLOCK_BREAK, BLOCK_BREAK, BLOCK_BREAK, BLOCK_BREAK, '', ' ']);
+});
+
+test('layoutSeparators does not split double spaced text at every line', () => {
+  const runs = [0, 1, 2, 3].map((i) => run([`line ${i} of the same paragraph`, 50, 40 + i * 24, 400, 52 + i * 24]));
+  assert.deepEqual(layoutSeparators(runs), ['', '', '', '']);
+});
+
+test('in a PDF, a heading or a paragraph above is not part of the example', () => {
+  const runs = [
+    ['Methods', 50, 40, 140, 58],
+    ['We collected data from schools.', 50, 70, 380, 82],
+    ['Students read short stories every', 50, 94, 380, 106],
+    ['week with their teachers', 50, 110, 300, 122],
+  ].map(run);
+  const separators = layoutSeparators(runs);
+  const text = runs.map((r, i) => separators[i] + r.text + (i + 1 < runs.length && !separators[i + 1] ? '\n' : '')).join('');
+  assert.equal(around(text, 'stories'), 'Students read short stories every week with their teachers');
 });

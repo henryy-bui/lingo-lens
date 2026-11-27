@@ -2,7 +2,7 @@
  * Turns part of a web page (or a PDF.js text layer) into plain text with character offsets,
  * so a DOM selection can be mapped to a position in the text and its sentence found.
  */
-import { BLOCK_BREAK } from '../shared/text-tools.js';
+import { BLOCK_BREAK, layoutSeparators } from '../shared/text-tools.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJECT', 'SVG', 'CANVAS', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'VOCABTUBE-ROOT']);
 const BLOCK_TAGS = new Set([
@@ -15,9 +15,10 @@ const BLOCK_DISPLAYS = new Set(['block', 'list-item', 'table-cell', 'table', 'fl
 /**
  * Returns { text, offsetOf } for everything inside root. Line breaks become "\n" and the edges
  * between block elements become a block break, which sentence detection never crosses.
- * Pass { blockBreaks: false } for PDF.js text layers, whose elements are layout only, not paragraphs.
+ * Pass { blockBreaks: false, layout: true } for PDF.js text layers: their elements are layout only,
+ * so paragraph edges are worked out from where each line sits on the page instead.
  */
-export function textWithOffsets(root, { blockBreaks = true } = {}) {
+export function textWithOffsets(root, { blockBreaks = true, layout = false } = {}) {
   const parts = [];
   const starts = new Map();
   let offset = 0;
@@ -30,8 +31,10 @@ export function textWithOffsets(root, { blockBreaks = true } = {}) {
     acceptNode: (node) =>
       node.nodeType === Node.ELEMENT_NODE && SKIP_TAGS.has(node.nodeName.toUpperCase()) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   });
+  const before = layout ? layoutBreaksFor(root) : new Map();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node.nodeType === Node.TEXT_NODE) {
+      if (before.has(node)) push(before.get(node));
       starts.set(node, offset);
       push(node.data);
     } else if (node.nodeName === 'BR') {
@@ -50,6 +53,20 @@ export function textWithOffsets(root, { blockBreaks = true } = {}) {
     return text.length;
   };
   return { text, offsetOf };
+}
+
+/** For each text node in a PDF.js text layer, the separator to put before it (see layoutSeparators). */
+function layoutBreaksFor(root) {
+  const runs = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.data.trim()) continue;
+    const box = node.parentElement?.getBoundingClientRect();
+    if (!box || box.height <= 0) continue;
+    runs.push({ node, text: node.data, left: box.left, top: box.top, right: box.right, bottom: box.bottom });
+  }
+  const separators = layoutSeparators(runs);
+  return new Map(runs.map((run, i) => [run.node, separators[i]]).filter(([, sep]) => sep));
 }
 
 /** The nearest block element (paragraph, list item, table cell, and so on) that contains the whole range. */

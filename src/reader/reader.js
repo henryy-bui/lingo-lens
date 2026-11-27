@@ -374,7 +374,7 @@ function handleSelection(openDirectly) {
   if (!selected) return hideBubble();
 
   const page = Number(layer.closest('.page')?.dataset.pageNumber) || viewer.currentPageNumber;
-  const { text, offsetOf } = textWithOffsets(layer, { blockBreaks: false });
+  const { text, offsetOf } = textWithOffsets(layer, { blockBreaks: false, layout: true });
   const start = offsetOf(range.startContainer, range.startOffset);
   const end = layer.contains(range.endContainer) ? offsetOf(range.endContainer, range.endOffset) : start + rawText.length;
 
