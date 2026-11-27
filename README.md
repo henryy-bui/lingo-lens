@@ -26,6 +26,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Links back to the sentence.** For web pages, the Source column holds a link that opens the page and scrolls to the exact sentence, using Chrome's text fragment links.
 * **Review with spaced repetition.** A flashcard page shows the words that are due today, each with the real sentences you saved. Answer Again, Hard, Good or Easy, and each word comes back just before you would forget it. The number of words to review is shown on the toolbar icon.
 * **Mark words as known.** Words you already know leave your reviews and get a softer highlight, so the subtitles point you to the words you are still learning.
+* **Export to Anki or CSV.** Download your words with their meanings, examples and source links as Anki cards or as a spreadsheet file.
 * **Nothing is lost when you are offline.** If Google cannot be reached, or your sign in has expired, saves and review answers are kept on your computer and added to your sheet automatically later.
 
 ## Learning with YouTube
@@ -74,6 +75,10 @@ Dictionaries list every sense of a word, and they rarely know collocations such 
 2. Create an Amazon Bedrock API key. A short term key lasts up to 12 hours; a long term key lasts until it expires. The IAM identity behind it needs the `bedrock-mantle:CallWithBearerToken` and `bedrock-mantle:CreateInference` permissions.
 3. In the VocabTube popup, under **Meanings from context**, paste the key, choose your AWS region and model, and press **Save and test**. Chrome asks once for permission to reach Amazon Bedrock in that region.
 
+   Not every model is offered in every region. If Amazon Bedrock says the model does not exist (for example Claude Sonnet 5.5 in Singapore, `ap-southeast-1`), choose **Claude Sonnet 5.5, global routing**. Global routing sends the request on to a region that serves the model, at no extra price. To use another model, choose **Other model ID** and type the ID exactly as Amazon Bedrock lists it, for example `anthropic.claude-opus-4-8`.
+
+   VocabTube picks the Bedrock endpoint from the model ID. Plain IDs (`anthropic.`) go to `bedrock-mantle` and run in your region. Inference profile IDs (`global.`, `apac.`, `us.`, `eu.`, `jp.`, `au.` and similar) go to `bedrock-runtime`, which needs the `bedrock:CallWithBearerToken` and `bedrock:InvokeModel` permissions instead of the `bedrock-mantle` ones.
+
 **In the save form:**
 
 * When you pick a new word, Claude's meaning appears under the Meaning box and fills it in, together with the word type. Turn off **Explain automatically** in the popup if you prefer to ask only when you want to.
@@ -108,6 +113,21 @@ Each day you get every word that is due, plus a few new words in the order you s
 **Known words.** When a word is marked as known, it leaves your reviews, and its highlight in subtitles, transcripts and PDFs becomes a faint dotted line, so it no longer draws your eye. You can also mark a word as known in the save form: click a highlighted word, then **Mark as known**. The same button brings a word back into your reviews.
 
 **Offline and signed out.** Every save and every review answer is stored on your computer first. If Google cannot be reached, or your sign in has expired, VocabTube says so, keeps the change, and tries again every minute (and as soon as you are back online or sign in again). Saved words are highlighted straight away, even before they reach the sheet. The popup shows how many changes are waiting and has a **Sync now** button. Problems that waiting cannot fix, such as a sheet you no longer have edit access to, are shown to you right away instead.
+
+## Exporting to Anki or CSV
+
+Open the popup, choose a format under **Export**, and press **Download**. By default, words you marked as known are left out; untick the box to include them.
+
+**Anki cards** (`vocabtube-anki-<date>.txt`, for Anki 2.1.55 or newer). In Anki, choose **File**, then **Import**, and pick the file. Anki reads the settings from the file, so there is nothing to map:
+
+* Each word becomes a Basic card in a deck called **VocabTube**.
+* The front shows the word and its type. The back shows the meaning, every example with the word in bold, and links back to the videos and pages.
+* Cards are tagged `vocabtube`, with the word type (for example `phrasal_verb`) and `known` for known words.
+* Every word has a fixed ID, so when you import a newer export, Anki updates the cards you already have (new examples, edited meanings) and adds only the new words. Your Anki review history is kept.
+
+**CSV spreadsheet** (`vocabtube-<date>.csv`). One row per word with Word, Meaning, Type, Examples, Sources, Date Added, Status and Next Review. It opens directly in Excel, Numbers, LibreOffice and Google Sheets, with accents and Asian scripts intact. Examples and sources sit on separate lines inside their cells.
+
+Exports are read fresh from your Google Sheet, so they include every example. If Google cannot be reached, VocabTube exports the words saved on this computer instead and tells you that each word then has only its last few examples.
 
 ## Reading PDFs
 
@@ -256,6 +276,7 @@ src/ui/vocab-store.js       Live view of the cached vocabulary for extension pag
 src/popup/                  Sign in, sheet connection, review summary, sync status, PDF shortcuts and settings
 src/review/                 Flashcard review page
 src/shared/srs.js           Spaced repetition scheduling (a simplified SM-2)
+src/shared/export.js        Anki and CSV export files
 src/shared/common.js        Text normalisation and default settings shared by all parts
 src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word matching
 vendor/pdfjs/               PDF.js 4.10.38 (Apache License 2.0), unmodified
@@ -269,7 +290,7 @@ tests/                      Node tests with a fake Google Sheets backend
 There is no build step and there are no npm dependencies. Node 20 or newer is enough for the scripts and tests.
 
 ```
-npm test          Runs the vocabulary, review and sync tests against a fake Google Sheets API
+npm test          Runs the vocabulary, review, sync, export and AI tests with fake Google and Bedrock backends
 npm run icons     Redraws the icons
 npm run package   Creates vocabtube.zip for the Chrome Web Store
 ```
@@ -284,7 +305,7 @@ After you change any file, click the reload icon on the VocabTube card in `chrom
 * **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions. If you set up meanings from context, the word, its sentence and your language also go to Claude in Amazon Bedrock under your own AWS account.
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
 * **Phrases split across two lines** are saved correctly, but they are not highlighted on the page afterwards.
-* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. Access to Amazon Bedrock (`https://bedrock-mantle.<region>.api.aws`) is also optional, and Chrome asks for it only when you save your AI settings. The `alarms` permission lets VocabTube retry waiting changes and update the review count on the toolbar icon. Chrome does not show a warning for it.
+* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. Access to Amazon Bedrock (`https://bedrock-mantle.<region>.api.aws`, or `https://bedrock-runtime.<region>.amazonaws.com` for global routing) is also optional, and Chrome asks for it only when you save your AI settings. The `alarms` permission lets VocabTube retry waiting changes and update the review count on the toolbar icon. Chrome does not show a warning for it.
 * **Scope:** the `spreadsheets` scope is needed to edit a sheet you paste by link. Google treats it as a sensitive scope, so publishing the extension publicly requires Google's OAuth verification. For personal or team use, Testing mode with test users works well.
 
 ## Ideas for next steps
@@ -293,5 +314,4 @@ After you change any file, click the reload icon on the VocabTube card in `chrom
 * Colour words by how common they are, using a free word frequency list.
 * An option to open PDF links in the VocabTube Reader automatically.
 * Highlight saved words on any website, as the PDF reader already does.
-* Export to Anki or CSV, with the example sentences and source links.
 * Recognise word forms such as "running" and "ran" as the word "run".

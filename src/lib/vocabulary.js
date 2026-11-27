@@ -123,7 +123,8 @@ export async function disconnectSheet() {
 
 const clip = (text) => (text.length > CACHED_EXAMPLE_LENGTH ? `${text.slice(0, CACHED_EXAMPLE_LENGTH - 1)}…` : text);
 
-export function buildEntries(rows, columns) {
+/** With full: true every example and source is kept as written (for export). The cache keeps the last few. */
+export function buildEntries(rows, columns, { full = false } = {}) {
   const entries = [];
   rows.forEach((row, i) => {
     const word = cell(row, columns.word);
@@ -136,8 +137,9 @@ export function buildEntries(rows, columns) {
       meaning: cell(row, columns.meaning),
       type: cell(row, columns.type),
       examples: examples.length,
-      examplesText: examples.slice(-CACHED_EXAMPLES).map(clip),
-      sources: splitLines(cell(row, columns.source)).slice(-CACHED_EXAMPLES),
+      examplesText: full ? examples : examples.slice(-CACHED_EXAMPLES).map(clip),
+      sources: full ? splitLines(cell(row, columns.source)) : splitLines(cell(row, columns.source)).slice(-CACHED_EXAMPLES),
+      added: normalizeDate(cell(row, columns.added)) || cell(row, columns.added),
       status: normalizeStatus(cell(row, columns.status)),
       due: normalizeDate(cell(row, columns.due)),
       interval: normalizeInterval(cell(row, columns.interval)),
@@ -524,4 +526,28 @@ async function flushUnlocked() {
 /** Sends waiting changes to the sheet. Safe to call at any time. */
 export function syncOutbox() {
   return inSheetQueue(flushUnlocked);
+}
+
+/* ---------- export ---------- */
+
+/**
+ * Every word with all its examples and sources, for exporting to Anki or CSV. Reads the live sheet,
+ * with changes still waiting in the outbox on top. When Google cannot be reached, falls back to the
+ * cached words, which keep only the last few examples of each word (fromCache: true).
+ */
+export async function readAllEntries() {
+  const config = await getConfig();
+  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the VocabTube popup first.');
+  const key = sheetKey(config);
+  const { items } = await readOutbox();
+  try {
+    const { rows, columns } = await readSheet(config);
+    const entries = overlayOutbox(buildEntries(rows, columns, { full: true }), items, key, { maxExamples: Infinity });
+    return { entries, fromCache: false, sheetTitle: config.spreadsheetTitle };
+  } catch (err) {
+    if (!isTemporaryFailure(err)) throw err;
+    const { vocab } = await chrome.storage.local.get('vocab');
+    if (!vocab || vocab.sheetKey !== key) throw err;
+    return { entries: vocab.entries, fromCache: true, sheetTitle: config.spreadsheetTitle };
+  }
 }

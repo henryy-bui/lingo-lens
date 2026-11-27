@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { installChromeMock, createFakeSheets } from './fake-google.mjs';
 
 installChromeMock();
-const { connectSheet, saveEntry, resolveColumns, queueReviewUpdate, syncOutbox, refreshVocabulary } = await import('../src/lib/vocabulary.js');
+const { connectSheet, saveEntry, resolveColumns, queueReviewUpdate, syncOutbox, refreshVocabulary, readAllEntries } = await import('../src/lib/vocabulary.js');
 const { parseSheetUrl, colLetter, quoteSheet } = await import('../src/lib/sheets.js');
 const { normalizeTerm, normalizeSentence, cleanToken } = globalThis.LV;
 
@@ -315,4 +315,22 @@ test('an edited meaning saved while offline shows at once and reaches the sheet 
   globalThis.fetch = fake.fetch;
   await syncOutbox();
   assert.equal(fake.tab('Vocab')[1][1], 'bờ sông');
+});
+
+test('export reads every example from the sheet, and falls back to the cache when offline', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  for (let i = 1; i <= 5; i++) await saveEntry({ word: 'run', example: `Example number ${i}.`, source: `https://youtu.be/${i}` });
+
+  const live = await readAllEntries();
+  assert.equal(live.fromCache, false);
+  assert.equal(live.entries[0].examplesText.length, 5);
+  assert.equal(live.entries[0].sources.length, 5);
+  assert.match(live.entries[0].added, /^\d{4}-\d{2}-\d{2}$/);
+
+  globalThis.fetch = offline;
+  const cachedCopy = await readAllEntries();
+  assert.equal(cachedCopy.fromCache, true);
+  assert.equal(cachedCopy.entries[0].examplesText.length, 3, 'the cache keeps the last three examples');
 });

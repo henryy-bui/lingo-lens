@@ -21,8 +21,15 @@ function fakeBedrock(reply) {
   globalThis.fetch = async (url, options) => {
     const body = JSON.parse(options.body);
     calls.push({ url, headers: options.headers, body });
-    const { status = 200, json } = reply(body);
-    return { ok: status < 400, status, statusText: '', json: async () => json };
+    const { status = 200, json, headers = {} } = reply(body);
+    return {
+      ok: status < 400,
+      status,
+      statusText: '',
+      headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+      json: async () => json,
+      text: async () => JSON.stringify(json),
+    };
   };
 }
 
@@ -80,7 +87,8 @@ test('clear messages for a rejected key, a missing model, a refusal and no permi
     fakeBedrock(reply);
     await assert.rejects(ai.explainInContext({ term, example: 'x' }), (err) => err.code === code);
   };
-  await expectCode(() => ({ status: 403, json: { message: 'Forbidden' } }), 'AI_AUTH', 'one');
+  await expectCode(() => ({ status: 401, json: { message: 'Invalid bearer token' } }), 'AI_AUTH', 'one');
+  await expectCode(() => ({ status: 403, json: { message: 'Forbidden' } }), 'AI_FORBIDDEN', 'one b');
   await expectCode(() => ({ status: 404, json: { error: { message: 'model not found' } } }), 'AI_MODEL', 'two');
   await expectCode(() => ({ status: 429, json: {} }), 'AI_BUSY', 'three');
   await expectCode(() => answer({}, { stop_reason: 'refusal', content: [] }), 'AI_REFUSED', 'four');
@@ -97,4 +105,75 @@ test('clear messages for a rejected key, a missing model, a refusal and no permi
 test('without a key the learner is told where to add one', async () => {
   await assert.rejects(ai.explainInContext({ term: 'word' }), (err) => err.code === 'AI_OFF');
   assert.deepEqual(await ai.getAiStatus(), { ready: false });
+});
+
+test('pasted keys are cleaned up', async () => {
+  const { cleanToken } = ai;
+  assert.equal(cleanToken('  Bearer ABSKabc123== '), 'ABSKabc123==');
+  assert.equal(cleanToken('"ABSKabc\n123"'), 'ABSKabc123');
+  assert.equal(cleanToken('export AWS_BEARER_TOKEN_BEDROCK=bedrock-api-key-xyz'), 'bedrock-api-key-xyz');
+  await ai.saveAiConfig({ token: 'Bearer my-key', region: 'us-east-1' });
+  assert.equal(storage.local.aiConfig.token, 'my-key');
+});
+
+test("errors carry Amazon Bedrock's own reason and the region that was used", async () => {
+  await ai.saveAiConfig({ token: 't', region: 'ap-southeast-1' });
+  fakeBedrock(() => ({
+    status: 403,
+    json: { message: 'User is not authorized to perform: bedrock-mantle:CreateInference' },
+    headers: { 'x-amzn-errortype': 'AccessDeniedException:http://internal.amazon.com/' },
+  }));
+  await assert.rejects(ai.explainInContext({ term: 'w', example: 'x' }), (err) => {
+    assert.equal(err.code, 'AI_FORBIDDEN');
+    assert.match(err.message, /AccessDeniedException: User is not authorized to perform: bedrock-mantle:CreateInference/);
+    assert.match(err.message, /ap-southeast-1/);
+    return true;
+  });
+
+  fakeBedrock(() => ({ status: 401, json: {} }));
+  await assert.rejects(ai.explainInContext({ term: 'w2', example: 'x' }), (err) => err.code === 'AI_AUTH' && /went to ap-southeast-1/.test(err.message));
+});
+
+test('the learner can use any model ID, which is sent to Bedrock as typed', async () => {
+  await assert.rejects(ai.saveAiConfig({ token: 't', region: 'us-east-1', model: 'claude sonnet' }), (err) => err.code === 'BAD_MODEL');
+
+  const status = await ai.saveAiConfig({ token: 't', region: 'ap-northeast-1', model: ' anthropic.claude-opus-4-8 ' });
+  assert.equal(status.model, 'anthropic.claude-opus-4-8');
+
+  await ai.saveAiConfig({ auto: false });
+  assert.equal(storage.local.aiConfig.model, 'anthropic.claude-opus-4-8', 'changing another setting keeps the typed model');
+
+  fakeBedrock(() => answer({ meaning: 'a meaning', type: 'noun', base_form: 'cat' }));
+  const result = await ai.explainInContext({ term: 'cats', example: 'Cats sleep a lot.' });
+  assert.equal(calls[0].body.model, 'anthropic.claude-opus-4-8');
+  assert.equal(result.model, 'anthropic.claude-opus-4-8', 'an unlisted model is shown by its ID');
+});
+
+test('inference profile IDs such as global. go to the bedrock-runtime endpoint of the region', async () => {
+  assert.equal(ai.endpointFor('ap-southeast-1', 'anthropic.claude-sonnet-5-5'), 'https://bedrock-mantle.ap-southeast-1.api.aws/anthropic/v1/messages');
+  assert.equal(ai.endpointFor('ap-southeast-1', 'global.anthropic.claude-sonnet-5-5'), 'https://bedrock-runtime.ap-southeast-1.amazonaws.com/anthropic/v1/messages');
+  assert.equal(ai.originFor('ap-southeast-1', 'apac.anthropic.claude-sonnet-5-5'), 'https://bedrock-runtime.ap-southeast-1.amazonaws.com/*');
+  assert.equal(ai.originFor('us-east-1', 'anthropic.claude-haiku-5-5'), 'https://bedrock-mantle.us-east-1.api.aws/*');
+
+  await ai.saveAiConfig({ token: 'k', region: 'ap-southeast-1', model: 'global.anthropic.claude-sonnet-5-5' });
+  fakeBedrock(() => answer({ meaning: 'chó', type: 'noun', base_form: 'dog' }));
+  const result = await ai.explainInContext({ term: 'dogs', example: 'Dogs bark.', lang: 'vi' });
+  assert.equal(calls[0].url, 'https://bedrock-runtime.ap-southeast-1.amazonaws.com/anthropic/v1/messages');
+  assert.equal(calls[0].body.model, 'global.anthropic.claude-sonnet-5-5');
+  assert.equal(calls[0].headers.authorization, 'Bearer k');
+  assert.equal(result.model, 'Claude Sonnet 5.5, global routing');
+
+  fakeBedrock(() => ({ status: 403, json: { message: 'not authorized' } }));
+  await assert.rejects(ai.explainInContext({ term: 'cats', example: 'x' }), (err) => /bedrock:InvokeModel/.test(err.message));
+});
+
+test('a model the AWS account cannot use is reported as model access, not as a key problem', async () => {
+  await ai.saveAiConfig({ token: 'k', region: 'ap-southeast-1', model: 'global.anthropic.claude-sonnet-5-5' });
+  fakeBedrock(() => ({ status: 403, json: { message: 'anthropic.claude-sonnet-5-5 is not available for this account. You can explore other available models on Amazon Bedrock.' } }));
+  await assert.rejects(ai.explainInContext({ term: 'owl', example: 'An owl hooted.' }), (err) => {
+    assert.equal(err.code, 'AI_MODEL_ACCESS');
+    assert.match(err.message, /global\.anthropic\.claude-sonnet-5\b/);
+    assert.doesNotMatch(err.message, /bedrock:InvokeModel/);
+    return true;
+  });
 });

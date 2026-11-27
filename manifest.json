@@ -45,7 +45,8 @@
   ],
   "optional_host_permissions": [
     "<all_urls>",
-    "https://*.api.aws/*"
+    "https://*.api.aws/*",
+    "https://*.amazonaws.com/*"
   ],
   "content_scripts": [
     {

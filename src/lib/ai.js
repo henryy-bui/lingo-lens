@@ -1,5 +1,14 @@
 /*
- * Meanings from context, written by Claude through Claude in Amazon Bedrock (the bedrock-mantle endpoint).
+ * Meanings from context, written by Claude in Amazon Bedrock.
+ *
+ * Two Bedrock endpoints serve the same Messages API request:
+ *   bedrock-mantle   https://bedrock-mantle.{region}.api.aws/anthropic/v1/messages
+ *                    plain model IDs such as anthropic.claude-sonnet-5-5, served in that region
+ *   bedrock-runtime  https://bedrock-runtime.{region}.amazonaws.com/anthropic/v1/messages
+ *                    inference profile IDs such as global.anthropic.claude-sonnet-5-5, which route the
+ *                    request to another region. Needed where bedrock-mantle does not serve a model,
+ *                    for example Claude Sonnet 5.5 in ap-southeast-1.
+ * The endpoint is chosen from the model ID.
  *
  * The learner brings their own Amazon Bedrock API key (a bearer token), which stays in
  * chrome.storage.local on this computer and is sent only to the Bedrock endpoint of the chosen region.
@@ -20,6 +29,7 @@ export const AI_MODELS = Object.freeze([
   { id: 'anthropic.claude-opus-5-5', label: 'Claude Opus 5.5' },
   { id: 'anthropic.claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
   { id: 'anthropic.claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+  { id: 'global.anthropic.claude-sonnet-5-5', label: 'Claude Sonnet 5.5, global routing' },
 ]);
 export const DEFAULT_MODEL = AI_MODELS[0].id;
 export const DEFAULT_REGION = 'us-east-1';
@@ -47,9 +57,19 @@ export class AiError extends Error {
 }
 
 export const isValidRegion = (region) => /^[a-z]{2}(-[a-z]+)+-\d$/.test(String(region || ''));
-export const endpointFor = (region) => `https://bedrock-mantle.${region}.api.aws/anthropic/v1/messages`;
+/**
+ * Any model ID the learner types, such as anthropic.claude-opus-4-8, as long as it has no spaces.
+ * It is sent to Amazon Bedrock as written; Bedrock itself says whether it exists in the region.
+ */
+export const isValidModelId = (id) => /^[A-Za-z0-9][A-Za-z0-9._:\/-]{2,199}$/.test(String(id || ''));
+/* Cross region inference profile prefixes. A model ID that starts with one of these goes to bedrock-runtime. */
+const PROFILE_PREFIX = /^(global|us|us-gov|eu|apac|jp|au|ca|in)\./i;
+
+export const usesRuntime = (model) => PROFILE_PREFIX.test(String(model || ''));
+const hostFor = (region, model) => (usesRuntime(model) ? `bedrock-runtime.${region}.amazonaws.com` : `bedrock-mantle.${region}.api.aws`);
+export const endpointFor = (region, model) => `https://${hostFor(region, model)}/anthropic/v1/messages`;
 /** The host permission the popup asks for when the learner saves their settings. */
-export const originFor = (region) => `https://bedrock-mantle.${region}.api.aws/*`;
+export const originFor = (region, model) => `https://${hostFor(region, model)}/*`;
 
 /* ---------- settings ---------- */
 
@@ -62,20 +82,34 @@ export async function getAiConfig() {
 export async function getAiStatus() {
   const config = await getAiConfig();
   if (!config) return { ready: false };
-  const granted = await chrome.permissions.contains({ origins: [originFor(config.region)] }).catch(() => false);
+  const granted = await chrome.permissions.contains({ origins: [originFor(config.region, config.model)] }).catch(() => false);
   return { ready: granted, needsPermission: !granted, region: config.region, model: config.model, auto: !!config.auto, keyEnd: config.token.slice(-4) };
+}
+
+/**
+ * Removes what often comes along when a key is copied: a "Bearer " prefix, quotes, the
+ * AWS_BEARER_TOKEN_BEDROCK= variable name, and spaces or line breaks from wrapped text.
+ */
+export function cleanToken(value) {
+  return String(value ?? '')
+    .trim()
+    .replace(/^(export\s+)?AWS_BEARER_TOKEN_BEDROCK\s*=\s*/i, '')
+    .replace(/^["'`]+|["'`]+$/g, '')
+    .replace(/^bearer\s+/i, '')
+    .replace(/\s+/g, '');
 }
 
 export async function saveAiConfig({ token, region, model, auto }) {
   const current = (await getAiConfig()) || {};
   const next = {
-    token: String(token ?? '').trim() || current.token || '',
+    token: cleanToken(token) || current.token || '',
     region: String(region ?? current.region ?? DEFAULT_REGION).trim(),
-    model: AI_MODELS.some((m) => m.id === model) ? model : current.model || DEFAULT_MODEL,
+    model: model == null || model === '' ? current.model || DEFAULT_MODEL : String(model).trim(),
     auto: auto ?? current.auto ?? true,
   };
   if (!next.token) throw new AiError('NO_KEY', 'Please paste your Amazon Bedrock API key.');
   if (!isValidRegion(next.region)) throw new AiError('BAD_REGION', 'Please enter an AWS region such as us-east-1.');
+  if (!isValidModelId(next.model)) throw new AiError('BAD_MODEL', 'Please enter a model ID without spaces, such as anthropic.claude-sonnet-5.');
   await chrome.storage.local.set({ [STORAGE_KEY]: next });
   cache.clear();
   return getAiStatus();
@@ -117,22 +151,67 @@ function userPrompt(term, example) {
   return `${sentence}\n<term>${term}</term>`;
 }
 
-function describeHttpError(status, message) {
-  if (status === 401 || status === 403) {
-    return new AiError('AI_AUTH', 'Amazon Bedrock did not accept your API key. Short term keys last at most 12 hours, so you may need a new one. The key also needs the bedrock-mantle:CallWithBearerToken and bedrock-mantle:CreateInference permissions.');
+function describeHttpError(status, message, config) {
+  const aws = message ? ` Amazon Bedrock said: "${message}"` : '';
+  if (status === 401) {
+    return new AiError(
+      'AI_AUTH',
+      `Amazon Bedrock did not recognise this API key (error 401). The key may have expired (short term keys last at most 12 hours), or it may be a short term key made in another region: those work only in the region where they were created, and this request went to ${config.region}.${aws}`
+    );
+  }
+  if (status === 403 && /not available for this account|access to the model|don't have access to the model/i.test(message)) {
+    return new AiError(
+      'AI_MODEL_ACCESS',
+      `Your AWS account does not have access to ${modelLabel(config.model)}. Your key works, so choose another model in the popup. Claude Sonnet 5, Claude Opus 4.8 and Claude Haiku 4.5 are open to every Amazon Bedrock account (choose Other model ID and type, for example, ${usesRuntime(config.model) ? 'global.anthropic.claude-sonnet-5' : 'anthropic.claude-sonnet-5'}), or ask AWS for access to this model.${aws}`
+    );
+  }
+  if (status === 403) {
+    return new AiError(
+      'AI_FORBIDDEN',
+      `Amazon Bedrock recognised the key but refused the request (error 403).${aws} ${
+        usesRuntime(config.model)
+          ? `Check that the IAM user or role behind the key is allowed bedrock:CallWithBearerToken and bedrock:InvokeModel on the ${config.model} inference profile and the models it routes to, and that your AWS account has access to that model.`
+          : `Check that the IAM user or role behind the key is allowed bedrock-mantle:CallWithBearerToken and bedrock-mantle:CreateInference, and that your AWS account has access to ${modelLabel(config.model)} in ${config.region}.`
+      }`
+    );
   }
   if (status === 404 || (status === 400 && /model/i.test(message))) {
-    return new AiError('AI_MODEL', `This Claude model is not available to your AWS account in this region. Check model access in the Amazon Bedrock console, or choose another model in the popup. (${message})`);
+    const hint = usesRuntime(config.model)
+      ? 'Check model access in the Amazon Bedrock console, and that this inference profile can be called from this region.'
+      : `Amazon Bedrock does not serve every model in every region. Try another region, or choose "Claude Sonnet 5.5, global routing", which works from more regions.`;
+    return new AiError('AI_MODEL', `${modelLabel(config.model)} is not available to your AWS account in ${config.region}. ${hint}${aws}`);
   }
   if (status === 429) return new AiError('AI_BUSY', 'Amazon Bedrock is receiving too many requests right now. Please try again in a moment.');
   if (status >= 500) return new AiError('AI_BUSY', 'Amazon Bedrock is not responding properly right now. Please try again in a moment.');
-  return new AiError('AI_API', `Amazon Bedrock returned an error (${status}): ${message}`);
+  return new AiError('AI_API', `Amazon Bedrock returned an error (${status}).${aws}`);
+}
+
+const modelLabel = (id) => AI_MODELS.find((m) => m.id === id)?.label || id;
+
+/** AWS and Anthropic shaped error bodies put the reason in different places. */
+async function readErrorMessage(res) {
+  let message = '';
+  try {
+    const text = await res.text();
+    try {
+      const data = JSON.parse(text);
+      message = data?.error?.message || data?.message || data?.Message || '';
+    } catch {
+      message = text;
+    }
+  } catch {
+    /* no body */
+  }
+  const type = res.headers?.get?.('x-amzn-errortype')?.split(':')[0] || '';
+  message = String(message).replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (type && !message.includes(type)) message = message ? `${type}: ${message}` : type;
+  return message;
 }
 
 async function callClaude(config, { system, user, maxTokens = 16000 }) {
   let res;
   try {
-    res = await fetch(endpointFor(config.region), {
+    res = await fetch(endpointFor(config.region, config.model), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -154,16 +233,7 @@ async function callClaude(config, { system, user, maxTokens = 16000 }) {
     throw new AiError('AI_OFFLINE', 'VocabTube could not reach Amazon Bedrock. Please check your internet connection and the region in the popup.');
   }
 
-  if (!res.ok) {
-    let message = res.statusText || 'Unknown error';
-    try {
-      const data = await res.json();
-      message = data?.error?.message || data?.message || message;
-    } catch {
-      /* no JSON body */
-    }
-    throw describeHttpError(res.status, message);
-  }
+  if (!res.ok) throw describeHttpError(res.status, await readErrorMessage(res), config);
 
   const data = await res.json();
   if (data.stop_reason === 'refusal') throw new AiError('AI_REFUSED', 'Claude could not explain this term. Please write the meaning yourself.');
@@ -186,7 +256,7 @@ const cache = new Map();
 export async function explainInContext({ term, example = '', lang = 'en' }) {
   const config = await getAiConfig();
   if (!config) throw new AiError('AI_OFF', 'Add your Amazon Bedrock API key in the VocabTube popup to get meanings from context.');
-  if (!(await chrome.permissions.contains({ origins: [originFor(config.region)] }).catch(() => false))) {
+  if (!(await chrome.permissions.contains({ origins: [originFor(config.region, config.model)] }).catch(() => false))) {
     throw new AiError('AI_PERMISSION', 'Please open the VocabTube popup and save your AI settings again, so Chrome lets VocabTube reach Amazon Bedrock.');
   }
 
@@ -203,7 +273,7 @@ export async function explainInContext({ term, example = '', lang = 'en' }) {
     meaning: String(answer.meaning ?? '').trim(),
     type: WORD_TYPES.includes(answer.type) ? answer.type : '',
     baseForm: String(answer.base_form ?? '').replace(/\s+/g, ' ').trim(),
-    model: AI_MODELS.find((m) => m.id === config.model)?.label || config.model,
+    model: modelLabel(config.model),
   };
   if (!result.meaning) throw new AiError('AI_FORMAT', 'Claude did not return a meaning. Please try again.');
   if (cache.size > 200) cache.clear();

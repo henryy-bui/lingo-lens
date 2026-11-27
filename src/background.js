@@ -12,6 +12,7 @@ import {
   disconnectSheet,
   getConfig,
   queueReviewUpdate,
+  readAllEntries,
   refreshVocabulary,
   saveEntry,
   syncOutbox,
@@ -291,6 +292,8 @@ const handlers = {
     await discardOutbox({ keepSheetKey: config ? `${config.spreadsheetId}:${config.sheetId}` : null });
     return {};
   },
+
+  EXPORT_ENTRIES: () => readAllEntries(),
 
   async GET_REVIEW_LOG() {
     return getReviewLog();

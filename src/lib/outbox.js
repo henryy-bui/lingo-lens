@@ -85,7 +85,7 @@ function hasExample(entry, example) {
  * Applies pending changes for this sheet on top of entries read from the sheet.
  * New words that are still waiting get a temporary entry with pending: true.
  */
-export function overlayOutbox(entries, items, sheetKey) {
+export function overlayOutbox(entries, items, sheetKey, { maxExamples = 3 } = {}) {
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));
   let nextRow = entries.reduce((max, entry) => Math.max(max, entry.row || 0), 1) + 1;
 
@@ -101,7 +101,7 @@ export function overlayOutbox(entries, items, sheetKey) {
         if ((replace || !existing.meaning) && item.entry.meaning) existing.meaning = item.entry.meaning;
         if ((replace || !existing.type) && item.entry.type) existing.type = item.entry.type;
         if (example && !hasExample(existing, example)) {
-          existing.examplesText = [...(existing.examplesText || []), example].slice(-3);
+          existing.examplesText = [...(existing.examplesText || []), example].slice(-maxExamples);
           existing.examples = (existing.examples || 0) + 1;
         }
       } else {

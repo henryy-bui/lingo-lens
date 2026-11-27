@@ -1,7 +1,20 @@
 import '../shared/common.js';
 import { looksLikePdfUrl } from '../shared/text-tools.js';
 import { countToday, todayStr } from '../shared/srs.js';
-import { AI_MODELS, DEFAULT_REGION, isValidRegion, originFor } from '../lib/ai.js';
+import { AI_MODELS, DEFAULT_REGION, isValidModelId, isValidRegion, originFor } from '../lib/ai.js';
+
+const CUSTOM_MODEL = 'custom';
+const isListedModel = (id) => AI_MODELS.some((m) => m.id === id);
+
+function showCustomModel() {
+  const custom = $('ai-model').value === CUSTOM_MODEL;
+  $('ai-model-custom-row').hidden = !custom;
+  if (custom) $('ai-model-custom').focus();
+}
+
+/** The model ID the learner chose: one from the list, or the one they typed. */
+const chosenModel = () => ($('ai-model').value === CUSTOM_MODEL ? $('ai-model-custom').value.trim() : $('ai-model').value);
+import { exportFileName, selectForExport, toAnki, toCsv } from '../shared/export.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 const $ = (id) => document.getElementById(id);
@@ -112,6 +125,7 @@ async function renderReview() {
   const card = $('review-card');
   if (!state.signedIn || !state.config) {
     card.hidden = true;
+    $('export-card').hidden = true;
     return;
   }
   const [{ vocab, reviewLog }, { settings }] = await Promise.all([
@@ -120,6 +134,7 @@ async function renderReview() {
   ]);
   const entries = vocab?.entries || [];
   card.hidden = entries.length === 0;
+  $('export-card').hidden = entries.length === 0;
   if (!entries.length) return;
 
   const current = { ...DEFAULT_SETTINGS, ...(settings || {}) };
@@ -162,6 +177,47 @@ async function renderSync() {
   $('other-text').textContent = `${plural(other, 'change')} ${other === 1 ? 'belongs' : 'belong'} to a sheet you are no longer connected to.`;
 }
 
+/* ---------- export ---------- */
+
+const EXPORT_HINTS = {
+  anki: 'In Anki, choose File, then Import, and pick the downloaded file. The cards go into a deck called VocabTube. Importing a newer export later updates the same cards instead of adding copies.',
+  csv: 'Each word is one row. Examples and sources are kept on separate lines inside their cells.',
+};
+
+function renderExportHint() {
+  $('export-hint').textContent = EXPORT_HINTS[$('export-format').value];
+}
+
+function download(text, fileName, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: fileName });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+async function exportWords(button) {
+  await busy(button, 'Preparing', async () => {
+    try {
+      const format = $('export-format').value;
+      const { entries, fromCache } = await send('EXPORT_ENTRIES');
+      const chosen = selectForExport(entries, { skipKnown: $('export-skip-known').checked });
+      if (!chosen.length) {
+        showMessage('There are no words to export yet.', 'info');
+        return;
+      }
+      const text = format === 'anki' ? toAnki(chosen) : toCsv(chosen);
+      download(text, exportFileName(format), format === 'anki' ? 'text/plain;charset=utf-8' : 'text/csv;charset=utf-8');
+      let message = `Exported ${plural(chosen.length, 'word')}.`;
+      if (fromCache) message += ' Google could not be reached, so each word includes only its last few examples.';
+      showMessage(message, fromCache ? 'info' : 'success');
+    } catch (err) {
+      handleError(err);
+    }
+  });
+}
+
 /* ---------- meanings from context (Claude in Amazon Bedrock) ---------- */
 
 let aiStatus = { ready: false };
@@ -188,7 +244,10 @@ function showAiForm() {
   $('ai-token').value = '';
   $('ai-token').placeholder = aiStatus.keyEnd ? `Leave empty to keep the key ending in ${aiStatus.keyEnd}` : 'Paste your key';
   $('ai-region').value = aiStatus.region || DEFAULT_REGION;
-  $('ai-model').value = aiStatus.model || AI_MODELS[0].id;
+  const model = aiStatus.model || AI_MODELS[0].id;
+  $('ai-model').value = isListedModel(model) ? model : CUSTOM_MODEL;
+  $('ai-model-custom').value = isListedModel(model) ? '' : model;
+  $('ai-model-custom-row').hidden = isListedModel(model);
   $('ai-on').hidden = true;
   $('ai-form').hidden = false;
   $('ai-cancel').hidden = !aiStatus.keyEnd;
@@ -201,7 +260,11 @@ async function testAi() {
 }
 
 function setupAi() {
-  $('ai-model').replaceChildren(...AI_MODELS.map((m) => Object.assign(document.createElement('option'), { value: m.id, textContent: m.label })));
+  $('ai-model').replaceChildren(
+    ...AI_MODELS.map((m) => Object.assign(document.createElement('option'), { value: m.id, textContent: m.label })),
+    Object.assign(document.createElement('option'), { value: CUSTOM_MODEL, textContent: 'Other model ID' })
+  );
+  $('ai-model').addEventListener('change', showCustomModel);
 
   $('ai-form').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -211,13 +274,19 @@ function setupAi() {
       showMessage('Please enter an AWS region such as us-east-1.', 'error');
       return;
     }
+    const model = chosenModel();
+    if (!isValidModelId(model)) {
+      showMessage('Please enter a model ID without spaces, such as anthropic.claude-sonnet-5.', 'error');
+      $('ai-model-custom').focus();
+      return;
+    }
     if (!token && !aiStatus.keyEnd) {
       showMessage('Please paste your Amazon Bedrock API key.', 'error');
       return;
     }
     const button = event.submitter || event.currentTarget.querySelector('[type=submit]');
     // permissions.request must be the first await, while Chrome still treats this as a click.
-    const asked = chrome.permissions.request({ origins: [originFor(region)] });
+    const asked = chrome.permissions.request({ origins: [originFor(region, model)] });
     busy(button, 'Testing', async () => {
       const granted = await asked.catch(() => false);
       if (!granted) {
@@ -225,7 +294,7 @@ function setupAi() {
         return;
       }
       try {
-        await send('AI_SAVE', { token, region, model: $('ai-model').value });
+        await send('AI_SAVE', { token, region, model });
         await renderAi();
         await testAi();
       } catch (err) {
@@ -252,7 +321,7 @@ function setupAi() {
   $('ai-remove').addEventListener('click', async () => {
     if (!confirm('Remove your Amazon Bedrock API key from VocabTube?')) return;
     await send('AI_REMOVE').catch(() => {});
-    if (aiStatus.region) await chrome.permissions.remove({ origins: [originFor(aiStatus.region)] }).catch(() => {});
+    if (aiStatus.region) await chrome.permissions.remove({ origins: [originFor(aiStatus.region, aiStatus.model)] }).catch(() => {});
     showMessage('Your API key was removed from this computer.');
     await renderAi();
   });
@@ -363,6 +432,10 @@ function bindEvents() {
       await chrome.storage.sync.set({ settings: next });
     });
   }
+
+  $('export-format').addEventListener('change', renderExportHint);
+  $('export').addEventListener('click', (event) => exportWords(event.currentTarget));
+  renderExportHint();
 
   $('start-review').addEventListener('click', async () => {
     try {

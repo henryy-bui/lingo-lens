@@ -84,6 +84,23 @@
         </form>
       </div>
 
+      <div id="export-card" class="card" hidden>
+        <h2>Export</h2>
+        <p class="small">Download your words, with their meanings, examples and sources, to study in Anki or to open in Excel or Google Sheets.</p>
+        <label class="select-row">
+          <span>Format</span>
+          <select id="export-format" class="input">
+            <option value="anki">Anki cards</option>
+            <option value="csv">CSV spreadsheet</option>
+          </select>
+        </label>
+        <label class="toggle"><input type="checkbox" id="export-skip-known" checked><span>Leave out words I marked as known</span></label>
+        <div class="actions">
+          <button id="export" class="btn primary small" type="button">Download</button>
+        </div>
+        <p id="export-hint" class="hint"></p>
+      </div>
+
       <div id="recent-card" class="card" hidden>
         <h2>Recently added</h2>
         <ul id="recent" class="recent"></ul>
@@ -147,6 +164,11 @@
           <span>Model</span>
           <select id="ai-model" class="input"></select>
         </label>
+        <div id="ai-model-custom-row" hidden>
+          <label for="ai-model-custom" class="label">Model ID</label>
+          <input id="ai-model-custom" class="input" type="text" autocomplete="off" spellcheck="false" placeholder="anthropic.claude-sonnet-5">
+          <p class="hint">Enter the model ID exactly as Amazon Bedrock lists it for Claude in Amazon Bedrock, for example anthropic.claude-opus-4-8. VocabTube sends it to the bedrock-mantle endpoint of the region above.</p>
+        </div>
         <div class="actions">
           <button class="btn primary small" type="submit">Save and test</button>
           <button id="ai-cancel" class="btn ghost small" type="button" hidden>Cancel</button>
