@@ -22,7 +22,9 @@ import '../shared/common.js';
 const { WORD_TYPES } = globalThis.LV;
 
 const STORAGE_KEY = 'aiConfig';
+/* Amazon Bedrock accepts this API version only for Claude 4.7 and later; older models need the previous one. */
 const API_VERSION = '2026-10-21';
+const LEGACY_API_VERSION = '2023-06-01';
 const TIMEOUT_MS = 45_000;
 
 export const AI_MODELS = Object.freeze([
@@ -66,6 +68,21 @@ export const isValidModelId = (id) => /^[A-Za-z0-9][A-Za-z0-9._:\/-]{2,199}$/.te
 const PROFILE_PREFIX = /^(global|us|us-gov|eu|apac|jp|au|ca|in)\./i;
 
 export const usesRuntime = (model) => PROFILE_PREFIX.test(String(model || ''));
+
+/**
+ * True for models older than Claude 4.7, such as anthropic.claude-haiku-4-5 or anthropic.claude-3-5-sonnet.
+ * They need the older API version and have no effort setting. IDs without a readable version count as new.
+ */
+export function isOlderModel(model) {
+  const id = String(model || '').toLowerCase();
+  const named = id.match(/claude-(?:opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d)(?!\d))?/);
+  const numbered = id.match(/claude-(\d)(?:-(\d))?-(?:opus|sonnet|haiku)/);
+  const found = named || numbered;
+  if (!found) return false;
+  const major = Number(found[1]);
+  const minor = Number(found[2] || 0);
+  return major < 4 || (major === 4 && minor < 7);
+}
 const hostFor = (region, model) => (usesRuntime(model) ? `bedrock-runtime.${region}.amazonaws.com` : `bedrock-mantle.${region}.api.aws`);
 export const endpointFor = (region, model) => `https://${hostFor(region, model)}/anthropic/v1/messages`;
 /** The host permission the popup asks for when the learner saves their settings. */
@@ -162,7 +179,9 @@ function describeHttpError(status, message, config) {
   if (status === 403 && /not available for this account|access to the model|don't have access to the model/i.test(message)) {
     return new AiError(
       'AI_MODEL_ACCESS',
-      `Your AWS account does not have access to ${modelLabel(config.model)}. Your key works, so choose another model in the popup. Claude Sonnet 5, Claude Opus 4.8 and Claude Haiku 4.5 are open to every Amazon Bedrock account (choose Other model ID and type, for example, ${usesRuntime(config.model) ? 'global.anthropic.claude-sonnet-5' : 'anthropic.claude-sonnet-5'}), or ask AWS for access to this model.${aws}`
+      `Your key works, but your AWS account cannot use ${modelLabel(config.model)} yet. This is an account setting in AWS, not a problem with the key. In the popup, choose Other model ID and try an earlier model, for example ${
+        usesRuntime(config.model) ? 'global.anthropic.claude-sonnet-5 or global.anthropic.claude-opus-4-8' : 'anthropic.claude-sonnet-5 or anthropic.claude-opus-4-8'
+      }, or ask AWS to open this model to your account.${aws}`
     );
   }
   if (status === 403) {
@@ -209,20 +228,23 @@ async function readErrorMessage(res) {
 }
 
 async function callClaude(config, { system, user, maxTokens = 16000 }) {
+  const older = isOlderModel(config.model);
+  const format = { type: 'json_schema', schema: SCHEMA };
   let res;
   try {
     res = await fetch(endpointFor(config.region, config.model), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'anthropic-version': API_VERSION,
+        'anthropic-version': older ? LEGACY_API_VERSION : API_VERSION,
         authorization: `Bearer ${config.token}`,
       },
       body: JSON.stringify({
         model: config.model,
         max_tokens: maxTokens,
         // A short, well defined task: low effort keeps answers fast and cheap without hurting quality.
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+        // Models older than Claude 4.7 have no effort setting.
+        output_config: older ? { format } : { effort: 'low', format },
         system,
         messages: [{ role: 'user', content: user }],
       }),

@@ -77,6 +77,8 @@ Dictionaries list every sense of a word, and they rarely know collocations such 
 
    Not every model is offered in every region. If Amazon Bedrock says the model does not exist (for example Claude Sonnet 5.5 in Singapore, `ap-southeast-1`), choose **Claude Sonnet 5.5, global routing**. Global routing sends the request on to a region that serves the model, at no extra price. To use another model, choose **Other model ID** and type the ID exactly as Amazon Bedrock lists it, for example `anthropic.claude-opus-4-8`.
 
+   If Amazon Bedrock says the model "is not available for this account", the key works but your AWS account cannot use that model yet. Choose **Other model ID** and try an earlier model, such as `global.anthropic.claude-sonnet-5` or `global.anthropic.claude-opus-4-8`, or ask AWS to open the newer model to your account. Models older than Claude 4.7, such as Claude Haiku 4.5, also work: VocabTube sends them the older API version they need.
+
    VocabTube picks the Bedrock endpoint from the model ID. Plain IDs (`anthropic.`) go to `bedrock-mantle` and run in your region. Inference profile IDs (`global.`, `apac.`, `us.`, `eu.`, `jp.`, `au.` and similar) go to `bedrock-runtime`, which needs the `bedrock:CallWithBearerToken` and `bedrock:InvokeModel` permissions instead of the `bedrock-mantle` ones.
 
 **In the save form:**

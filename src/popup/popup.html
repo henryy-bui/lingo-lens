@@ -167,7 +167,7 @@
         <div id="ai-model-custom-row" hidden>
           <label for="ai-model-custom" class="label">Model ID</label>
           <input id="ai-model-custom" class="input" type="text" autocomplete="off" spellcheck="false" placeholder="anthropic.claude-sonnet-5">
-          <p class="hint">Enter the model ID exactly as Amazon Bedrock lists it for Claude in Amazon Bedrock, for example anthropic.claude-opus-4-8. VocabTube sends it to the bedrock-mantle endpoint of the region above.</p>
+          <p class="hint">Enter the model ID exactly as Amazon Bedrock lists it, for example global.anthropic.claude-sonnet-5 or anthropic.claude-opus-4-8. An ID that starts with global., us., eu., apac. or a similar prefix goes to bedrock-runtime in the region above; any other ID goes to bedrock-mantle.</p>
         </div>
         <div class="actions">
           <button class="btn primary small" type="submit">Save and test</button>

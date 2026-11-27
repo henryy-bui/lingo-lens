@@ -173,7 +173,30 @@ test('a model the AWS account cannot use is reported as model access, not as a k
   await assert.rejects(ai.explainInContext({ term: 'owl', example: 'An owl hooted.' }), (err) => {
     assert.equal(err.code, 'AI_MODEL_ACCESS');
     assert.match(err.message, /global\.anthropic\.claude-sonnet-5\b/);
+    assert.doesNotMatch(err.message, /Haiku 4\.5/, 'Haiku 4.5 is not suggested');
     assert.doesNotMatch(err.message, /bedrock:InvokeModel/);
     return true;
   });
+});
+
+test('models older than Claude 4.7 get the older API version and no effort setting', async () => {
+  for (const id of ['anthropic.claude-haiku-4-5', 'global.anthropic.claude-haiku-4-5-20251001-v1:0', 'us.anthropic.claude-sonnet-4-6', 'anthropic.claude-3-5-sonnet-20241022-v2:0']) {
+    assert.equal(ai.isOlderModel(id), true, id);
+  }
+  for (const id of ['anthropic.claude-opus-4-8', 'anthropic.claude-opus-4-7', 'global.anthropic.claude-sonnet-5', 'anthropic.claude-sonnet-5-5', 'my-custom-profile']) {
+    assert.equal(ai.isOlderModel(id), false, id);
+  }
+
+  await ai.saveAiConfig({ token: 'k', region: 'us-east-1', model: 'global.anthropic.claude-haiku-4-5-20251001-v1:0' });
+  fakeBedrock(() => answer({ meaning: 'con cú', type: 'noun', base_form: 'owl' }));
+  await ai.explainInContext({ term: 'owls', example: 'Owls hunt at night.', lang: 'vi' });
+  assert.equal(calls[0].headers['anthropic-version'], '2023-06-01');
+  assert.equal(calls[0].body.output_config.effort, undefined);
+  assert.equal(calls[0].body.output_config.format.type, 'json_schema');
+
+  await ai.saveAiConfig({ model: 'global.anthropic.claude-sonnet-5' });
+  fakeBedrock(() => answer({ meaning: 'con cú', type: 'noun', base_form: 'owl' }));
+  await ai.explainInContext({ term: 'owl', example: 'An owl hooted.', lang: 'vi' });
+  assert.equal(calls.at(-1).headers['anthropic-version'], '2026-10-21');
+  assert.equal(calls.at(-1).body.output_config.effort, 'low');
 });
