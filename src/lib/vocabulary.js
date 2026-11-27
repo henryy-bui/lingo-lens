@@ -6,7 +6,7 @@
  * instead of creating a second row.
  */
 import '../shared/common.js';
-import { ApiError, AuthError } from './auth.js';
+import { ApiError, AuthError, getAccount } from './auth.js';
 import * as api from './sheets.js';
 import { STATUS_LABELS, normalizeDate, normalizeEase, normalizeInterval, normalizeStatus } from '../shared/srs.js';
 import { addToOutbox, overlayOutbox, readOutbox, removeFromOutbox, setOutboxError, withStorageLock } from './outbox.js';
@@ -121,6 +121,66 @@ export async function disconnectSheet() {
   await chrome.storage.local.remove('vocab');
 }
 
+/* ---------- which Google account the stored data belongs to ---------- */
+
+const OWNER_KEY = 'dataOwner'; // chrome.storage.local: email of the account the sheet link and words belong to
+const ACCOUNT_DATA = { sync: ['sheetConfig'], local: ['vocab', 'outbox', 'reviewLog'] };
+
+const sameEmail = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+
+/**
+ * Called after every sign in. The sheet link, the cached words, changes still waiting to be sent
+ * and today's review count belong to one Google account. When a different account signs in they
+ * are removed from this browser, so the new account starts fresh and never writes to the previous
+ * account's sheet. The words themselves stay safe in that account's Google Sheet.
+ *
+ * The owner is recorded in this browser and also inside the sheet link, which Chrome syncs to the
+ * learner's other computers. When neither says who the data belongs to (for example it was left by
+ * an older version after signing out), it cannot be trusted to be this account's, so it is removed.
+ * Settings (language, highlighting and so on) are kept. Returns true when data was removed.
+ */
+export function claimDataFor(email) {
+  const me = String(email || '').toLowerCase();
+  return withStorageLock(async () => {
+    const [{ [OWNER_KEY]: localOwner }, { sheetConfig }] = await Promise.all([
+      chrome.storage.local.get(OWNER_KEY),
+      chrome.storage.sync.get('sheetConfig'),
+    ]);
+    const owner = localOwner || sheetConfig?.owner || '';
+    const reset = owner ? !sameEmail(owner, me) : await hasAccountData();
+    if (reset) {
+      await chrome.storage.sync.remove(ACCOUNT_DATA.sync);
+      await chrome.storage.local.remove(ACCOUNT_DATA.local);
+    } else if (sheetConfig && !sheetConfig.owner) {
+      await saveConfig({ ...sheetConfig, owner: me });
+    }
+    await chrome.storage.local.set({ [OWNER_KEY]: me });
+    return reset;
+  });
+}
+
+async function hasAccountData() {
+  const [sync, local] = await Promise.all([chrome.storage.sync.get(ACCOUNT_DATA.sync), chrome.storage.local.get(ACCOUNT_DATA.local)]);
+  return Object.keys(sync).length > 0 || Object.keys(local).length > 0;
+}
+
+/**
+ * Versions before 0.6 did not record the owner. While someone is signed in, that account is taken
+ * as the owner, and the sheet link is marked with it so other computers know too.
+ */
+export function rememberDataOwner(email) {
+  if (!email) return Promise.resolve();
+  const me = String(email).toLowerCase();
+  return withStorageLock(async () => {
+    const [{ [OWNER_KEY]: owner }, { sheetConfig }] = await Promise.all([
+      chrome.storage.local.get(OWNER_KEY),
+      chrome.storage.sync.get('sheetConfig'),
+    ]);
+    if (!owner) await chrome.storage.local.set({ [OWNER_KEY]: me });
+    if (sheetConfig && !sheetConfig.owner && sameEmail(owner || me, me)) await saveConfig({ ...sheetConfig, owner: me });
+  });
+}
+
 const clip = (text) => (text.length > CACHED_EXAMPLE_LENGTH ? `${text.slice(0, CACHED_EXAMPLE_LENGTH - 1)}…` : text);
 
 /** With full: true every example and source is kept as written (for export). The cache keeps the last few. */
@@ -156,6 +216,9 @@ function cacheVocabulary(config, rows, columns) {
     const key = sheetKey(config);
     const { items } = await readOutbox();
     const entries = overlayOutbox(buildEntries(rows, columns), items, key);
+    // A sign in with another account may have removed this sheet while it was being read.
+    const current = await getConfig();
+    if (!current || sheetKey(current) !== key) return entries;
     await chrome.storage.local.set({ vocab: { sheetKey: key, loadedAt: Date.now(), entries } });
     return entries;
   });
@@ -264,6 +327,7 @@ export async function connectSheet(input) {
     sheetId: tab.sheetId,
     sheetTitle: tab.title,
     url: `https://docs.google.com/spreadsheets/d/${parsed.spreadsheetId}/edit#gid=${tab.sheetId}`,
+    owner: String((await getAccount())?.email || '').toLowerCase(),
   };
 
   const { rows, columns, added } = await readSheet(config);

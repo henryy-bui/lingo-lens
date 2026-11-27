@@ -361,8 +361,12 @@ function bindEvents() {
   $('sign-in').addEventListener('click', (event) =>
     busy(event.currentTarget, 'Opening Google sign in', async () => {
       try {
-        await send('SIGN_IN');
-        showMessage('');
+        const { profile, reset } = await send('SIGN_IN');
+        showMessage(
+          reset
+            ? `Signed in as ${profile.email}. The sheet and words from the previous account were cleared from VocabTube. They are still in that account's Google Sheet.`
+            : ''
+        );
         await renderAll();
       } catch (err) {
         showMessage(err.message, 'error');

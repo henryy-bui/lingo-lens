@@ -334,3 +334,68 @@ test('export reads every example from the sheet, and falls back to the cache whe
   assert.equal(cachedCopy.fromCache, true);
   assert.equal(cachedCopy.entries[0].examplesText.length, 3, 'the cache keeps the last three examples');
 });
+
+test('signing in with another Google account clears the previous account data, but not the settings', async () => {
+  const { claimDataFor, rememberDataOwner } = await import('../src/lib/vocabulary.js');
+  storage.sync.settings = { lang: 'vi' };
+  storage.sync.sheetConfig = { spreadsheetId: 'old', sheetId: 0 };
+  storage.local.vocab = { sheetKey: 'old:0', entries: [{ key: 'owl' }] };
+  storage.local.outbox = { items: [{ kind: 'save' }] };
+  storage.local.reviewLog = { date: '2026-11-27', fresh: 3, reviewed: 5 };
+  storage.local.aiConfig = { auto: false };
+
+  // An older version recorded no owner: the account signed in now becomes the owner.
+  await rememberDataOwner('First@gmail.com');
+  assert.equal(storage.sync.sheetConfig.owner, 'first@gmail.com', 'the sheet link is marked with its owner');
+  assert.equal(await claimDataFor('first@gmail.com'), false, 'the same account keeps its data');
+  assert.ok(storage.sync.sheetConfig && storage.local.vocab && storage.local.outbox);
+
+  assert.equal(await claimDataFor('second@gmail.com'), true);
+  assert.equal(storage.sync.sheetConfig, undefined);
+  assert.equal(storage.local.vocab, undefined);
+  assert.equal(storage.local.outbox, undefined);
+  assert.equal(storage.local.reviewLog, undefined);
+  assert.deepEqual(storage.sync.settings, { lang: 'vi' });
+  assert.deepEqual(storage.local.aiConfig, { auto: false });
+  assert.equal(storage.local.dataOwner, 'second@gmail.com');
+
+  await rememberDataOwner('first@gmail.com');
+  assert.equal(storage.local.dataOwner, 'second@gmail.com', 'a recorded owner is not replaced without a sign in');
+});
+
+test('data left without a known owner is cleared when someone signs in', async () => {
+  const { claimDataFor } = await import('../src/lib/vocabulary.js');
+  storage.sync.settings = { lang: 'vi' };
+  storage.sync.sheetConfig = { spreadsheetId: 'old', sheetId: 0 };
+  storage.local.vocab = { sheetKey: 'old:0', entries: [{ key: 'owl' }] };
+
+  assert.equal(await claimDataFor('new@gmail.com'), true);
+  assert.equal(storage.sync.sheetConfig, undefined);
+  assert.equal(storage.local.vocab, undefined);
+  assert.deepEqual(storage.sync.settings, { lang: 'vi' });
+  assert.equal(storage.local.dataOwner, 'new@gmail.com');
+});
+
+test('a first sign in with nothing stored is not reported as a reset', async () => {
+  const { claimDataFor } = await import('../src/lib/vocabulary.js');
+  assert.equal(await claimDataFor('new@gmail.com'), false);
+  assert.equal(storage.local.dataOwner, 'new@gmail.com');
+});
+
+test('a sheet link synced from another computer keeps working for its owner only', async () => {
+  const { claimDataFor } = await import('../src/lib/vocabulary.js');
+  storage.sync.sheetConfig = { spreadsheetId: 'mine', sheetId: 0, owner: 'first@gmail.com' };
+  assert.equal(await claimDataFor('First@gmail.com'), false);
+  assert.equal(storage.sync.sheetConfig.spreadsheetId, 'mine');
+
+  delete storage.local.dataOwner;
+  assert.equal(await claimDataFor('second@gmail.com'), true);
+  assert.equal(storage.sync.sheetConfig, undefined);
+});
+
+test('connecting a sheet records the signed in account as its owner', async () => {
+  const fake = createFakeSheets({ tabs: { Sheet1: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  assert.equal(storage.sync.sheetConfig.owner, 'learner@example.com');
+});

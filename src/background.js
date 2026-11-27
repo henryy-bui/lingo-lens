@@ -7,6 +7,7 @@ import { ApiError, AuthError, getAccount, signIn, signOut } from './lib/auth.js'
 import {
   REVIEW_FIELDS,
   VocabError,
+  claimDataFor,
   connectSheet,
   createVocabularySheet,
   disconnectSheet,
@@ -14,6 +15,7 @@ import {
   queueReviewUpdate,
   readAllEntries,
   refreshVocabulary,
+  rememberDataOwner,
   saveEntry,
   syncOutbox,
 } from './lib/vocabulary.js';
@@ -215,18 +217,21 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 const handlers = {
   async GET_STATE() {
     const profile = await getAccount();
+    if (profile?.email) await rememberDataOwner(profile.email);
     return { signedIn: !!profile, profile, config: await getConfig() };
   },
 
   async SIGN_IN() {
     const profile = await signIn();
+    // Another account's sheet link, words and waiting changes are removed before anything syncs.
+    const reset = await claimDataFor(profile.email);
     if (await getConfig()) {
       // Send changes made while signed out first, then reload the sheet.
       syncOutbox()
         .then(() => refreshVocabulary())
         .catch(() => {});
     }
-    return { profile };
+    return { profile, reset };
   },
 
   async SIGN_OUT() {
