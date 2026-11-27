@@ -1,0 +1,108 @@
+/* Styles for the shared save form (src/ui/save-form.js). */
+
+.sf-card {
+  width: 410px;
+  max-width: calc(100vw - 24px);
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #111111;
+  box-shadow: 0 14px 44px rgba(15, 23, 42, 0.28);
+  font-family: Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+.sf-card *, .sf-card *::before, .sf-card *::after { box-sizing: border-box; }
+.sf-card [hidden] { display: none !important; }
+.sf-card.sf-embedded { width: auto; max-width: none; box-shadow: none; border: 1px solid #e5e7eb; }
+
+.sf-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.sf-title { font-size: 15.5px; font-weight: 700; }
+.sf-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #374151;
+  cursor: pointer;
+}
+.sf-icon-btn:hover { background: #f3f4f6; color: #111111; }
+
+.sf-status { margin-bottom: 10px; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; background: #f3f4f6; }
+.sf-status:empty { display: none; }
+.sf-status.new { background: #eef2ff; color: #1e1b4b; }
+.sf-status.exists { background: #fef9c3; color: #3f2a04; }
+.sf-status.warn { background: #fee2e2; color: #450a0a; }
+
+.sf-field { display: block; margin-bottom: 10px; }
+.sf-row { display: flex; align-items: flex-end; gap: 12px; }
+.sf-grow { flex: 1; }
+.sf-label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: #374151; }
+.sf-label.sf-inline { margin: 0 2px 0 0; align-self: center; }
+.sf-label-row { display: flex; align-items: baseline; justify-content: space-between; }
+.sf-phonetic { padding-bottom: 19px; font-size: 13px; color: #4b5563; }
+
+.sf-input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  outline: none;
+  background: #ffffff;
+  color: #111111;
+  font: inherit;
+  resize: vertical;
+}
+.sf-input:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18); }
+.sf-input:disabled { background: #f9fafb; color: #374151; }
+
+.sf-example {
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+  line-height: 1.6;
+  user-select: none;
+}
+.sf-tok { padding: 1px 2px; border-radius: 4px; cursor: pointer; }
+.sf-tok:hover { background: #e0e7ff; }
+.sf-tok.sel { background: #4f46e5; color: #ffffff; }
+
+.sf-actions { display: inline-flex; gap: 12px; }
+.sf-speak { width: 24px; height: 24px; margin: -4px 0 0; color: #4f46e5; }
+.sf-translation { margin-top: 6px; padding: 7px 10px; border-radius: 8px; background: #f5f3ff; color: #111111; font-size: 13px; }
+.sf-link { border: 0; background: none; padding: 0; color: #4f46e5; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sf-link:hover { text-decoration: underline; }
+
+.sf-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 12px; }
+.sf-suggest:empty { display: none; }
+.sf-chip {
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #1e1b4b;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.sf-chip:hover { border-color: #4f46e5; }
+.sf-chip.primary { background: #4f46e5; border-color: #4f46e5; color: #ffffff; }
+.sf-muted { color: #6b7280; font-size: 12.5px; }
+
+.sf-error { margin-bottom: 8px; color: #b91c1c; font-size: 12.5px; }
+.sf-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sf-hint { font-size: 11.5px; color: #6b7280; }
+.sf-btn { flex: none; padding: 8px 16px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+.sf-btn.primary { background: #4f46e5; color: #ffffff; }
+.sf-btn.primary:hover { background: #4338ca; }
+.sf-btn:disabled { opacity: 0.55; cursor: default; }

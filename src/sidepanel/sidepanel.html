@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VocabTube</title>
+  <link rel="stylesheet" href="../ui/save-form.css">
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-32.png" width="26" height="26" alt="">
+    <h1>VocabTube</h1>
+  </header>
+
+  <main>
+    <div id="message" class="message" role="status" hidden></div>
+    <div id="form-host"></div>
+
+    <section id="empty" class="card">
+      <h2>Save words from any page</h2>
+      <ol>
+        <li>Select a word, a phrase or a whole sentence on any website or PDF.</li>
+        <li>Right click and choose <strong>Save to VocabTube</strong>.</li>
+        <li>If you selected a sentence, click the word you want inside the example.</li>
+      </ol>
+      <p class="muted">For PDFs, the VocabTube Reader gives the best experience: double-click any word and the sentence is filled in for you.</p>
+      <button id="open-reader" class="btn" type="button">Open the PDF reader</button>
+    </section>
+
+    <section id="recent-card" class="card" hidden>
+      <h2>Saved in this session</h2>
+      <ul id="recent" class="recent"></ul>
+    </section>
+  </main>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

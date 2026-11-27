@@ -1,0 +1,119 @@
+/*
+ * Styles for the VocabTube overlay inside the YouTube player. They live inside a shadow root
+ * so YouTube's CSS cannot affect them. The save form's own styles (src/ui/save-form.css) are
+ * added to the same shadow root when the form is first opened.
+ */
+globalThis.LV_OVERLAY_CSS = `
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+.wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 16px;
+  pointer-events: none;
+  font-family: Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: #111111;
+}
+
+/* Subtitle bar */
+.bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(94%, 1100px);
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(10, 10, 14, 0.8);
+  color: #ffffff;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  font-size: calc(21px * var(--lv-scale, 1));
+  line-height: 1.45;
+}
+.bar.long { font-size: calc(18px * var(--lv-scale, 1)); max-width: min(96%, 1180px); }
+.bar.stale .text-col { opacity: 0.6; }
+.bar.history { box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.75), 0 6px 22px rgba(0, 0, 0, 0.35); }
+.bar.blurred .text-col { filter: blur(7px); transition: filter 0.15s ease; }
+.bar.blurred:hover .text-col { filter: none; }
+
+.text-col { min-width: 0; padding: 2px 6px; text-align: center; }
+.line { user-select: none; -webkit-user-select: none; }
+.trans { margin-top: 2px; color: #fde68a; font-size: 0.82em; line-height: 1.35; }
+
+.w { cursor: pointer; border-radius: 5px; padding: 0 2px; transition: background-color 0.12s ease; }
+.w:hover { background: rgba(255, 255, 255, 0.2); }
+.w.known { color: #fde68a; box-shadow: inset 0 -2px 0 #facc15; }
+.w.sel, .w.sel:hover { background: #4f46e5; color: #ffffff; box-shadow: none; transition: none; }
+
+.nav {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  opacity: 0.8;
+}
+.nav:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); opacity: 1; }
+.nav:disabled { opacity: 0.25; cursor: default; }
+
+.hint-text { font-size: 0.78em; opacity: 0.92; }
+.pill {
+  margin-left: 10px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #ffffff;
+  font: inherit;
+  font-size: 0.72em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Tooltip for words already in the sheet */
+.tip {
+  position: absolute;
+  transform: translateX(-50%);
+  max-width: 300px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #111111;
+  font-size: 13.5px;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.tip-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+.tip-type { font-size: 12px; color: #4b5563; font-style: italic; }
+.tip-meta { margin-top: 4px; font-size: 12px; color: #4b5563; }
+
+/* Slot for the shared save form */
+.form-slot { pointer-events: auto; display: flex; justify-content: center; width: 100%; }
+.form-slot .sf-card { max-height: calc(var(--lv-player-h, 480px) - 150px); overflow: auto; text-align: left; }
+
+/* Toast */
+.toast {
+  pointer-events: auto;
+  max-width: min(94%, 520px);
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #111827;
+  color: #ffffff;
+  font-size: 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.toast.ok { background: #14532d; }
+.toast.info { background: #1f2937; }
+.toast.error { background: #991b1b; }
+`;

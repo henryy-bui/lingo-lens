@@ -1,0 +1,136 @@
+:root {
+  --accent: #4f46e5;
+  --accent-dark: #4338ca;
+  --text: #111111;
+  --muted: #4b5563;
+  --line: #e5e7eb;
+  --bg: #f6f7fb;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  width: 370px;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--line);
+}
+.top h1 { margin: 0; font-size: 17px; }
+.sub { margin: 0; color: var(--muted); font-size: 12.5px; }
+
+main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+#signed-in { display: flex; flex-direction: column; gap: 10px; }
+
+.card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+.card h2 { margin: 0 0 8px; font-size: 14px; }
+.card p { margin: 0 0 10px; }
+
+.profile { display: flex; align-items: center; gap: 10px; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; }
+.grow { flex: 1; min-width: 0; }
+.strong { font-weight: 600; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.center { text-align: center; }
+#profile-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
+.input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.hint { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+
+.btn {
+  padding: 8px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn:hover { background: #f3f4f6; }
+.btn.primary { border-color: var(--accent); background: var(--accent); color: #ffffff; }
+.btn.primary:hover { background: var(--accent-dark); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.ghost:hover { background: #f3f4f6; color: var(--text); }
+.btn.small { padding: 6px 12px; font-size: 13px; }
+.btn.block { display: block; width: 100%; }
+.btn:disabled { opacity: 0.6; cursor: default; }
+
+.sheet-title {
+  display: block;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-title:hover { text-decoration: underline; }
+
+.recent { margin: 0; padding: 0; list-style: none; }
+.recent li { padding: 7px 0; border-top: 1px solid var(--line); }
+.recent li:first-child { border-top: 0; padding-top: 0; }
+.recent .word { font-weight: 600; }
+.recent .type { margin-left: 6px; color: var(--muted); font-size: 12px; font-style: italic; }
+.recent .meaning { color: var(--text); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.toggle { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
+.toggle input { margin: 3px 0 0; accent-color: var(--accent); }
+.select-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; }
+.select-row .input { width: auto; padding: 6px 8px; }
+
+.site-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0 0 26px; }
+kbd {
+  padding: 1px 6px;
+  border: 1px solid #d1d5db;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #f9fafb;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.message {
+  margin: 12px 12px 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #1e1b4b;
+  font-size: 13px;
+}
+.message.error { background: #fee2e2; color: #450a0a; }
+.message.success { background: #dcfce7; color: #052e16; }
+
+.foot { padding: 0 16px 14px; }

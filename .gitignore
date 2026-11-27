@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Signing keys (keep these outside the repo)
+.keys/
+*.pem
+*.crx
+
+# Build output
+vocabtube.zip
+*.zip
+dist/
+
+# Local environment and secrets
+.env
+.env.*
+
+# Logs and test output
+*.log
+npm-debug.log*
+coverage/
+
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/settings.local.json

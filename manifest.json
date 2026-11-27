@@ -1,0 +1,96 @@
+{
+  "manifest_version": 3,
+  "name": "VocabTube: Learn English from YouTube, PDFs and the web",
+  "short_name": "VocabTube",
+  "version": "0.4.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2v4fledBuJvnnXm0Gn75+Xeg7wh/v7sVBds8NAlDalCdFjLfmOIAFgW8pSQEk6ZZIb19bfvfxCSTjNeZEtOIMWS16FQRK5wMjS7vazmr92Mx1oVoQOIaLO1t/M7AMnPw5u/jybQXrMIhV9U/BRENSLa5BdOhoNvCJQVstbBxexLFqCxGS652b1rN8qIMTy27E4uRJNiUbzefsD14ajkZyyQSPRQyy/OyE6+dQg8yQ++5gvi/SjUcqXIB4n0VRPHrxpr6AtYElZC8EjB9jBYVvy+8qD61645FvX+p/FVCpq3ZM+KhCXZS0mYiugHhgOoNU3twe26cuKAgUb1X3UtmbQIDAQAB",
+  "description": "Pick words and collocations from YouTube subtitles, PDFs and any web page, and save them with meaning, type and example to your own Google Sheet.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "VocabTube",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "src/sidepanel/sidepanel.html"
+  },
+  "permissions": [
+    "identity",
+    "storage",
+    "contextMenus",
+    "sidePanel",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://sheets.googleapis.com/*",
+    "https://www.googleapis.com/*",
+    "https://oauth2.googleapis.com/*",
+    "https://api.dictionaryapi.dev/*",
+    "https://translate.googleapis.com/*"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "src/content/yt-page-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "src/shared/common.js",
+        "src/shared/captions.js",
+        "src/content/overlay-styles.js",
+        "src/content/yt-transcript.js",
+        "src/content/youtube.js"
+      ],
+      "css": [
+        "src/content/youtube.css"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/ui/*",
+        "src/shared/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "commands": {
+    "save-selection": {
+      "suggested_key": {
+        "default": "Alt+Shift+S",
+        "mac": "Alt+Shift+S"
+      },
+      "description": "Save the selected word or phrase to VocabTube"
+    }
+  }
+}

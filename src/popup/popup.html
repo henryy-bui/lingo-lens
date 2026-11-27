@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VocabTube</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-48.png" width="38" height="38" alt="">
+    <div>
+      <h1>VocabTube</h1>
+      <p class="sub">Save English words from YouTube to your Google Sheet</p>
+    </div>
+  </header>
+
+  <div id="message" class="message" role="status" hidden></div>
+
+  <main>
+    <p id="loading" class="muted center">Loading</p>
+
+    <section id="signed-out" class="card" hidden>
+      <h2>Welcome</h2>
+      <p>Please sign in with your Google account so VocabTube can read and update the Google Sheet you use as your vocabulary list.</p>
+      <button id="sign-in" class="btn primary block" type="button">Sign in with Google</button>
+      <p class="hint">A Google sign in window will open. Choose the account that owns your vocabulary sheet, or that the sheet is shared with as an editor.</p>
+    </section>
+
+    <section id="signed-in" hidden>
+      <div class="card profile">
+        <img id="avatar" class="avatar" alt="" referrerpolicy="no-referrer" hidden>
+        <div class="grow">
+          <div id="profile-name" class="strong"></div>
+          <div id="profile-email" class="muted small"></div>
+        </div>
+        <button id="sign-out" class="btn ghost small" type="button">Sign out</button>
+      </div>
+
+      <div class="card">
+        <h2>Vocabulary sheet</h2>
+
+        <div id="sheet-connected" hidden>
+          <a id="sheet-link" class="sheet-title" target="_blank" rel="noopener"></a>
+          <div id="sheet-meta" class="muted small"></div>
+          <div class="actions">
+            <button id="refresh" class="btn small" type="button">Refresh</button>
+            <button id="change-sheet" class="btn ghost small" type="button">Use another sheet</button>
+          </div>
+        </div>
+
+        <form id="sheet-form" hidden>
+          <label for="sheet-url" class="label">Paste the link to your Google Sheet</label>
+          <input id="sheet-url" class="input" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off" required>
+          <div class="actions">
+            <button class="btn primary small" type="submit">Connect</button>
+            <button id="create-sheet" class="btn small" type="button">Create a new sheet</button>
+            <button id="cancel-change" class="btn ghost small" type="button" hidden>Cancel</button>
+          </div>
+          <p class="hint">Row 1 should hold the headers. VocabTube looks for Word, Meaning, Type, Example, Source and Date Added, and adds any of these columns that are missing. If your link points to a specific tab, that tab is used.</p>
+        </form>
+      </div>
+
+      <div id="recent-card" class="card" hidden>
+        <h2>Recently added</h2>
+        <ul id="recent" class="recent"></ul>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Any website</h2>
+      <p class="small">Select a word on any page, then press <kbd id="shortcut">Alt+Shift+S</kbd> or right click and choose <strong>Save to VocabTube</strong>. The save form opens right on the page.</p>
+      <label class="toggle"><input type="checkbox" id="web-button"><span>Also show a Save button whenever I select a few words on a website</span></label>
+      <div id="site-row" class="site-row" hidden>
+        <span id="site-text" class="muted small"></span>
+        <button id="site-toggle" class="btn ghost small" type="button"></button>
+      </div>
+      <p id="shortcut-hint" class="hint">You can change the shortcut at chrome://extensions/shortcuts.</p>
+    </section>
+
+    <section class="card">
+      <h2>Reading PDFs</h2>
+      <p class="small">Open a PDF in the VocabTube Reader, then double-click any word to save it together with its sentence.</p>
+      <div class="actions">
+        <button id="open-current-pdf" class="btn primary small" type="button" hidden>Open this PDF in the reader</button>
+        <button id="open-reader" class="btn small" type="button">Open a PDF</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Settings</h2>
+      <label class="toggle"><input type="checkbox" data-setting="enabled"><span>Show the learning bar on YouTube videos</span></label>
+      <label class="toggle"><input type="checkbox" data-setting="autoCaptions"><span>Turn on subtitles automatically</span></label>
+      <label class="toggle"><input type="checkbox" data-setting="hideNativeCaptions"><span>Hide the original YouTube subtitles</span></label>
+      <label class="toggle"><input type="checkbox" data-setting="pauseOnHover"><span>Pause the video while my mouse is on the subtitles</span></label>
+      <label class="toggle"><input type="checkbox" data-setting="dualSubtitles"><span>Show a translation under each subtitle (key H)</span></label>
+      <label class="toggle"><input type="checkbox" data-setting="transcriptPanel"><span>Show the transcript next to the video</span></label>
+      <label class="toggle"><input type="checkbox" data-setting="autoPause"><span>Pause automatically after each subtitle line (key Q)</span></label>
+      <label class="toggle"><input type="checkbox" data-setting="blurSubtitles"><span>Blur subtitles until I hover over them (listening practice)</span></label>
+      <label class="select-row">
+        <span>My language, for meanings and translations</span>
+        <select data-setting="meaningLang" class="input">
+          <option value="en">English only (no translations)</option>
+          <option value="vi">Vietnamese</option>
+          <option value="ja">Japanese</option>
+          <option value="ko">Korean</option>
+          <option value="zh-CN">Chinese (Simplified)</option>
+          <option value="th">Thai</option>
+          <option value="id">Indonesian</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+          <option value="de">German</option>
+          <option value="pt">Portuguese</option>
+        </select>
+      </label>
+    </section>
+  </main>
+
+  <footer class="foot muted small">YouTube keys: A previous line, S repeat, D next line, Q auto pause, H translation. Click a word to save it, or drag across several words for a collocation.</footer>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

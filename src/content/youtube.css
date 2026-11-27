@@ -1,0 +1,52 @@
+/* Page level styles: position the VocabTube host inside the YouTube player. */
+
+#lv-host {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 72px;
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: bottom 0.2s ease;
+}
+
+#lv-host[hidden] {
+  display: none !important;
+}
+
+#movie_player.ytp-autohide #lv-host:not(.lv-form-open) {
+  bottom: 28px;
+}
+
+#movie_player.ytp-fullscreen #lv-host {
+  bottom: 96px;
+}
+
+#movie_player.ytp-fullscreen.ytp-autohide #lv-host:not(.lv-form-open) {
+  bottom: 40px;
+}
+
+/* Keep YouTube's own subtitles in the page (we read them) but make them invisible. */
+#movie_player.lv-hide-native .ytp-caption-window-container {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.ytp-button.lv-toggle {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.6;
+}
+
+.ytp-button.lv-toggle.lv-on {
+  opacity: 1;
+}
+
+.ytp-button.lv-toggle svg {
+  width: 100%;
+  height: 100%;
+  max-width: 40px;
+}
