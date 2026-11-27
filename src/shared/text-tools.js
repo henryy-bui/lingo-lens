@@ -53,11 +53,88 @@ function isSentenceEnd(text, i) {
   return !/\p{Ll}/u.test(text[j]); // "e.g. this" is not a new sentence
 }
 
+/** Examples longer than this many words are shortened to the part around the saved word. */
+export const MAX_EXAMPLE_WORDS = 20;
+
+/* Three dots rather than one character: cleanPdfText normalises the character to three dots anyway. */
+const ELLIPSIS = '...';
+const countWords = (text) => text.split(/\s+/).filter(Boolean).length;
+
+/* Where a sentence can be cut: after , ; : and around dashes, or before a word that starts a new clause. */
+const PUNCTUATION_CUT = /[,;:](?=\s)|\s[—–-](?=\s)/g;
+const CONNECTOR_CUT = /\s(?=(?:and|but|or|so|because|since|although|though|while|whereas|which|who|whom|whose|where|when|that|if|unless|until)\b)/gi;
+
+/** Splits text into clauses at the cut points of the pattern, never inside [start, end). */
+function clausesOf(text, pattern, start, end) {
+  const cuts = [0];
+  for (const match of text.matchAll(pattern)) {
+    const at = match.index + (match[0].startsWith(' ') || /\s/.test(match[0][0]) ? 0 : match[0].length);
+    if (at > 0 && at < text.length && (at <= start || at >= end)) cuts.push(at);
+  }
+  cuts.push(text.length);
+  const clauses = [];
+  for (let i = 0; i + 1 < cuts.length; i++) if (cuts[i + 1] > cuts[i]) clauses.push({ from: cuts[i], to: cuts[i + 1] });
+  return clauses;
+}
+
+/** Grows outwards from the clauses holding [start, end), adding the shorter neighbour while it fits. */
+function growClauses(text, clauses, start, end, maxWords) {
+  let first = clauses.findIndex((c) => c.to > start);
+  let last = clauses.findIndex((c) => c.to >= end);
+  if (first < 0) first = clauses.length - 1;
+  if (last < first) last = first;
+  const words = (i, j) => countWords(text.slice(clauses[i].from, clauses[j].to));
+  if (words(first, last) > maxWords) return null;
+  for (;;) {
+    const left = first > 0 && words(first - 1, last) <= maxWords ? words(first - 1, last) : Infinity;
+    const right = last + 1 < clauses.length && words(first, last + 1) <= maxWords ? words(first, last + 1) : Infinity;
+    if (left === Infinity && right === Infinity) break;
+    if (right <= left) last += 1;
+    else first -= 1;
+  }
+  return { from: clauses[first].from, to: clauses[last].to };
+}
+
+/** Keeps about maxWords words around [start, end), a little more after the word than before it. */
+function wordWindow(text, start, end, maxWords) {
+  const words = [...text.matchAll(/\S+/g)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+  let first = words.findIndex((w) => w.to > start);
+  let last = words.findLastIndex((w) => w.from < end);
+  if (first < 0) first = 0;
+  if (last < first) last = first;
+  let room = Math.max(0, maxWords - (last - first + 1));
+  let before = Math.min(first, Math.floor(room * 0.4));
+  let after = Math.min(words.length - 1 - last, room - before);
+  before = Math.min(first, room - after);
+  return { from: words[first - before].from, to: words[last + after].to };
+}
+
 /**
- * Returns the sentence around text[start, end). Very long sentences are trimmed to about
- * maxSide characters on each side of the selection, cut at a word boundary.
+ * Shortens a long sentence to the meaningful part around text[start, end): the clause that holds
+ * the word plus neighbouring clauses that fit, then a word window as a last resort. Cut ends get
+ * an ellipsis so the learner can see the sentence goes on.
  */
-export function extractSentence(text, start, end, maxSide = 280) {
+export function shortenExample(text, start, end, maxWords = MAX_EXAMPLE_WORDS) {
+  const source = String(text ?? '');
+  if (countWords(source) <= maxWords) return source.trim();
+  let part =
+    growClauses(source, clausesOf(source, PUNCTUATION_CUT, start, end), start, end, maxWords) ||
+    growClauses(source, clausesOf(source, CONNECTOR_CUT, start, end), start, end, maxWords) ||
+    wordWindow(source, start, end, maxWords);
+  const piece = source.slice(part.from, part.to);
+  let out = piece.trim().replace(/^[,;:—–-]\s*/, '').replace(/\s*[,;:—–-]$/, '');
+  if (!out) return source.trim();
+  if (source.slice(0, part.from).trim()) out = `${ELLIPSIS} ${out}`;
+  if (source.slice(part.to).trim()) out = `${out} ${ELLIPSIS}`;
+  return out;
+}
+
+/**
+ * Returns the sentence around text[start, end). Very long sentences are first trimmed to about
+ * maxSide characters on each side of the selection, then shortened to about maxWords words
+ * around it (see shortenExample).
+ */
+export function extractSentence(text, start, end, maxSide = 280, maxWords = MAX_EXAMPLE_WORDS) {
   const source = String(text ?? '');
   if (!source) return '';
   start = Math.max(0, Math.min(start, source.length));
@@ -86,7 +163,7 @@ export function extractSentence(text, start, end, maxSide = 280) {
     const space = source.lastIndexOf(' ', to);
     if (space > end) to = space;
   }
-  return cleanPdfText(source.slice(from, to));
+  return cleanPdfText(shortenExample(source.slice(from, to), start - from, end - from, maxWords));
 }
 
 /** Builds lookup tables from the cached vocabulary entries. */
@@ -139,7 +216,8 @@ export function textFragmentUrl(pageUrl, example) {
   const url = String(pageUrl ?? '');
   const base = url.split('#')[0];
   if (!/^https?:\/\//i.test(base)) return url;
-  const words = String(example ?? '').split(/\s+/).filter(Boolean);
+  // A shortened example starts or ends with an ellipsis, which is not on the page.
+  const words = String(example ?? '').split(/\s+/).filter((word) => word && !/^(\.\.\.|…)$/.test(word));
   if (!words.length) return base;
   const encode = (text) => encodeURIComponent(text).replace(/-/g, '%2D');
   if (words.length <= 8) return `${base}#:~:text=${encode(words.join(' '))}`;

@@ -7,6 +7,8 @@ import {
   cleanPdfText,
   extractSentence,
   findKnownTerms,
+  MAX_EXAMPLE_WORDS,
+  shortenExample,
   looksLikePdfUrl,
   tidyTerm,
 } from '../src/shared/text-tools.js';
@@ -93,4 +95,44 @@ test('looksLikePdfUrl recognises common PDF links', () => {
   assert.ok(looksLikePdfUrl('file:///home/me/book.pdf'));
   assert.ok(!looksLikePdfUrl('https://example.com/article'));
   assert.ok(!looksLikePdfUrl('chrome://settings'));
+});
+
+const words = (text) => text.split(' ').filter((w) => w !== '...').length;
+
+test('long examples keep the clause around the word and mark the cut with three dots', () => {
+  const text = 'In the last decade, researchers at several universities, who had been working independently on the problem for years, finally discovered that the protein folds in a predictable way when exposed to heat.';
+  assert.equal(around(text, 'predictable'), '... finally discovered that the protein folds in a predictable way when exposed to heat.');
+  const start = around(text, 'researchers');
+  assert.match(start, /^In the last decade, researchers/);
+  assert.match(start, / \.\.\.$/);
+  assert.ok(words(start) <= MAX_EXAMPLE_WORDS);
+});
+
+test('a long sentence without commas is cut before linking words such as and or because', () => {
+  const text = 'So what I want to do today is basically walk you through how we ended up building this whole thing from scratch and why we made the decisions we made along the way because honestly it was a mess.';
+  const example = around(text, 'from scratch');
+  assert.ok(example.includes('building this whole thing from scratch'));
+  assert.ok(words(example) <= MAX_EXAMPLE_WORDS);
+  assert.ok(!/\bbecause\b/.test(example));
+});
+
+test('with no place to cut, the example keeps a window of words around the selection', () => {
+  const text = `${'word '.repeat(60)}target ${'more '.repeat(60)}end`;
+  const start = text.indexOf('target');
+  const example = shortenExample(text, start, start + 6);
+  assert.ok(example.includes('target'));
+  assert.ok(example.startsWith('... ') && example.endsWith(' ...'));
+  assert.equal(words(example), MAX_EXAMPLE_WORDS);
+});
+
+test('short sentences and the selected phrase are never cut', () => {
+  assert.equal(shortenExample('The model was trained on large datasets.', 14, 21), 'The model was trained on large datasets.');
+  const text = 'Although it rained all day, the team, which had trained for months, decided to carry on with the match anyway, and in the end they won it.';
+  const start = text.indexOf('carry on');
+  assert.ok(shortenExample(text, start, start + 'carry on with'.length, 8).includes('carry on with'));
+});
+
+test('a text fragment link ignores the three dots of a shortened example', () => {
+  const url = textFragmentUrl('https://example.com/a', '... the protein folds in a predictable way when exposed to heat.');
+  assert.equal(url, 'https://example.com/a#:~:text=the%20protein%20folds%20in,when%20exposed%20to%20heat.');
 });
