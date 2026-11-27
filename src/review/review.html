@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VocabTube Review</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="review.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-32.png" width="26" height="26" alt="">
+    <h1>Review</h1>
+    <span id="progress" class="progress" hidden></span>
+    <span class="spacer"></span>
+    <span id="sync" class="sync" role="status"></span>
+  </header>
+
+  <main>
+    <p id="loading" class="muted center">Loading your words</p>
+
+    <!-- Shown when there is nothing to review, or no sheet yet -->
+    <section id="notice" class="panel center" hidden>
+      <h2 id="notice-title"></h2>
+      <p id="notice-text" class="muted"></p>
+      <div id="notice-actions" class="actions center"></div>
+    </section>
+
+    <!-- The flashcard -->
+    <section id="card" class="panel card" hidden aria-live="polite">
+      <div class="card-top">
+        <span id="card-kind" class="chip"></span>
+        <span id="card-type" class="type"></span>
+        <span class="spacer"></span>
+        <button id="listen-word" class="icon-btn" type="button" title="Listen to the word (L)" aria-label="Listen to the word">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+        </button>
+      </div>
+
+      <div id="card-word" class="word"></div>
+      <p id="card-prompt" class="prompt muted">Do you remember what it means? Think of the meaning, then show the answer.</p>
+
+      <div id="answer" hidden>
+        <div id="card-meaning" class="meaning"></div>
+        <ul id="card-examples" class="examples"></ul>
+        <a id="card-source" class="source" target="_blank" rel="noopener" hidden>Open where you found it</a>
+      </div>
+
+      <div class="card-actions">
+        <button id="show" class="btn primary wide" type="button">Show answer <kbd>Space</kbd></button>
+        <div id="ratings" class="ratings" hidden>
+          <button class="rate again" type="button" data-rating="again"><span>Again</span><small></small><kbd>1</kbd></button>
+          <button class="rate hard" type="button" data-rating="hard"><span>Hard</span><small></small><kbd>2</kbd></button>
+          <button class="rate good" type="button" data-rating="good"><span>Good</span><small></small><kbd>3</kbd></button>
+          <button class="rate easy" type="button" data-rating="easy"><span>Easy</span><small></small><kbd>4</kbd></button>
+        </div>
+      </div>
+
+      <div class="card-foot">
+        <button id="known" class="link" type="button" title="Stop reviewing this word (K)">I already know this word <kbd>K</kbd></button>
+        <button id="undo" class="link" type="button" title="Undo the last answer (Z)" disabled>Undo <kbd>Z</kbd></button>
+      </div>
+    </section>
+
+    <div id="error" class="error" role="alert" hidden></div>
+
+    <p class="keys muted small">Keys: Space shows the answer, 1 to 4 rate it, K marks the word as known, Z undoes, L reads the word aloud.</p>
+  </main>
+
+  <script type="module" src="review.js"></script>
+</body>
+</html>

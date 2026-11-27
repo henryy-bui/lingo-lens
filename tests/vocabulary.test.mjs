@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { installChromeMock, createFakeSheets } from './fake-google.mjs';
 
 installChromeMock();
-const { connectSheet, saveEntry, resolveColumns } = await import('../src/lib/vocabulary.js');
+const { connectSheet, saveEntry, resolveColumns, queueReviewUpdate, syncOutbox, refreshVocabulary } = await import('../src/lib/vocabulary.js');
 const { parseSheetUrl, colLetter, quoteSheet } = await import('../src/lib/sheets.js');
 const { normalizeTerm, normalizeSentence, cleanToken } = globalThis.LV;
 
@@ -142,4 +142,177 @@ test('two quick saves of the same new word still produce one row', async () => {
   assert.equal(a.status, 'created');
   assert.equal(b.status, 'updated');
   assert.equal(fake.tab('Vocab').length, 2);
+});
+
+/* ---------- offline saves and review progress ---------- */
+
+const offline = async () => {
+  throw new TypeError('Failed to fetch');
+};
+const cached = (key) => storage.local.vocab.entries.find((e) => e.key === key);
+
+test('a save made while offline is kept on this computer and sent later', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+
+  globalThis.fetch = offline;
+  const queued = await saveEntry({ word: 'Resilient', meaning: 'quick to recover', example: 'Kids are resilient.', source: 'https://youtu.be/x' });
+  assert.equal(queued.status, 'queued');
+  assert.equal(queued.reason, 'offline');
+  assert.equal(storage.local.outbox.items.length, 1);
+  assert.equal(storage.local.outbox.error.code, 'OFFLINE');
+  assert.equal(cached('resilient').pending, true, 'the word is highlighted straight away');
+
+  // A second offline save of the same word adds its example to the waiting entry.
+  await saveEntry({ word: 'resilient', example: 'The economy proved resilient.' });
+  assert.equal(cached('resilient').examples, 2);
+  assert.equal(fake.tab('Vocab').length, 1, 'nothing reached the sheet yet');
+
+  globalThis.fetch = fake.fetch;
+  const result = await syncOutbox();
+  assert.deepEqual(result, { sent: 2, left: 0, failed: null });
+  const grid = fake.tab('Vocab');
+  assert.equal(grid.length, 2);
+  assert.equal(grid[1][0], 'Resilient');
+  assert.equal(grid[1][3], 'Kids are resilient.\nThe economy proved resilient.');
+  assert.equal(storage.local.outbox, undefined, 'the outbox is cleared');
+  assert.ok(!cached('resilient').pending);
+});
+
+test('the next save also sends what was waiting, in order', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  globalThis.fetch = offline;
+  await saveEntry({ word: 'first', example: 'one' });
+  globalThis.fetch = fake.fetch;
+  const result = await saveEntry({ word: 'second', example: 'two' });
+  assert.equal(result.status, 'created');
+  assert.equal(result.row, 3);
+  assert.deepEqual(fake.tab('Vocab').slice(1).map((r) => r[0]), ['first', 'second']);
+});
+
+test('an expired sign in keeps the save and asks to sign in again', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  delete storage.session.authToken;
+  chrome.identity.nextError = 'The user is not signed in.';
+  try {
+    const result = await saveEntry({ word: 'hello', example: 'hello there' });
+    assert.equal(result.status, 'queued');
+    assert.equal(result.reason, 'auth');
+    assert.equal(storage.local.outbox.error.code, 'AUTH');
+  } finally {
+    chrome.identity.nextError = null;
+  }
+});
+
+test('a lasting problem such as no edit access is shown, not queued', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  globalThis.fetch = async (url, options = {}) =>
+    (options.method || 'GET') === 'GET'
+      ? fake.fetch(url, options)
+      : { ok: false, status: 403, json: async () => ({ error: { message: 'The caller does not have permission' } }), text: async () => '' };
+  await assert.rejects(saveEntry({ word: 'blocked', example: 'no access' }), (err) => err.status === 403);
+  assert.equal(storage.local.outbox, undefined);
+});
+
+test('review progress is written to new review columns, found by word even after the rows move', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [['Word', 'Meaning'], ['alpha', 'a'], ['beta', 'b']] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  assert.deepEqual(fake.tab('Vocab')[0].slice(0, 2), ['Word', 'Meaning']);
+  assert.equal(fake.tab('Vocab')[0].length, 6, 'review columns are not added until they are needed');
+
+  await queueReviewUpdate('beta', { status: 'learning', due: '2026-11-28', interval: 1, ease: 2.5 });
+  await queueReviewUpdate('alpha', { status: 'known' });
+  await queueReviewUpdate('beta', { status: 'learning', due: '2026-12-01', interval: 3, ease: 2.5 });
+  assert.equal(cached('beta').due, '2026-12-01', 'the cache changes at once');
+  assert.equal(storage.local.outbox.items.length, 3);
+
+  // The learner sorts the sheet in Google Sheets before the answers are sent.
+  const grid = fake.tab('Vocab');
+  [grid[1], grid[2]] = [grid[2], grid[1]];
+
+  const result = await syncOutbox();
+  assert.equal(result.failed, null);
+  const headers = grid[0];
+  assert.deepEqual(headers.slice(6), ['Status', 'Next Review', 'Interval (days)', 'Ease']);
+  const row = (word) => grid.find((r) => r[0] === word);
+  assert.deepEqual(row('beta').slice(6), ['Learning', '2026-12-01', '3', '2.5']);
+  assert.equal(row('alpha')[6], 'Known');
+  assert.equal(storage.local.outbox, undefined);
+
+  await refreshVocabulary();
+  assert.deepEqual(
+    (({ status, due, interval, ease }) => ({ status, due, interval, ease }))(cached('beta')),
+    { status: 'learning', due: '2026-12-01', interval: 3, ease: 2.5 }
+  );
+  assert.equal(cached('alpha').status, 'known');
+});
+
+test('a word saved and reviewed while offline gets its row before its review', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  globalThis.fetch = offline;
+  await saveEntry({ word: 'gist', meaning: 'main idea', example: 'That is the gist of it.' });
+  await queueReviewUpdate('gist', { status: 'learning', due: '2026-11-28', interval: 1, ease: 2.5 });
+  assert.equal(cached('gist').status, 'learning');
+
+  globalThis.fetch = fake.fetch;
+  const result = await syncOutbox();
+  assert.deepEqual(result, { sent: 2, left: 0, failed: null });
+  const row = fake.tab('Vocab')[1];
+  assert.equal(row[0], 'gist');
+  assert.deepEqual(row.slice(6), ['Learning', '2026-11-28', '1', '2.5']);
+});
+
+test('changes for another sheet wait and are not written into the connected one', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  storage.local.outbox = { items: [{ id: 'x', sheetKey: 'other:0', kind: 'save', entry: { word: 'elsewhere', example: 'x' } }], error: null };
+  const result = await syncOutbox();
+  assert.equal(result.sent, 0);
+  assert.equal(fake.tab('Vocab').length, 1);
+  assert.equal(storage.local.outbox.items.length, 1);
+});
+
+test('Edit replaces a saved meaning and type, even when the example is already saved', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  await saveEntry({ word: 'run', meaning: 'chạy', type: 'verb', example: 'I run every day.' });
+
+  const kept = await saveEntry({ word: 'run', meaning: 'điều hành', type: 'verb', example: 'She runs a small company.' });
+  assert.equal(kept.meaning, 'chạy', 'without Edit the saved meaning stays');
+
+  const edited = await saveEntry({ word: 'run', meaning: 'điều hành', type: 'verb', example: 'She runs a small company.', overwrite: true });
+  assert.equal(edited.status, 'edited');
+  assert.equal(edited.meaningChanged, true);
+  assert.equal(fake.tab('Vocab')[1][1], 'điều hành');
+  assert.equal(cached('run').meaning, 'điều hành');
+
+  const same = await saveEntry({ word: 'run', meaning: 'điều hành', type: 'verb', example: 'She runs a small company.', overwrite: true });
+  assert.equal(same.status, 'duplicate', 'nothing changes when the meaning is the same');
+});
+
+test('an edited meaning saved while offline shows at once and reaches the sheet later', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  await saveEntry({ word: 'bank', meaning: 'ngân hàng', type: 'noun', example: 'I went to the bank.' });
+
+  globalThis.fetch = offline;
+  await saveEntry({ word: 'bank', meaning: 'bờ sông', type: 'noun', example: 'We sat on the river bank.', overwrite: true });
+  assert.equal(cached('bank').meaning, 'bờ sông');
+
+  globalThis.fetch = fake.fetch;
+  await syncOutbox();
+  assert.equal(fake.tab('Vocab')[1][1], 'bờ sông');
 });

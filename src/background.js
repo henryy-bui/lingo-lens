@@ -5,16 +5,22 @@
 import './shared/common.js';
 import { ApiError, AuthError, getAccount, signIn, signOut } from './lib/auth.js';
 import {
+  REVIEW_FIELDS,
   VocabError,
   connectSheet,
   createVocabularySheet,
   disconnectSheet,
   getConfig,
+  queueReviewUpdate,
   refreshVocabulary,
   saveEntry,
+  syncOutbox,
 } from './lib/vocabulary.js';
+import { discardOutbox, readOutbox } from './lib/outbox.js';
 import { lookupTerm, translateTexts } from './lib/dictionary.js';
+import { AiError, explainInContext, getAiStatus, removeAiConfig, saveAiConfig, testAiConfig } from './lib/ai.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
+import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
@@ -86,18 +92,97 @@ function openSidePanel(tab, selectionText, pageUrl) {
   chrome.storage.session.set({ pendingSelection: { text: selectionText || '', pageUrl: pageUrl || '', at: Date.now() } });
 }
 
+/* ---------- review: daily log, toolbar badge and background sync ---------- */
+
+const SYNC_ALARM = 'vocabtube-sync';
+const DAILY_ALARM = 'vocabtube-daily';
+
+/** How many new words were started today, so the daily limit for new words holds across sessions. */
+async function getReviewLog() {
+  const { reviewLog } = await chrome.storage.local.get('reviewLog');
+  const today = todayStr();
+  return reviewLog?.date === today ? reviewLog : { date: today, fresh: 0, reviewed: 0 };
+}
+
+async function bumpReviewLog({ fresh = 0, reviewed = 0 }) {
+  const log = await getReviewLog();
+  log.fresh = Math.max(0, log.fresh + fresh);
+  log.reviewed = Math.max(0, log.reviewed + reviewed);
+  await chrome.storage.local.set({ reviewLog: log });
+}
+
+async function updateBadge() {
+  try {
+    const [{ vocab }, { settings }, log, config] = await Promise.all([
+      chrome.storage.local.get('vocab'),
+      chrome.storage.sync.get('settings'),
+      getReviewLog(),
+      getConfig(),
+    ]);
+    const current = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+    let text = '';
+    if (current.reviewBadge && config && vocab?.entries?.length) {
+      const { total } = countToday(vocab.entries, { newLimit: Number(current.newPerDay) || 0, newSeenToday: log.fresh });
+      if (total > 0) text = total > 99 ? '99+' : String(total);
+    }
+    await chrome.action.setBadgeBackgroundColor({ color: '#4f46e5' });
+    await chrome.action.setBadgeText({ text });
+    await chrome.action.setTitle({ title: text ? `VocabTube: ${text} words to review today` : 'VocabTube' });
+  } catch (err) {
+    console.warn('[VocabTube] Could not update the badge:', err);
+  }
+}
+
+/** Keeps a one minute retry alarm while changes are waiting. Waits for sign in when that is the problem. */
+async function updateSyncAlarm() {
+  const { items, error } = await readOutbox();
+  const config = await getConfig();
+  const key = config && `${config.spreadsheetId}:${config.sheetId}`;
+  const waiting = items.some((item) => item.sheetKey === key) && error?.code !== 'AUTH';
+  const existing = await chrome.alarms.get(SYNC_ALARM);
+  if (waiting && !existing) chrome.alarms.create(SYNC_ALARM, { periodInMinutes: 1 });
+  else if (!waiting && existing) chrome.alarms.clear(SYNC_ALARM);
+}
+
+/* Review answers are sent a few seconds later, so one request carries several answers. */
+let syncTimer = 0;
+function syncSoon(delayMs = 4000) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncOutbox().catch(() => {}), delayMs);
+}
+
+async function startup() {
+  await syncWebScript();
+  chrome.alarms.create(DAILY_ALARM, { periodInMinutes: 60 });
+  await updateSyncAlarm();
+  await updateBadge();
+  syncSoon(1000);
+}
+
 chrome.runtime.onInstalled.addListener(async () => {
   setupContextMenus();
   const { settings } = await chrome.storage.sync.get('settings');
   await chrome.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...(settings || {}) } });
-  await syncWebScript();
+  await startup();
 });
-chrome.runtime.onStartup.addListener(syncWebScript);
+chrome.runtime.onStartup.addListener(startup);
 chrome.permissions.onAdded.addListener(syncWebScript);
 chrome.permissions.onRemoved.addListener(syncWebScript);
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'sync' && changes.settings) syncWebScript();
+  if (area === 'sync' && changes.settings) {
+    syncWebScript();
+    updateBadge();
+  }
+  if (area === 'sync' && changes.sheetConfig) updateSyncAlarm();
+  if (area === 'local' && (changes.vocab || changes.reviewLog)) updateBadge();
+  if (area === 'local' && changes.outbox) updateSyncAlarm();
 });
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === SYNC_ALARM) syncOutbox().catch(() => {});
+  if (alarm.name === DAILY_ALARM) updateBadge();
+});
+// Try again as soon as the connection comes back.
+self.addEventListener('online', () => syncSoon(500));
 
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command !== 'save-selection' || tab?.id == null) return;
@@ -134,7 +219,12 @@ const handlers = {
 
   async SIGN_IN() {
     const profile = await signIn();
-    if (await getConfig()) refreshVocabulary().catch(() => {});
+    if (await getConfig()) {
+      // Send changes made while signed out first, then reload the sheet.
+      syncOutbox()
+        .then(() => refreshVocabulary())
+        .catch(() => {});
+    }
     return { profile };
   },
 
@@ -149,6 +239,75 @@ const handlers = {
   REFRESH_VOCAB: ({ maxAgeMs }) => refreshVocabulary({ maxAgeMs: Number(maxAgeMs) || 0 }),
   SAVE_ENTRY: ({ entry }) => saveEntry(entry),
   LOOKUP: ({ term, lang }) => lookupTerm(term, lang),
+
+  /* Meanings from context with Claude in Amazon Bedrock. The API key never leaves this worker. */
+  AI_STATUS: () => getAiStatus(),
+  AI_EXPLAIN: ({ term, example, lang }) => explainInContext({ term, example, lang }),
+  AI_SAVE: ({ token, region, model, auto }) => saveAiConfig({ token, region, model, auto }),
+  AI_TEST: () => testAiConfig(),
+  async AI_REMOVE() {
+    await removeAiConfig();
+    return {};
+  },
+
+  async REVIEW_ENTRY({ key, rating }) {
+    const entry = await findCachedEntry(key);
+    const previous = pickReviewFields(entry);
+    const wasNew = isNew(entry);
+    const fields = schedule(entry, rating, todayStr());
+    await queueReviewUpdate(key, fields);
+    await bumpReviewLog({ fresh: wasNew ? 1 : 0, reviewed: 1 });
+    syncSoon();
+    return { fields, previous, wasNew };
+  },
+
+  async SET_STATUS({ key, status }) {
+    const entry = await findCachedEntry(key);
+    const previous = pickReviewFields(entry);
+    const fields = status === 'known' ? { status: 'known' } : { status: 'learning', due: entry.due || todayStr(), interval: entry.interval ?? 0 };
+    await queueReviewUpdate(key, fields);
+    syncSoon(1500);
+    return { fields, previous };
+  },
+
+  /** Undo: puts back the review fields a word had before the last answer. */
+  async RESTORE_REVIEW({ key, previous, wasNew, counted = true }) {
+    await findCachedEntry(key);
+    await queueReviewUpdate(key, previous || {});
+    if (counted) await bumpReviewLog({ fresh: wasNew ? -1 : 0, reviewed: -1 });
+    syncSoon();
+    return {};
+  },
+
+  async SYNC_NOW() {
+    const result = await syncOutbox();
+    await updateSyncAlarm();
+    if (result.failed) throw result.failed;
+    return { sent: result.sent };
+  },
+
+  async DISCARD_OTHER_SHEETS() {
+    const config = await getConfig();
+    await discardOutbox({ keepSheetKey: config ? `${config.spreadsheetId}:${config.sheetId}` : null });
+    return {};
+  },
+
+  async GET_REVIEW_LOG() {
+    return getReviewLog();
+  },
+
+  async OPEN_REVIEW() {
+    const url = chrome.runtime.getURL('src/review/review.html');
+    // getContexts finds our own pages without the "tabs" permission.
+    const [existing] = (await chrome.runtime.getContexts?.({ contextTypes: ['TAB'], documentUrls: [url] }).catch(() => [])) || [];
+    if (existing?.tabId >= 0) {
+      await chrome.tabs.update(existing.tabId, { active: true });
+      if (existing.windowId >= 0) await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
+    } else {
+      await chrome.tabs.create({ url });
+    }
+    return {};
+  },
   TRANSLATE: ({ texts, lang }) => translateTexts(texts, lang),
 
   async OPEN_READER({ file, tabId }) {
@@ -158,9 +317,19 @@ const handlers = {
   },
 };
 
+async function findCachedEntry(key) {
+  const { vocab } = await chrome.storage.local.get('vocab');
+  const entry = vocab?.entries?.find((e) => e.key === key);
+  if (!entry) throw new VocabError('NOT_IN_SHEET', 'This word is no longer in your sheet. Please refresh your vocabulary in the popup.');
+  return entry;
+}
+
+const pickReviewFields = (entry) => Object.fromEntries(REVIEW_FIELDS.map((field) => [field, entry[field] ?? (field === 'interval' || field === 'ease' ? null : '')]));
+
 function toResponseError(err) {
   if (err instanceof AuthError) return { code: 'AUTH', error: err.message };
   if (err instanceof VocabError) return { code: err.code, error: err.message };
+  if (err instanceof AiError) return { code: err.code, error: err.message };
   if (err instanceof ApiError) {
     const text = `${err.reason} ${err.message}`.toLowerCase();
     if (err.status === 403 && (text.includes('service_disabled') || text.includes('has not been used') || text.includes('is disabled'))) {

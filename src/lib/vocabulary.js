@@ -6,12 +6,18 @@
  * instead of creating a second row.
  */
 import '../shared/common.js';
-import { ApiError } from './auth.js';
+import { ApiError, AuthError } from './auth.js';
 import * as api from './sheets.js';
+import { STATUS_LABELS, normalizeDate, normalizeEase, normalizeInterval, normalizeStatus } from '../shared/srs.js';
+import { addToOutbox, overlayOutbox, readOutbox, removeFromOutbox, setOutboxError, withStorageLock } from './outbox.js';
 
 const { normalizeTerm, normalizeSentence } = globalThis.LV;
 
+/* Columns every vocabulary sheet gets. */
 export const FIELDS = ['word', 'meaning', 'type', 'example', 'source', 'added'];
+/* Review columns. They are only added to the sheet the first time a word is reviewed or marked as known. */
+export const REVIEW_FIELDS = ['status', 'due', 'interval', 'ease'];
+const ALL_FIELDS = [...FIELDS, ...REVIEW_FIELDS];
 
 export const DEFAULT_HEADERS = {
   word: 'Word',
@@ -20,7 +26,15 @@ export const DEFAULT_HEADERS = {
   example: 'Example',
   source: 'Source',
   added: 'Date Added',
+  status: 'Status',
+  due: 'Next Review',
+  interval: 'Interval (days)',
+  ease: 'Ease',
 };
+
+/* How many examples and sources the local cache keeps per word, for review cards. */
+const CACHED_EXAMPLES = 3;
+const CACHED_EXAMPLE_LENGTH = 300;
 
 const COLUMN_WIDTHS = [170, 240, 120, 420, 300, 110];
 
@@ -32,6 +46,10 @@ const ALIASES = {
   example: ['example', 'examples', 'example sentence', 'example sentences', 'sentence', 'sentences', 'context', 'ví dụ', 'câu ví dụ', '例文', '예문'],
   source: ['source', 'sources', 'link', 'links', 'video', 'url', 'nguồn', '出典', '출처'],
   added: ['date added', 'added', 'added on', 'date', 'created', 'created at', 'ngày', 'ngày thêm', '追加日', '추가일'],
+  status: ['status', 'state', 'progress', 'trạng thái', '状態', '상태'],
+  due: ['next review', 'next review date', 'review date', 'due', 'due date', 'ôn tập', 'ngày ôn', '次の復習', '복습일'],
+  interval: ['interval', 'interval days', 'interval (days)', 'khoảng cách', '間隔', '간격'],
+  ease: ['ease', 'ease factor', 'độ dễ', '易しさ', '난이도'],
 };
 
 export class VocabError extends Error {
@@ -61,7 +79,7 @@ export function resolveColumns(headerRow) {
   const headers = (headerRow || []).map(normalizeHeader);
   const columns = {};
   const used = new Set();
-  for (const field of FIELDS) {
+  for (const field of ALL_FIELDS) {
     const index = headers.findIndex((h, i) => h && !used.has(i) && ALIAS_SETS[field].has(h));
     if (index >= 0) {
       columns[field] = index;
@@ -103,28 +121,65 @@ export async function disconnectSheet() {
   await chrome.storage.local.remove('vocab');
 }
 
+const clip = (text) => (text.length > CACHED_EXAMPLE_LENGTH ? `${text.slice(0, CACHED_EXAMPLE_LENGTH - 1)}…` : text);
+
 export function buildEntries(rows, columns) {
   const entries = [];
   rows.forEach((row, i) => {
     const word = cell(row, columns.word);
     const key = normalizeTerm(word);
     if (!key) return;
+    const examples = splitLines(cell(row, columns.example));
     entries.push({
       key,
       word,
       meaning: cell(row, columns.meaning),
       type: cell(row, columns.type),
-      examples: splitLines(cell(row, columns.example)).length,
+      examples: examples.length,
+      examplesText: examples.slice(-CACHED_EXAMPLES).map(clip),
+      sources: splitLines(cell(row, columns.source)).slice(-CACHED_EXAMPLES),
+      status: normalizeStatus(cell(row, columns.status)),
+      due: normalizeDate(cell(row, columns.due)),
+      interval: normalizeInterval(cell(row, columns.interval)),
+      ease: normalizeEase(cell(row, columns.ease)),
       row: i + 2,
     });
   });
   return entries;
 }
 
-async function cacheVocabulary(config, rows, columns) {
-  const entries = buildEntries(rows, columns);
-  await chrome.storage.local.set({ vocab: { sheetKey: sheetKey(config), loadedAt: Date.now(), entries } });
-  return entries;
+/** Stores the words for highlighting and review, with any changes still waiting in the outbox on top. */
+function cacheVocabulary(config, rows, columns) {
+  return withStorageLock(async () => {
+    const key = sheetKey(config);
+    const { items } = await readOutbox();
+    const entries = overlayOutbox(buildEntries(rows, columns), items, key);
+    await chrome.storage.local.set({ vocab: { sheetKey: key, loadedAt: Date.now(), entries } });
+    return entries;
+  });
+}
+
+/** Changes one cached word straight away, before the sheet is updated. */
+export function patchCachedEntry(key, fields) {
+  return withStorageLock(async () => {
+    const { vocab } = await chrome.storage.local.get('vocab');
+    const entry = vocab?.entries?.find((e) => e.key === key);
+    if (!entry) return null;
+    Object.assign(entry, fields);
+    await chrome.storage.local.set({ vocab });
+    return entry;
+  });
+}
+
+/** Shows a change that is waiting in the outbox in the cache, so the word is highlighted at once. */
+function overlayCached(config, items) {
+  return withStorageLock(async () => {
+    const { vocab } = await chrome.storage.local.get('vocab');
+    const key = sheetKey(config);
+    if (!vocab || vocab.sheetKey !== key) return;
+    vocab.entries = overlayOutbox(vocab.entries, items, key);
+    await chrome.storage.local.set({ vocab });
+  });
 }
 
 /* ---------- reading the sheet ---------- */
@@ -148,16 +203,16 @@ async function readValues(config) {
 }
 
 /** Makes sure row 1 has the headers we need. Writes default headers into an empty tab. */
-async function ensureColumns(config, headerRow) {
+async function ensureColumns(config, headerRow, required = FIELDS) {
   const tab = api.quoteSheet(config.sheetTitle);
   const isEmpty = !headerRow.some((h) => String(h ?? '').trim());
 
   if (isEmpty) {
-    const headers = FIELDS.map((f) => DEFAULT_HEADERS[f]);
+    const headers = required.map((f) => DEFAULT_HEADERS[f]);
     await api.batchUpdateValues(config.spreadsheetId, [
       { range: `${tab}!A1:${api.colLetter(headers.length - 1)}1`, values: [headers] },
     ]);
-    return { columns: Object.fromEntries(FIELDS.map((f, i) => [f, i])), added: FIELDS.slice() };
+    return { columns: Object.fromEntries(required.map((f, i) => [f, i])), added: required.slice() };
   }
 
   const columns = resolveColumns(headerRow);
@@ -168,7 +223,7 @@ async function ensureColumns(config, headerRow) {
     );
   }
 
-  const missing = FIELDS.filter((f) => columns[f] == null);
+  const missing = required.filter((f) => columns[f] == null);
   if (missing.length) {
     let next = headerRow.length;
     const updates = missing.map((field) => {
@@ -182,9 +237,9 @@ async function ensureColumns(config, headerRow) {
   return { columns, added: missing };
 }
 
-async function readSheet(config) {
+async function readSheet(config, required = FIELDS) {
   const values = await readValues(config);
-  const { columns, added } = await ensureColumns(config, values[0] || []);
+  const { columns, added } = await ensureColumns(config, values[0] || [], required);
   return { rows: values.slice(1), columns, added };
 }
 
@@ -239,26 +294,75 @@ export async function refreshVocabulary({ maxAgeMs = 0 } = {}) {
   return { count: entries.length };
 }
 
-/* Saves run one at a time so two quick saves of the same new word cannot create two rows. */
-let saveQueue = Promise.resolve();
+/* Saves and syncs run one at a time so two quick saves of the same new word cannot create two rows. */
+let sheetQueue = Promise.resolve();
 
-export function saveEntry(input) {
-  const run = saveQueue.then(() => doSaveEntry(input));
-  saveQueue = run.catch(() => {});
+function inSheetQueue(task) {
+  const run = sheetQueue.then(task);
+  sheetQueue = run.catch(() => {});
   return run;
 }
 
-async function doSaveEntry(input) {
-  const config = await getConfig();
-  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the VocabTube popup first.');
+/**
+ * True when a failure is temporary: no internet, Google busy, or the sign in expired.
+ * Those changes are kept in the outbox. Other failures (no access, no Word column) are shown to the learner.
+ */
+export function isTemporaryFailure(err) {
+  if (err instanceof AuthError) return true;
+  if (err instanceof TypeError) return true; // fetch() rejects with TypeError when there is no connection
+  if (err instanceof ApiError) return err.status === 408 || err.status === 429 || err.status >= 500;
+  return false;
+}
 
-  const word = String(input?.word ?? '').replace(/\s+/g, ' ').trim();
+/** A short, friendly reason for the popup, stored with the outbox. */
+export function describeFailure(err) {
+  if (err instanceof AuthError) return { code: 'AUTH', message: 'Please sign in with Google again from the VocabTube popup.' };
+  if (err instanceof TypeError) return { code: 'OFFLINE', message: 'VocabTube could not reach Google. Please check your internet connection.' };
+  if (err instanceof ApiError && (err.status === 429 || err.status >= 500 || err.status === 408)) {
+    return { code: 'BUSY', message: 'Google Sheets is busy right now. VocabTube will try again shortly.' };
+  }
+  if (err instanceof ApiError && err.status === 403) {
+    return { code: 'FORBIDDEN', message: 'Your Google account does not have edit access to this spreadsheet.' };
+  }
+  return { code: err?.code || 'ERROR', message: err?.message || String(err) };
+}
+
+function cleanInput(input) {
+  return {
+    word: String(input?.word ?? '').replace(/\s+/g, ' ').trim(),
+    meaning: String(input?.meaning ?? '').trim(),
+    type: String(input?.type ?? '').trim(),
+    example: String(input?.example ?? '').replace(/\s+/g, ' ').trim(),
+    source: String(input?.source ?? '').trim(),
+    // Set when the learner unlocked the saved meaning with Edit. Then meaning and type replace the saved ones.
+    overwrite: input?.overwrite === true,
+  };
+}
+
+export function saveEntry(input) {
+  return inSheetQueue(async () => {
+    const config = await getConfig();
+    if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the VocabTube popup first.');
+    const entry = cleanInput(input);
+    if (!normalizeTerm(entry.word)) throw new VocabError('EMPTY', 'Please enter a word or phrase.');
+
+    try {
+      // Older changes go first, so the sheet receives everything in the order it happened.
+      const backlog = await flushUnlocked();
+      if (backlog.failed) throw backlog.failed;
+      return await doSaveEntry(config, entry);
+    } catch (err) {
+      if (!isTemporaryFailure(err)) throw err;
+      const item = await addToOutbox({ sheetKey: sheetKey(config), kind: 'save', entry });
+      await setOutboxError(describeFailure(err));
+      await overlayCached(config, [item]);
+      return { status: 'queued', reason: err instanceof AuthError ? 'auth' : 'offline', word: entry.word, meaning: entry.meaning, type: entry.type };
+    }
+  });
+}
+
+async function doSaveEntry(config, { word, meaning, type, example, source, overwrite = false }) {
   const key = normalizeTerm(word);
-  if (!key) throw new VocabError('EMPTY', 'Please enter a word or phrase.');
-  const meaning = String(input?.meaning ?? '').trim();
-  const type = String(input?.type ?? '').trim();
-  const example = String(input?.example ?? '').replace(/\s+/g, ' ').trim();
-  const source = String(input?.source ?? '').trim();
 
   // Always read the live sheet so edits made directly in Google Sheets are respected.
   const { rows, columns } = await readSheet(config);
@@ -289,20 +393,24 @@ async function doSaveEntry(input) {
         }
       }
     }
-    // Only fill meaning and type when the existing row left them blank. Never overwrite.
-    if (meaning && !cell(row, columns.meaning)) {
+    // Meaning and type fill blank cells only, unless the learner chose Edit to replace them on purpose.
+    let meaningChanged = false;
+    if (meaning && (overwrite ? meaning !== cell(row, columns.meaning) : !cell(row, columns.meaning))) {
       row[columns.meaning] = meaning;
       updates.push({ range: at(columns.meaning, rowNumber), values: [[meaning]] });
+      meaningChanged = overwrite;
     }
-    if (type && !cell(row, columns.type)) {
+    if (type && (overwrite ? type !== cell(row, columns.type) : !cell(row, columns.type))) {
       row[columns.type] = type;
       updates.push({ range: at(columns.type, rowNumber), values: [[type]] });
+      meaningChanged ||= overwrite;
     }
 
     if (updates.length) await api.batchUpdateValues(config.spreadsheetId, updates);
 
     result = {
-      status: alreadySaved ? (example ? 'duplicate' : 'unchanged') : 'updated',
+      status: alreadySaved ? (meaningChanged ? 'edited' : example ? 'duplicate' : 'unchanged') : 'updated',
+      meaningChanged,
       row: rowNumber,
       word: cell(row, columns.word),
       meaning: cell(row, columns.meaning),
@@ -328,4 +436,92 @@ async function doSaveEntry(input) {
 
   await cacheVocabulary(config, rows, columns);
   return result;
+}
+
+/* ---------- review progress and syncing ---------- */
+
+/**
+ * Records new review fields for a word. The cache changes at once; the sheet is updated by
+ * syncOutbox, which batches many answers into one request.
+ */
+export async function queueReviewUpdate(key, fields) {
+  const config = await getConfig();
+  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the VocabTube popup first.');
+  const clean = {};
+  for (const field of REVIEW_FIELDS) if (field in fields) clean[field] = fields[field] ?? (field === 'interval' || field === 'ease' ? null : '');
+  await addToOutbox({ sheetKey: sheetKey(config), kind: 'update', key, fields: clean });
+  return patchCachedEntry(key, clean);
+}
+
+const reviewCell = (field, value) => {
+  if (value == null || value === '') return '';
+  if (field === 'status') return STATUS_LABELS[value] ?? String(value);
+  // Written as text so Google Sheets never reformats the date or the decimal for the sheet's locale.
+  return String(value);
+};
+
+/** Writes pending review fields into the sheet with one read and one write. */
+async function writeUpdates(config, items) {
+  const { rows, columns } = await readSheet(config, ALL_FIELDS);
+  const rowByKey = new Map();
+  rows.forEach((row, i) => {
+    const key = normalizeTerm(cell(row, columns.word));
+    if (key && !rowByKey.has(key)) rowByKey.set(key, i);
+  });
+
+  const merged = new Map();
+  for (const item of items) merged.set(item.key, { ...merged.get(item.key), ...item.fields });
+
+  const tab = api.quoteSheet(config.sheetTitle);
+  const data = [];
+  for (const [key, fields] of merged) {
+    const index = rowByKey.get(key);
+    if (index == null) continue; // the word was deleted from the sheet, so there is nothing to update
+    for (const [field, value] of Object.entries(fields)) {
+      const text = reviewCell(field, value);
+      rows[index][columns[field]] = text;
+      data.push({ range: `${tab}!${api.colLetter(columns[field])}${index + 2}`, values: [[text]] });
+    }
+  }
+  if (data.length) await api.batchUpdateValues(config.spreadsheetId, data);
+  return { rows, columns };
+}
+
+/**
+ * Sends everything in the outbox for the connected sheet. Stops at the first failure and keeps
+ * the remaining changes. Returns { sent, left, failed }.
+ */
+async function flushUnlocked() {
+  const config = await getConfig();
+  const { items } = await readOutbox();
+  const key = config && sheetKey(config);
+  const mine = config ? items.filter((item) => item.sheetKey === key) : [];
+  if (!mine.length) return { sent: 0, left: 0, failed: null };
+
+  let sent = 0;
+  try {
+    // New words first, so a word saved and reviewed while offline has a row before its review is written.
+    for (const item of mine.filter((i) => i.kind === 'save')) {
+      await doSaveEntry(config, item.entry);
+      await removeFromOutbox([item.id]);
+      sent += 1;
+    }
+    const updates = mine.filter((i) => i.kind === 'update');
+    if (updates.length) {
+      const { rows, columns } = await writeUpdates(config, updates);
+      await removeFromOutbox(updates.map((i) => i.id));
+      sent += updates.length;
+      await cacheVocabulary(config, rows, columns);
+    }
+    await setOutboxError(null);
+    return { sent, left: 0, failed: null };
+  } catch (err) {
+    await setOutboxError(describeFailure(err));
+    return { sent, left: mine.length - sent, failed: err };
+  }
+}
+
+/** Sends waiting changes to the sheet. Safe to call at any time. */
+export function syncOutbox() {
+  return inSheetQueue(flushUnlocked);
 }

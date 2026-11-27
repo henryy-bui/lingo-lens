@@ -98,6 +98,7 @@ html, body {
 
 /* Words already in the vocabulary sheet (CSS Custom Highlight API) */
 ::highlight(lv-known) { background-color: rgba(250, 204, 21, 0.45); }
+::highlight(lv-mastered) { background-color: rgba(250, 204, 21, 0.12); text-decoration: underline dotted rgba(202, 138, 4, 0.9); }
 .textLayer ::selection { background: rgba(79, 70, 229, 0.3); }
 
 /* Full page states: empty, permission, loading, error */

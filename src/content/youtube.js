@@ -543,6 +543,7 @@
       const mark = marks[i];
       const classes = ['w'];
       if (mark) classes.push('known', mark.first ? 'k-first' : '', mark.last ? 'k-last' : '');
+      if (mark && state.vocabByKey.get(mark.key)?.status === 'known') classes.push('mastered');
       fragment.append(h('span', { class: classes.filter(Boolean).join(' '), 'data-i': i, 'data-key': mark?.key }, token.raw));
     });
     return fragment;
@@ -688,13 +689,20 @@
     }
   }
 
+  function tipMeta(entry) {
+    const parts = [];
+    if (entry.examples) parts.push(`${entry.examples} example${entry.examples === 1 ? '' : 's'} saved`);
+    if (entry.status === 'known') parts.push('marked as known');
+    return parts.join(', ');
+  }
+
   function showTip(span) {
     const entry = state.vocabByKey.get(span.dataset.key);
     if (!entry) return hideTip();
     ui.tip.replaceChildren(
       h('div', { class: 'tip-head' }, h('strong', null, entry.word), entry.type ? h('span', { class: 'tip-type' }, entry.type) : null),
       h('div', null, entry.meaning || 'No meaning saved yet'),
-      entry.examples ? h('div', { class: 'tip-meta' }, `${entry.examples} example${entry.examples === 1 ? '' : 's'} saved`) : null
+      tipMeta(entry) ? h('div', { class: 'tip-meta' }, tipMeta(entry)) : null
     );
     ui.tip.hidden = false;
     const wrapRect = ui.wrap.getBoundingClientRect();

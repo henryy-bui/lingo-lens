@@ -17,9 +17,18 @@ export function resultMessage(result, fallbackWord) {
     case 'created':
       return [`Saved "${word}" to your sheet.`, 'ok'];
     case 'updated':
-      return [`Added a new example to "${word}". It now has ${result.exampleCount} example${result.exampleCount === 1 ? '' : 's'}.`, 'ok'];
+      return [
+        `Added a new example to "${word}"${result.meaningChanged ? ' and updated its meaning' : ''}. It now has ${result.exampleCount} example${result.exampleCount === 1 ? '' : 's'}.`,
+        'ok',
+      ];
+    case 'edited':
+      return [`Updated the meaning of "${word}" in your sheet.`, 'ok'];
     case 'duplicate':
       return [`"${word}" already has this example, so nothing changed.`, 'info'];
+    case 'queued':
+      return result.reason === 'auth'
+        ? [`"${word}" is saved on this computer. Please sign in again from the VocabTube popup, and it will be added to your sheet.`, 'info']
+        : [`You seem to be offline, so "${word}" is saved on this computer. It will be added to your sheet automatically.`, 'info'];
     default:
       return [`"${word}" is already in your sheet.`, 'info'];
   }
@@ -66,6 +75,13 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     lookupSeq: 0,
     saving: false,
     pick: null,
+    unlocked: false, // the learner chose Edit to change a saved meaning
+    lastKey: '',
+    meaningSource: '', // '' | 'dictionary' | 'ai'
+    aiReady: false,
+    aiAuto: false,
+    aiAsked: '',
+    aiSeq: 0,
   };
 
   const status = h('div', { class: 'sf-status' });
@@ -81,6 +97,9 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
   const translateLink = h('button', { class: 'sf-link', type: 'button', title: 'Translate the example into your language' }, 'Translate');
   const exampleTranslation = h('div', { class: 'sf-translation', hidden: true });
   const speakWord = h('button', { class: 'sf-icon-btn sf-speak', type: 'button', hidden: !canSpeak, title: 'Listen to the word' }, icon(SPEAKER_ICON, 16));
+  const editMeaning = h('button', { class: 'sf-link', type: 'button', hidden: true, title: 'Change the meaning and type saved in your sheet' }, 'Edit');
+  const askAi = h('button', { class: 'sf-link', type: 'button', hidden: true, title: 'Ask Claude what it means in this sentence' }, 'Explain from context');
+  const aiBox = h('div', { class: 'sf-ai', hidden: true, 'aria-live': 'polite' });
   const error = h('div', { class: 'sf-error', role: 'alert', hidden: true });
   const saveButton = h('button', { class: 'sf-btn primary', type: 'button' }, 'Save word');
 
@@ -97,7 +116,11 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
       word
     ),
     h('div', { class: 'sf-row' }, h('label', { class: 'sf-field sf-grow' }, h('span', { class: 'sf-label' }, 'Type'), type), phonetic),
-    h('label', { class: 'sf-field' }, h('span', { class: 'sf-label' }, 'Meaning'), meaning),
+    h('div', { class: 'sf-field' },
+      h('div', { class: 'sf-label-row' }, h('span', { class: 'sf-label' }, 'Meaning'), h('span', { class: 'sf-actions' }, askAi, editMeaning)),
+      meaning,
+      aiBox
+    ),
     suggest,
     h('div', { class: 'sf-field' },
       h('div', { class: 'sf-label-row' }, h('span', { class: 'sf-label' }, exampleLabel), h('span', { class: 'sf-actions' }, listenExample, translateLink, editToggle)),
@@ -119,6 +142,23 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
   function setStatus(kind, text) {
     status.className = `sf-status ${kind}`;
     status.textContent = text;
+  }
+
+  /** "Mark as known" stops reviewing a word and softens its highlight. The same button undoes it. */
+  function knownToggle(existing) {
+    const known = existing.status === 'known';
+    const btn = h('button', { class: 'sf-link sf-known', type: 'button', title: known ? 'Bring this word back into your reviews' : 'Stop reviewing this word and soften its highlight' },
+      known ? 'Known. Review it again' : 'Mark as known');
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        await send('SET_STATUS', { key: existing.key, status: known ? 'learning' : 'known' });
+      } catch (err) {
+        showError(err.message);
+        btn.disabled = false;
+      }
+    });
+    return btn;
   }
 
   function showError(message) {
@@ -237,8 +277,11 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
 
     if (!store.configured) {
       setStatus('warn', 'Open the VocabTube popup to sign in and connect your Google Sheet before saving.');
+    } else if (existing && s.unlocked) {
+      setStatus('exists', `The meaning and type you enter here will replace the ones saved for "${existing.word}".`);
     } else if (existing) {
       setStatus('exists', `"${existing.word}" is already in your sheet, so this example will be added to the same row.`);
+      status.append(' ', knownToggle(existing));
     } else if (key) {
       setStatus('new', 'This is a new entry. A new row will be added to your sheet.');
     } else {
@@ -247,12 +290,18 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
 
     if (existing) {
       if (!s.draft) s.draft = { meaning: meaning.value, type: type.value };
-      meaning.value = existing.meaning || s.draft.meaning;
-      meaning.disabled = !!existing.meaning;
-      setType(existing.type || s.draft.type);
-      type.disabled = !!existing.type;
-      saveButton.textContent = 'Add example';
+      // While the learner is editing, keep what they typed even if the vocabulary refreshes.
+      if (!s.unlocked) {
+        meaning.value = existing.meaning || s.draft.meaning;
+        setType(existing.type || s.draft.type);
+      }
+      meaning.disabled = !!existing.meaning && !s.unlocked;
+      type.disabled = !!existing.type && !s.unlocked;
+      editMeaning.hidden = !(existing.meaning || existing.type);
+      editMeaning.textContent = s.unlocked ? 'Cancel edit' : 'Edit';
+      saveButton.textContent = s.unlocked ? 'Save changes' : 'Add example';
     } else {
+      editMeaning.hidden = true;
       if (s.draft) {
         meaning.value = s.draft.meaning;
         setType(s.draft.type);
@@ -266,10 +315,111 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
   }
 
   function onWordChanged() {
+    const key = normalizeTerm(word.value);
+    if (key !== s.lastKey) {
+      s.lastKey = key;
+      s.unlocked = false;
+      s.meaningSource = '';
+      s.aiSeq += 1; // an answer still on its way is about the previous word
+      aiBox.hidden = true;
+      askAi.disabled = false;
+    }
     updateExistence();
     markTerm();
     scheduleLookup();
   }
+
+  /* ---------- meaning from context (Claude) ---------- */
+
+  async function refreshAiStatus() {
+    try {
+      const status = await send('AI_STATUS');
+      s.aiReady = !!status.ready;
+      s.aiAuto = !!status.auto;
+    } catch {
+      s.aiReady = false;
+    }
+    askAi.hidden = !s.aiReady;
+  }
+
+  /** Asks automatically only when the result would be used: a new word, a blank meaning, or Edit. */
+  function maybeAutoAi() {
+    if (!s.open || !s.aiReady || !s.aiAuto || !normalizeTerm(word.value) || !currentExample()) return;
+    if (s.existing?.meaning && !s.unlocked) return;
+    runAi({ auto: true });
+  }
+
+  async function runAi({ auto = false } = {}) {
+    const term = word.value.trim();
+    if (!normalizeTerm(term)) {
+      showError('Please choose or type a word or phrase first.');
+      return;
+    }
+    const example = currentExample();
+    const lang = store.settings.meaningLang;
+    const asked = `${normalizeTerm(term)}|${example}|${lang}`;
+    if (auto && asked === s.aiAsked) return;
+    s.aiAsked = asked;
+
+    const seq = ++s.aiSeq;
+    askAi.disabled = true;
+    aiBox.hidden = false;
+    aiBox.className = 'sf-ai';
+    aiBox.replaceChildren(h('span', { class: 'sf-muted' }, example ? 'Asking Claude what it means in this sentence' : 'Asking Claude what it means'));
+    try {
+      const result = await send('AI_EXPLAIN', { term, example, lang });
+      if (seq === s.aiSeq && s.open) renderAi(result);
+    } catch (err) {
+      if (seq !== s.aiSeq || !s.open) return;
+      aiBox.className = 'sf-ai error';
+      aiBox.replaceChildren(err.message);
+    } finally {
+      if (seq === s.aiSeq) askAi.disabled = false;
+    }
+  }
+
+  function applyAi(result, chosen) {
+    meaning.value = result.meaning;
+    s.meaningSource = 'ai';
+    if (chosen) s.meaningTouched = true;
+    if (result.type && !type.disabled && (chosen || !s.typeTouched)) setType(result.type);
+  }
+
+  function renderAi(result) {
+    const canUse = !meaning.disabled;
+    const head = h('div', { class: 'sf-ai-head' }, h('span', { class: 'sf-ai-label' }, `In this sentence, by ${result.model}`));
+    if (canUse) head.append(h('button', { class: 'sf-link', type: 'button', onclick: () => applyAi(result, true) }, 'Use this'));
+
+    const parts = [head, h('div', { class: 'sf-ai-meaning' }, result.meaning, result.type ? h('span', { class: 'sf-ai-type' }, result.type) : null)];
+    if (result.baseForm && normalizeTerm(result.baseForm) !== normalizeTerm(word.value)) {
+      parts.push(
+        h('div', { class: 'sf-ai-base' },
+          'Dictionary form: ',
+          h('button', { class: 'sf-link', type: 'button', title: 'Save the dictionary form instead', onclick: () => {
+            word.value = result.baseForm;
+            onWordChanged();
+            applyAi(result, false);
+          } }, result.baseForm)
+        )
+      );
+    }
+    if (!canUse) parts.push(h('div', { class: 'sf-muted' }, 'Choose Edit to replace the saved meaning with this one.'));
+    aiBox.className = 'sf-ai';
+    aiBox.replaceChildren(...parts);
+
+    // Fill the field by itself only for a new or blank meaning. A saved meaning changes only when the learner picks Use this.
+    if (canUse && !s.meaningTouched && !s.existing?.meaning) applyAi(result, false);
+  }
+
+  askAi.addEventListener('click', () => runAi());
+  editMeaning.addEventListener('click', () => {
+    s.unlocked = !s.unlocked;
+    updateExistence();
+    if (s.unlocked) {
+      meaning.focus();
+      maybeAutoAi();
+    }
+  });
 
   function scheduleLookup(delay = 400) {
     clearTimeout(s.lookupTimer);
@@ -283,6 +433,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     if (term === s.lookedUp) return;
     s.lookupTimer = setTimeout(async () => {
       s.lookedUp = term;
+      maybeAutoAi();
       const seq = ++s.lookupSeq;
       suggest.replaceChildren(h('span', { class: 'sf-muted' }, 'Looking up suggestions'));
       try {
@@ -304,10 +455,13 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     }
     suggest.replaceChildren(...(chips.length ? [h('span', { class: 'sf-label sf-inline' }, 'Suggestions'), ...chips] : []));
 
-    if (s.existing) return;
-    if (!s.meaningTouched) {
+    if (s.existing && !s.unlocked) return;
+    if (!s.meaningTouched && s.meaningSource !== 'ai') {
       const best = data.translation || data.definitions?.[0]?.text || '';
-      if (best) meaning.value = best;
+      if (best) {
+        meaning.value = best;
+        s.meaningSource = 'dictionary';
+      }
     }
     if (!s.typeTouched) {
       const guess = guessType(data.partsOfSpeech?.[0], term);
@@ -355,7 +509,10 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
   function open({ term = '', example = '', source = '' } = {}) {
     clearTimeout(s.lookupTimer);
     s.lookupSeq += 1;
-    Object.assign(s, { open: true, source, example: example.replace(/\s+/g, ' ').trim(), editing: false, meaningTouched: false, typeTouched: false, draft: null, existing: null, lookedUp: null, pick: null });
+    Object.assign(s, { open: true, source, example: example.replace(/\s+/g, ' ').trim(), editing: false, meaningTouched: false, typeTouched: false, draft: null, existing: null, lookedUp: null, pick: null, unlocked: false, meaningSource: '', aiAsked: '' });
+    s.aiSeq += 1;
+    aiBox.hidden = true;
+    askAi.disabled = false;
     s.editing = !s.example;
     exampleEdit.value = s.example;
 
@@ -369,9 +526,11 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     showError('');
     el.hidden = false;
 
+    s.lastKey = normalizeTerm(word.value);
     renderExample();
     updateExistence();
     scheduleLookup(0);
+    refreshAiStatus().then(maybeAutoAi);
     (word.value ? (s.existing ? saveButton : meaning) : word).focus({ preventScroll: true });
   }
 
@@ -392,6 +551,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
       type: type.value,
       example: currentExample(),
       source: s.source,
+      overwrite: !!(s.existing && s.unlocked),
     };
     if (!normalizeTerm(entry.word)) {
       showError('Please choose or type a word or phrase.');

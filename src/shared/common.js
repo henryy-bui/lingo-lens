@@ -62,6 +62,8 @@
     blurSubtitles: false,
     webButton: false,
     disabledSites: [],
+    newPerDay: 15,
+    reviewBadge: true,
   };
 
   root.LV = Object.freeze({

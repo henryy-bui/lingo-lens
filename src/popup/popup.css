@@ -134,3 +134,13 @@ kbd {
 .message.success { background: #dcfce7; color: #052e16; }
 
 .foot { padding: 0 16px 14px; }
+
+/* Review and sync */
+.review-row { display: flex; align-items: center; gap: 12px; }
+.review-row h2 { margin-bottom: 2px; }
+#review-summary { color: var(--text); }
+#review-progress:not(:empty) { margin-top: 8px; }
+.sync-card { border-color: #fcd34d; background: #fffbeb; }
+.sync-card .actions { margin-top: 8px; }
+.sync-error { margin-top: 4px; color: #7f1d1d; }
+.other-sheet { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #fde68a; }

@@ -469,9 +469,13 @@ function highlightPage(pageNumber) {
 
 function refreshHighlight() {
   if (!globalThis.CSS?.highlights || typeof Highlight === 'undefined') return;
-  const ranges = [];
-  for (const list of knownRanges.values()) for (const { range } of list) ranges.push(range);
-  CSS.highlights.set('lv-known', new Highlight(...ranges));
+  const learning = [];
+  const known = [];
+  for (const list of knownRanges.values()) {
+    for (const { range, key } of list) (store.byKey.get(key)?.status === 'known' ? known : learning).push(range);
+  }
+  CSS.highlights.set('lv-known', new Highlight(...learning));
+  CSS.highlights.set('lv-mastered', new Highlight(...known));
 }
 
 store.onChange(() => {
@@ -491,6 +495,13 @@ function hideTip() {
   els.tip.hidden = true;
 }
 
+function tipMeta(entry) {
+  const parts = [];
+  if (entry.examples) parts.push(`${entry.examples} example${entry.examples === 1 ? '' : 's'} saved`);
+  if (entry.status === 'known') parts.push('marked as known');
+  return parts.join(', ');
+}
+
 function updateTip(event) {
   if (event.buttons || form.isOpen()) return hideTip();
   const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY);
@@ -508,7 +519,7 @@ function updateTip(event) {
   els.tip.replaceChildren(
     h('div', { class: 'tip-head' }, h('strong', null, entry.word), entry.type ? h('span', { class: 'tip-type' }, entry.type) : null),
     h('div', null, entry.meaning || 'No meaning saved yet'),
-    entry.examples ? h('div', { class: 'tip-meta' }, `${entry.examples} example${entry.examples === 1 ? '' : 's'} saved`) : null
+    tipMeta(entry) ? h('div', { class: 'tip-meta' }, tipMeta(entry)) : null
   );
   els.tip.style.left = `${rect.left + rect.width / 2}px`;
   els.tip.style.top = `${rect.top - 8}px`;

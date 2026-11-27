@@ -1,0 +1,147 @@
+/*
+ * Spaced repetition scheduling (a simplified SM-2, the method behind Anki).
+ *
+ * Every entry carries four review fields, stored in the sheet:
+ *   status    ''  (never reviewed), 'learning', or 'known' (the learner said they know it)
+ *   due       date of the next review, as YYYY-MM-DD in the learner's time zone
+ *   interval  days between the last review and the next one (0 means "again today")
+ *   ease      how fast the interval grows after a "Good" answer (starts at 2.5)
+ *
+ * Pure functions only, so the same code runs in the service worker, the review page and Node tests.
+ */
+
+export const RATINGS = Object.freeze(['again', 'hard', 'good', 'easy']);
+
+export const DEFAULT_EASE = 2.5;
+const MIN_EASE = 1.3;
+const MAX_EASE = 3.5;
+const MAX_INTERVAL = 365;
+
+const pad = (n) => String(n).padStart(2, '0');
+
+/** Today's date in the learner's own time zone, as YYYY-MM-DD. */
+export function todayStr(date = new Date()) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function addDays(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d + days);
+  return todayStr(date);
+}
+
+/** Reads the Status cell. Anything we do not recognise counts as not reviewed yet. */
+export function normalizeStatus(value) {
+  const text = String(value ?? '').trim().toLowerCase();
+  if (['known', 'mastered', 'learned', 'learnt', 'đã thuộc', 'thuộc', '覚えた', '암기'].includes(text)) return 'known';
+  if (['learning', 'review', 'reviewing', 'đang học', '学習中', '학습중', '학습 중'].includes(text)) return 'learning';
+  return '';
+}
+
+export const STATUS_LABELS = Object.freeze({ '': '', learning: 'Learning', known: 'Known' });
+
+/** Accepts 2026-11-27, 2026/11/27 or 2026-1-5. Anything else is treated as no date. */
+export function normalizeDate(value) {
+  const match = String(value ?? '').trim().match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  return match ? `${match[1]}-${pad(Number(match[2]))}-${pad(Number(match[3]))}` : '';
+}
+
+export function normalizeInterval(value) {
+  const n = Number.parseInt(String(value ?? '').trim(), 10);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, MAX_INTERVAL) : null;
+}
+
+export function normalizeEase(value) {
+  const n = Number.parseFloat(String(value ?? '').trim().replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? clamp(n, MIN_EASE, MAX_EASE) : null;
+}
+
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+const round2 = (n) => Math.round(n * 100) / 100;
+
+export const isKnown = (entry) => entry?.status === 'known';
+export const isNew = (entry) => !entry?.status && !entry?.due;
+
+/** A card is due when it is being learned and its review date has come. */
+export function isDue(entry, today = todayStr()) {
+  if (!entry || isKnown(entry) || isNew(entry)) return false;
+  return !entry.due || entry.due <= today;
+}
+
+/** Days until the next review for each answer, without changing anything. */
+export function previewIntervals(entry) {
+  const out = {};
+  for (const rating of RATINGS) out[rating] = nextState(entry, rating).interval;
+  return out;
+}
+
+function nextState(entry, rating) {
+  const fresh = isNew(entry);
+  const interval = fresh ? 0 : entry.interval ?? 0;
+  let ease = fresh ? DEFAULT_EASE : entry.ease ?? DEFAULT_EASE;
+
+  const hard = Math.max(1, Math.round(interval * 1.2));
+  const good = Math.max(hard + 1, interval === 0 ? 2 : interval === 1 ? 3 : Math.round(interval * ease));
+  const easy = Math.max(good + 1, interval === 0 ? 4 : Math.round(interval * ease * 1.3));
+
+  let next;
+  switch (rating) {
+    case 'again':
+      next = 0;
+      ease -= 0.2;
+      break;
+    case 'hard':
+      next = hard;
+      ease -= 0.15;
+      break;
+    case 'easy':
+      next = easy;
+      ease += 0.15;
+      break;
+    default:
+      next = good;
+  }
+  return { interval: Math.min(next, MAX_INTERVAL), ease: round2(clamp(ease, MIN_EASE, MAX_EASE)) };
+}
+
+/** Returns the review fields to store after the learner answers a card. */
+export function schedule(entry, rating, today = todayStr()) {
+  if (!RATINGS.includes(rating)) throw new Error(`Unknown rating "${rating}".`);
+  const { interval, ease } = nextState(entry, rating);
+  return { status: 'learning', due: addDays(today, interval), interval, ease };
+}
+
+/** "today", "1 day", "3 days", "2 wk", "4 mo" for the answer buttons. */
+export function describeInterval(days) {
+  if (days <= 0) return 'today';
+  if (days === 1) return '1 day';
+  if (days < 14) return `${days} days`;
+  if (days < 60) return `${Math.round(days / 7)} wk`;
+  if (days < 365) return `${Math.round(days / 30)} mo`;
+  return '1 yr';
+}
+
+/**
+ * Picks today's cards: every due card (oldest first), then new words in the order they were
+ * saved, up to the daily limit for new words.
+ */
+export function buildQueue(entries, { today = todayStr(), newLimit = 15, newSeenToday = 0 } = {}) {
+  const list = entries || [];
+  const due = list.filter((e) => isDue(e, today)).sort((a, b) => (a.due || '').localeCompare(b.due || '') || a.row - b.row);
+  const room = Math.max(0, newLimit - newSeenToday);
+  const fresh = list.filter((e) => isNew(e)).sort((a, b) => a.row - b.row).slice(0, room);
+  return { due, fresh };
+}
+
+/** Counts for the popup and the toolbar badge. */
+export function countToday(entries, options) {
+  const { due, fresh } = buildQueue(entries, options);
+  const list = entries || [];
+  return {
+    due: due.length,
+    fresh: fresh.length,
+    total: due.length + fresh.length,
+    known: list.filter(isKnown).length,
+    learning: list.filter((e) => e.status === 'learning').length,
+  };
+}

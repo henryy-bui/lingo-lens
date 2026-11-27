@@ -27,7 +27,7 @@ function renderRecent() {
   $('recent-card').hidden = saved.length === 0;
   $('recent').replaceChildren(
     ...saved.slice(0, 10).map((item) =>
-      h('li', null, h('span', { class: 'word' }, item.word), h('span', { class: 'status' }, item.status === 'created' ? 'new word' : item.status === 'updated' ? 'new example' : 'no change'))
+      h('li', null, h('span', { class: 'word' }, item.word), h('span', { class: 'status' }, item.status === 'created' ? 'new word' : item.status === 'updated' ? 'new example' : item.status === 'queued' ? 'waiting to sync' : 'no change'))
     )
   );
 }

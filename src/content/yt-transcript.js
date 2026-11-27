@@ -56,6 +56,7 @@
 .w { border-radius: 4px; padding: 0 1px; cursor: pointer; }
 .w:hover { background: #e0e7ff; }
 .w.known { box-shadow: inset 0 -2px 0 #facc15; background: rgba(250, 204, 21, 0.18); }
+.w.known.mastered { box-shadow: inset 0 -1px 0 rgba(202, 138, 4, 0.6); background: none; }
 .foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid #eef0f3; }
 .keys { flex: 1; color: #4b5563; font-size: 11.5px; }
 .keys b { color: #111111; }

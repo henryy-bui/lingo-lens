@@ -37,6 +37,29 @@
         <button id="sign-out" class="btn ghost small" type="button">Sign out</button>
       </div>
 
+      <div id="review-card" class="card" hidden>
+        <div class="review-row">
+          <div class="grow">
+            <h2>Review</h2>
+            <div id="review-summary" class="small"></div>
+          </div>
+          <button id="start-review" class="btn primary small" type="button">Start review</button>
+        </div>
+        <div id="review-progress" class="muted small"></div>
+      </div>
+
+      <div id="sync-card" class="card sync-card" hidden>
+        <div id="sync-text" class="small"></div>
+        <div id="sync-error" class="small sync-error" hidden></div>
+        <div class="actions">
+          <button id="sync-now" class="btn small" type="button">Sync now</button>
+        </div>
+        <div id="other-sheet" class="other-sheet" hidden>
+          <span id="other-text" class="muted small"></span>
+          <button id="discard-other" class="btn ghost small" type="button">Discard</button>
+        </div>
+      </div>
+
       <div class="card">
         <h2>Vocabulary sheet</h2>
 
@@ -87,6 +110,51 @@
       </div>
     </section>
 
+    <section class="card" id="ai-card">
+      <h2>Meanings from context</h2>
+      <p class="small">Claude can explain what a word or collocation means in the sentence where you found it, in your language. It runs on Claude in Amazon Bedrock with your own Amazon Bedrock API key, and your AWS account is billed for each explanation.</p>
+
+      <div id="ai-on" hidden>
+        <div id="ai-summary" class="small strong"></div>
+        <div id="ai-warning" class="small sync-error" hidden></div>
+        <label class="toggle"><input type="checkbox" id="ai-auto"><span>Explain automatically when I pick a new word</span></label>
+        <div class="actions">
+          <button id="ai-test" class="btn small" type="button">Test</button>
+          <button id="ai-change" class="btn ghost small" type="button">Change</button>
+          <button id="ai-remove" class="btn ghost small" type="button">Remove key</button>
+        </div>
+      </div>
+
+      <form id="ai-form" hidden>
+        <label for="ai-token" class="label">Amazon Bedrock API key</label>
+        <input id="ai-token" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+        <label class="select-row">
+          <span>AWS region</span>
+          <input id="ai-region" class="input" type="text" list="ai-regions" autocomplete="off" spellcheck="false" value="us-east-1">
+        </label>
+        <datalist id="ai-regions">
+          <option value="us-east-1"></option>
+          <option value="us-east-2"></option>
+          <option value="us-west-2"></option>
+          <option value="eu-central-1"></option>
+          <option value="eu-west-1"></option>
+          <option value="ap-northeast-1"></option>
+          <option value="ap-northeast-2"></option>
+          <option value="ap-southeast-1"></option>
+          <option value="ap-southeast-2"></option>
+        </datalist>
+        <label class="select-row">
+          <span>Model</span>
+          <select id="ai-model" class="input"></select>
+        </label>
+        <div class="actions">
+          <button class="btn primary small" type="submit">Save and test</button>
+          <button id="ai-cancel" class="btn ghost small" type="button" hidden>Cancel</button>
+        </div>
+        <p class="hint">Create an API key in the Amazon Bedrock console. Short term keys last up to 12 hours. The key needs the bedrock-mantle:CallWithBearerToken and bedrock-mantle:CreateInference permissions, and your AWS account needs access to the model you choose. VocabTube keeps the key only on this computer and sends it only to Amazon Bedrock.</p>
+      </form>
+    </section>
+
     <section class="card">
       <h2>Settings</h2>
       <label class="toggle"><input type="checkbox" data-setting="enabled"><span>Show the learning bar on YouTube videos</span></label>
@@ -97,6 +165,18 @@
       <label class="toggle"><input type="checkbox" data-setting="transcriptPanel"><span>Show the transcript next to the video</span></label>
       <label class="toggle"><input type="checkbox" data-setting="autoPause"><span>Pause automatically after each subtitle line (key Q)</span></label>
       <label class="toggle"><input type="checkbox" data-setting="blurSubtitles"><span>Blur subtitles until I hover over them (listening practice)</span></label>
+      <label class="toggle"><input type="checkbox" data-setting="reviewBadge"><span>Show the number of words to review on the toolbar icon</span></label>
+      <label class="select-row">
+        <span>New words to learn each day</span>
+        <select data-setting="newPerDay" class="input">
+          <option value="5">5</option>
+          <option value="10">10</option>
+          <option value="15">15</option>
+          <option value="20">20</option>
+          <option value="30">30</option>
+          <option value="50">50</option>
+        </select>
+      </label>
       <label class="select-row">
         <span>My language, for meanings and translations</span>
         <select data-setting="meaningLang" class="input">

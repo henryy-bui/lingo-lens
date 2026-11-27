@@ -16,12 +16,17 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Pronunciation and sentence translation** in the save form, using your browser's built in voice.
 * **Pick single words or collocations.** Click one word, drag across several words, or Shift+click to extend the selection.
 * **Smart save form** that fills in the example sentence from the video, suggests meanings and the word type, and shows the pronunciation.
+* **Meanings from context with Claude.** Optionally, Claude explains what a word or collocation means in the exact sentence where you found it, in your language, and suggests its dictionary form ("gave up" becomes "give up"). It runs on Claude in Amazon Bedrock with your own API key.
+* **Your own meanings, always.** Type any meaning you like. For a word that is already saved, choose **Edit** to change its meaning or type in the sheet.
 * **No duplicate rows.** Matching ignores letter case and punctuation, so "Give up", "give up" and "give up!" are the same entry. Saving an existing word only adds the example (and the video link) to that row. An example that is already saved is not added twice, and an existing meaning is never overwritten.
 * **Words you already saved are highlighted** in the subtitles. Hover over one to see its meaning.
 * **Comfortable learning:** the video pauses while you pick a word and resumes when you finish. Optional settings let you pause on hover, turn on subtitles automatically and hide YouTube's own subtitles.
 * **VocabTube Reader for PDFs.** Double-click any word, or select a phrase, and the save form opens with the whole sentence already filled in, even when the sentence runs across several lines. Saved words are highlighted on the page, and the source is saved as the PDF link with its page number.
 * **Save from any website.** Select a word and press **Alt+Shift+S**, or right click and choose **Save to VocabTube**. The save form opens right on the page with the sentence filled in. You can also turn on a small **Save to VocabTube** button that appears whenever you select a few words.
 * **Links back to the sentence.** For web pages, the Source column holds a link that opens the page and scrolls to the exact sentence, using Chrome's text fragment links.
+* **Review with spaced repetition.** A flashcard page shows the words that are due today, each with the real sentences you saved. Answer Again, Hard, Good or Easy, and each word comes back just before you would forget it. The number of words to review is shown on the toolbar icon.
+* **Mark words as known.** Words you already know leave your reviews and get a softer highlight, so the subtitles point you to the words you are still learning.
+* **Nothing is lost when you are offline.** If Google cannot be reached, or your sign in has expired, saves and review answers are kept on your computer and added to your sheet automatically later.
 
 ## Learning with YouTube
 
@@ -58,6 +63,51 @@ The form opens on the page, next to your selection. VocabTube finds the full sen
 The shortcut and the right click menu need no extra permission, because Chrome gives the extension access to the current tab only at the moment you use them. The optional Save button needs access to all websites, so Chrome asks for that permission only when you switch the button on. VocabTube never reads pages in the background. It only looks at the text around your selection when you choose to save a word.
 
 The extension cannot run on Chrome's own pages (such as `chrome://` pages and the Chrome Web Store). There the right click menu falls back to the side panel.
+
+## Meanings from context
+
+Dictionaries list every sense of a word, and they rarely know collocations such as "run into" or "make up for". VocabTube can ask Claude instead, with the sentence where you found the word, so you get the one meaning that fits.
+
+**Set it up once (about five minutes):**
+
+1. In the AWS console, open Amazon Bedrock and check that your account has access to the Claude model you want (Claude Opus 5.5 by default; Claude Sonnet 5.5 and Claude Haiku 5.5 are cheaper and faster).
+2. Create an Amazon Bedrock API key. A short term key lasts up to 12 hours; a long term key lasts until it expires. The IAM identity behind it needs the `bedrock-mantle:CallWithBearerToken` and `bedrock-mantle:CreateInference` permissions.
+3. In the VocabTube popup, under **Meanings from context**, paste the key, choose your AWS region and model, and press **Save and test**. Chrome asks once for permission to reach Amazon Bedrock in that region.
+
+**In the save form:**
+
+* When you pick a new word, Claude's meaning appears under the Meaning box and fills it in, together with the word type. Turn off **Explain automatically** in the popup if you prefer to ask only when you want to.
+* **Explain from context** asks Claude on demand, for example after you change the example sentence.
+* If Claude suggests a dictionary form, click it to save that form instead (so "gave up" and "giving up" both land on the "give up" row).
+* The meaning is written in the language you chose under **My language**, or in simple English if you chose English only.
+* You can always type your own meaning instead, or change Claude's.
+
+**Changing a saved meaning.** For a word that is already in your sheet, the saved meaning and type are locked so they are never overwritten by accident. Choose **Edit** next to Meaning to unlock them, type a new meaning or click **Use this** on Claude's suggestion, and press **Save changes**. The new meaning replaces the old one in your sheet, and the example is added as usual. **Cancel edit** puts the saved meaning back.
+
+**Cost and privacy.** Each explanation is one short request to Claude in Amazon Bedrock, billed to your AWS account at Amazon Bedrock prices. Answers are remembered until Chrome closes, so going back to a word costs nothing. The request contains the word, the example sentence and your language, and nothing else. Your API key stays on this computer and is sent only to Amazon Bedrock.
+
+## Reviewing your words
+
+Click **Start review** in the popup (the toolbar icon shows how many words are waiting). The review page shows one word at a time:
+
+1. Try to remember what the word means, then press **Show answer** (or Space).
+2. The meaning appears, together with up to three sentences you saved the word from, and a link back to the video or page.
+3. Rate how well you remembered it. Each button shows when you will see the word again.
+
+| Answer | Key | When the word comes back |
+|---|---|---|
+| Again | 1 | Later in this session |
+| Hard | 2 | Tomorrow for a new word, then gaps that grow only a little |
+| Good | 3 | After a longer gap that grows each time (2 days, 5 days, 2 weeks, about a month, and so on) |
+| Easy | 4 | In 4 days for a new word, then even longer gaps than Good |
+
+Press **K** (or **I already know this word**) to stop reviewing a word, and **Z** to undo your last answer. **L** reads the word aloud.
+
+Each day you get every word that is due, plus a few new words in the order you saved them. Choose how many new words you want each day in the popup settings (15 by default). When you finish, you can learn ten more new words if you are in the mood.
+
+**Known words.** When a word is marked as known, it leaves your reviews, and its highlight in subtitles, transcripts and PDFs becomes a faint dotted line, so it no longer draws your eye. You can also mark a word as known in the save form: click a highlighted word, then **Mark as known**. The same button brings a word back into your reviews.
+
+**Offline and signed out.** Every save and every review answer is stored on your computer first. If Google cannot be reached, or your sign in has expired, VocabTube says so, keeps the change, and tries again every minute (and as soon as you are back online or sign in again). Saved words are highlighted straight away, even before they reach the sheet. The popup shows how many changes are waiting and has a **Sync now** button. Problems that waiting cannot fix, such as a sheet you no longer have edit access to, are shown to you right away instead.
 
 ## Reading PDFs
 
@@ -98,6 +148,19 @@ VocabTube reads the headers in row 1 of the tab you connect. One row is one word
 * Column order does not matter, and common header names are recognised in English, Vietnamese, Japanese and Korean (for example English, Nghĩa, Loại từ, Ví dụ, 単語, 뜻).
 * If the tab is empty, VocabTube writes the headers for you. If some columns are missing, they are added at the end of row 1. Only a Word column is required.
 * If your link includes `#gid=...`, that tab is used. Otherwise the first tab is used.
+
+### Review columns
+
+The first time you review a word or mark one as known, VocabTube adds four more columns at the end of row 1:
+
+| Status | Next Review | Interval (days) | Ease |
+|--------|-------------|-----------------|------|
+| Learning | 2026-12-02 | 5 | 2.5 |
+
+* **Status** is empty for words you have not reviewed yet, **Learning** once you have started, and **Known** for words you marked as known. You can type these values yourself.
+* **Next Review** is the date the word is due again. Change it to bring a word back sooner.
+* **Interval** and **Ease** are used to plan the next review. Ease starts at 2.5, goes down when a word is hard for you and up when it is easy.
+* Review answers are matched to rows by the word, not the row number, so you can sort or filter the sheet freely.
 
 ## Setup
 
@@ -162,7 +225,7 @@ This writes the ID into `src/config.js`. You can also edit that file by hand.
 2. Click a word, or drag across several words for a collocation. The video pauses and the save form opens.
 3. Check the word, choose a type, pick or type a meaning, and edit the example if you like.
 4. Press **Save word** (or Enter in the word box, or Ctrl+Enter anywhere in the form). Press Esc to close the form.
-5. If the word is already in your sheet, the form tells you so, keeps the saved meaning and type, and the button changes to **Add example**.
+5. If the word is already in your sheet, the form tells you so, keeps the saved meaning and type, and the button changes to **Add example**. Choose **Edit** next to Meaning if you want to change them.
 
 The VocabTube button in the player controls (next to the settings icon) shows or hides the bar.
 
@@ -174,8 +237,10 @@ src/config.js               Your Google OAuth client ID (Web application type)
 src/background.js           Service worker: Google sign in, Sheets calls, message routing
 src/lib/auth.js             chrome.identity tokens and an authenticated fetch for Google APIs
 src/lib/sheets.js           Thin Google Sheets API v4 client and A1 helpers
-src/lib/vocabulary.js       Vocabulary rules: header detection, add or update a row, local cache
+src/lib/vocabulary.js       Vocabulary rules: header detection, add or update a row, local cache, syncing
+src/lib/outbox.js           Saves and review answers waiting to reach the sheet (kept in chrome.storage)
 src/lib/dictionary.js       Meaning, part of speech and pronunciation suggestions
+src/lib/ai.js               Meanings from context with Claude in Amazon Bedrock (your own API key)
 src/content/youtube.js      Subtitle bar and save form inside the YouTube player
 src/content/overlay-styles.js  Styles for the overlay (inside a shadow root)
 src/content/youtube.css     Positions the overlay and hides YouTube's own subtitles
@@ -188,7 +253,9 @@ src/reader/                 VocabTube Reader for PDFs (PDF.js viewer, word picki
 src/sidepanel/              Side panel opened by the "Save to VocabTube" right click menu
 src/ui/save-form.js         Save form shared by the reader and the side panel
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
-src/popup/                  Sign in, sheet connection, PDF shortcuts, recent words and settings
+src/popup/                  Sign in, sheet connection, review summary, sync status, PDF shortcuts and settings
+src/review/                 Flashcard review page
+src/shared/srs.js           Spaced repetition scheduling (a simplified SM-2)
 src/shared/common.js        Text normalisation and default settings shared by all parts
 src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word matching
 vendor/pdfjs/               PDF.js 4.10.38 (Apache License 2.0), unmodified
@@ -202,7 +269,7 @@ tests/                      Node tests with a fake Google Sheets backend
 There is no build step and there are no npm dependencies. Node 20 or newer is enough for the scripts and tests.
 
 ```
-npm test          Runs the vocabulary tests against a fake Google Sheets API
+npm test          Runs the vocabulary, review and sync tests against a fake Google Sheets API
 npm run icons     Redraws the icons
 npm run package   Creates vocabtube.zip for the Chrome Web Store
 ```
@@ -214,10 +281,10 @@ After you change any file, click the reload icon on the VocabTube card in `chrom
 * **Sign in** opens a normal Google sign in window, so you can use any Google account, whether or not Chrome itself is signed in. Google access tokens last about an hour. VocabTube renews them quietly in the background while you are still signed in to Google in the browser, and asks you to sign in again only if that is no longer possible. It works in Chrome, Edge and Brave (each browser has the same redirect address because the extension ID is fixed).
 * **Subtitles come from YouTube's player.** If a video has no subtitles, there are no words to pick. Auto generated subtitles work, although they have little punctuation, so you may want to tidy the example before saving.
 * **Meaning suggestions are hints.** English definitions come from the free [Dictionary API](https://dictionaryapi.dev/). Translations into other languages use Google's public translate endpoint, which is unofficial and may stop working. You can always type your own meaning.
-* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions.
+* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions. If you set up meanings from context, the word, its sentence and your language also go to Claude in Amazon Bedrock under your own AWS account.
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
 * **Phrases split across two lines** are saved correctly, but they are not highlighted on the page afterwards.
-* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site.
+* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. Access to Amazon Bedrock (`https://bedrock-mantle.<region>.api.aws`) is also optional, and Chrome asks for it only when you save your AI settings. The `alarms` permission lets VocabTube retry waiting changes and update the review count on the toolbar icon. Chrome does not show a warning for it.
 * **Scope:** the `spreadsheets` scope is needed to edit a sheet you paste by link. Google treats it as a sensitive scope, so publishing the extension publicly requires Google's OAuth verification. For personal or team use, Testing mode with test users works well.
 
 ## Ideas for next steps
@@ -226,5 +293,5 @@ After you change any file, click the reload icon on the VocabTube card in `chrom
 * Colour words by how common they are, using a free word frequency list.
 * An option to open PDF links in the VocabTube Reader automatically.
 * Highlight saved words on any website, as the PDF reader already does.
-* A review mode with flashcards or spaced repetition, built from the same sheet.
+* Export to Anki or CSV, with the example sentences and source links.
 * Recognise word forms such as "running" and "ran" as the word "run".

@@ -1,0 +1,370 @@
+/*
+ * Review page: flashcards for the words in the learner's sheet, scheduled with spaced repetition.
+ *
+ * The page reads the cached vocabulary (kept up to date by the background worker), shows today's
+ * due words and a few new ones, and sends each answer to the background worker. Answers are saved
+ * on this device at once and reach the Google Sheet a few seconds later, even after being offline.
+ */
+import '../shared/common.js';
+import { h, send } from '../ui/dom.js';
+import { createVocabStore } from '../ui/vocab-store.js';
+import { speak } from '../ui/save-form.js';
+import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
+import { buildQueue, describeInterval, isNew, previewIntervals, todayStr } from '../shared/srs.js';
+
+const $ = (id) => document.getElementById(id);
+const store = createVocabStore();
+
+/* How far back in the queue a card goes after "Again", so it comes back a little later. */
+const AGAIN_GAP = 3;
+/* How many extra new words "Learn more" adds after the daily limit is reached. */
+const EXTRA_NEW = 10;
+
+const session = {
+  queue: [], // keys still to show
+  current: null, // key on screen
+  revealed: false,
+  busy: false,
+  history: [], // for undo: { key, previous, wasNew, counted, requeued }
+  done: 0,
+  fresh: 0,
+  extraNew: 0,
+  started: false,
+};
+
+/* ---------- small helpers ---------- */
+
+function showError(message) {
+  $('error').textContent = message || '';
+  $('error').hidden = !message;
+}
+
+function showOnly(id) {
+  for (const section of ['loading', 'notice', 'card']) $(section).hidden = section !== id;
+}
+
+function notice(title, text, actions = []) {
+  $('notice-title').textContent = title;
+  $('notice-text').textContent = text;
+  $('notice-actions').replaceChildren(...actions);
+  $('progress').hidden = true;
+  showOnly('notice');
+}
+
+const button = (label, onclick, primary = false) => h('button', { class: `btn${primary ? ' primary' : ''}`, type: 'button', onclick }, label);
+
+/** Shows the example with the saved word marked, when it appears in its saved form. */
+function markedExample(text, key) {
+  const { phraseIndex } = buildVocabIndex([{ key }]);
+  const parts = [];
+  let last = 0;
+  for (const match of findKnownTerms(text, phraseIndex)) {
+    parts.push(text.slice(last, match.start), h('mark', null, text.slice(match.start, match.end)));
+    last = match.end;
+  }
+  parts.push(text.slice(last));
+  return parts;
+}
+
+function isWebLink(url) {
+  return /^https?:\/\//i.test(url || '');
+}
+
+/* ---------- building the session ---------- */
+
+async function buildSession({ moreNew = 0 } = {}) {
+  session.started = true;
+  const log = await send('GET_REVIEW_LOG').catch(() => ({ fresh: 0 }));
+  const entries = [...store.byKey.values()];
+  const limit = (Number(store.settings.newPerDay) || 0) + session.extraNew + moreNew;
+  const { due, fresh } = buildQueue(entries, { today: todayStr(), newLimit: limit, newSeenToday: log.fresh });
+  session.extraNew += moreNew;
+  session.queue = [...due, ...fresh].map((entry) => entry.key);
+  next();
+}
+
+function remaining() {
+  return session.queue.length + (session.current ? 1 : 0);
+}
+
+function next() {
+  session.current = null;
+  // Skip words that were deleted from the sheet or marked as known elsewhere during the session.
+  while (session.queue.length) {
+    const key = session.queue.shift();
+    const entry = store.byKey.get(key);
+    if (entry && entry.status !== 'known') {
+      session.current = key;
+      break;
+    }
+  }
+  if (session.current) renderCard();
+  else renderFinished();
+}
+
+/* ---------- rendering ---------- */
+
+function renderCard() {
+  const entry = store.byKey.get(session.current);
+  session.revealed = false;
+  showError('');
+
+  const fresh = isNew(entry);
+  $('card-kind').textContent = fresh ? 'New word' : 'Review';
+  $('card-kind').className = `chip${fresh ? ' new' : ''}`;
+  $('card-type').textContent = entry.type || '';
+  $('card-word').textContent = entry.word;
+  $('card-prompt').hidden = false;
+
+  const meaning = $('card-meaning');
+  meaning.textContent = entry.meaning || 'No meaning saved yet. You can add one in your sheet.';
+  meaning.classList.toggle('empty', !entry.meaning);
+
+  const examples = (entry.examplesText || []).slice().reverse();
+  $('card-examples').replaceChildren(
+    ...examples.map((text) =>
+      h('li', null,
+        h('span', null, markedExample(text, entry.key)),
+        h('button', { class: 'link', type: 'button', title: 'Read the example aloud', onclick: () => speak(text) }, 'Listen')
+      )
+    )
+  );
+  const source = [...(entry.sources || [])].reverse().find(isWebLink);
+  $('card-source').hidden = !source;
+  if (source) $('card-source').href = source;
+
+  const preview = previewIntervals(entry);
+  for (const rate of document.querySelectorAll('.rate')) {
+    rate.querySelector('small').textContent = describeInterval(preview[rate.dataset.rating]);
+    rate.disabled = false;
+  }
+
+  $('answer').hidden = true;
+  $('ratings').hidden = true;
+  $('show').hidden = false;
+  $('undo').disabled = session.history.length === 0;
+  $('known').disabled = false;
+
+  const left = remaining();
+  $('progress').textContent = `${left} ${left === 1 ? 'word' : 'words'} left`;
+  $('progress').hidden = false;
+  showOnly('card');
+  $('show').focus();
+}
+
+function reveal() {
+  if (!session.current || session.revealed) return;
+  session.revealed = true;
+  $('answer').hidden = false;
+  $('ratings').hidden = false;
+  $('show').hidden = true;
+  $('card-prompt').hidden = true;
+  document.querySelector('.rate.good').focus();
+}
+
+function renderFinished() {
+  $('progress').hidden = true;
+  if (!store.configured) {
+    notice('Connect your vocabulary sheet', 'Open the VocabTube popup, sign in with Google and connect your Google Sheet. Your saved words will then appear here for review.');
+    return;
+  }
+  if (store.byKey.size === 0) {
+    notice('No words yet', 'Save a few words from YouTube, a PDF or any website, and they will appear here for review.');
+    return;
+  }
+
+  const newLeft = [...store.byKey.values()].filter(isNew).length;
+  const actions = [];
+  if (newLeft > 0) actions.push(button(`Learn ${Math.min(EXTRA_NEW, newLeft)} more new words`, () => buildSession({ moreNew: EXTRA_NEW }), true));
+  actions.push(button('Close', () => window.close()));
+
+  if (session.done === 0) {
+    notice('Nothing to review right now', newLeft ? 'You have finished today\'s words. You can come back tomorrow, or learn a few more new words now.' : 'You are all caught up. Words come back here on the day they are due.', actions);
+    return;
+  }
+
+  const tomorrow = [...store.byKey.values()].filter((e) => e.status === 'learning' && e.due && e.due <= todayStr(new Date(Date.now() + 86400000))).length;
+  notice('Well done, that is all for now', '', actions);
+  $('notice-text').replaceChildren(
+    h('div', { class: 'stats' },
+      h('div', null, h('strong', null, session.done), h('span', null, 'answers')),
+      h('div', null, h('strong', null, session.fresh), h('span', null, 'new words')),
+      h('div', null, h('strong', null, tomorrow), h('span', null, 'due tomorrow'))
+    )
+  );
+}
+
+/* ---------- answering ---------- */
+
+async function rate(rating) {
+  if (!session.current || !session.revealed || session.busy) return;
+  const key = session.current;
+  session.busy = true;
+  for (const btn of document.querySelectorAll('.rate')) btn.disabled = true;
+  try {
+    const result = await send('REVIEW_ENTRY', { key, rating });
+    let requeued = false;
+    if (result.fields.interval === 0) {
+      session.queue.splice(Math.min(AGAIN_GAP, session.queue.length), 0, key);
+      requeued = true;
+    }
+    session.history.push({ key, previous: result.previous, wasNew: result.wasNew, counted: true, requeued });
+    session.done += 1;
+    if (result.wasNew) session.fresh += 1;
+    next();
+  } catch (err) {
+    showError(err.message);
+    for (const btn of document.querySelectorAll('.rate')) btn.disabled = false;
+  } finally {
+    session.busy = false;
+  }
+}
+
+async function markKnown() {
+  if (!session.current || session.busy) return;
+  const key = session.current;
+  session.busy = true;
+  $('known').disabled = true;
+  try {
+    const result = await send('SET_STATUS', { key, status: 'known' });
+    session.history.push({ key, previous: result.previous, wasNew: false, counted: false, requeued: false });
+    next();
+  } catch (err) {
+    showError(err.message);
+    $('known').disabled = false;
+  } finally {
+    session.busy = false;
+  }
+}
+
+async function undo() {
+  const last = session.history[session.history.length - 1];
+  if (!last || session.busy) return;
+  session.busy = true;
+  try {
+    await send('RESTORE_REVIEW', { key: last.key, previous: last.previous, wasNew: last.wasNew, counted: last.counted });
+    session.history.pop();
+    if (last.requeued) {
+      const index = session.queue.indexOf(last.key);
+      if (index >= 0) session.queue.splice(index, 1);
+    }
+    if (last.counted) {
+      session.done -= 1;
+      if (last.wasNew) session.fresh -= 1;
+    }
+    if (session.current) session.queue.unshift(session.current);
+    session.current = last.key;
+    // Wait for the cache to show the restored fields before drawing the card again.
+    await waitForEntry(last.key, (entry) => entry.status === (last.previous.status || '') && entry.due === (last.previous.due || ''));
+    renderCard();
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    session.busy = false;
+  }
+}
+
+function waitForEntry(key, test, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    const check = () => {
+      const entry = store.byKey.get(key);
+      return !entry || test(entry);
+    };
+    if (check()) return resolve();
+    const stop = store.onChange(() => {
+      if (check()) {
+        stop();
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    const timer = setTimeout(() => {
+      stop();
+      resolve();
+    }, timeoutMs);
+  });
+}
+
+/* ---------- sync status ---------- */
+
+async function renderSync() {
+  const { outbox } = await chrome.storage.local.get('outbox');
+  const el = $('sync');
+  const count = outbox?.items?.length || 0;
+  el.className = 'sync';
+  if (!count) {
+    el.textContent = store.configured ? 'All changes saved to your sheet' : '';
+    return;
+  }
+  const changes = `${count} ${count === 1 ? 'change' : 'changes'}`;
+  if (outbox.error && outbox.error.code !== 'BUSY') {
+    el.classList.add('problem');
+    el.textContent = `${changes} waiting. ${outbox.error.message}`;
+    if (outbox.error.code !== 'AUTH') el.append(button('Try again', syncNow));
+  } else {
+    el.classList.add('waiting');
+    el.textContent = `Saving ${changes} to your sheet`;
+  }
+}
+
+async function syncNow(event) {
+  const btn = event?.currentTarget;
+  if (btn) btn.disabled = true;
+  try {
+    await send('SYNC_NOW');
+  } catch {
+    /* renderSync shows the reason */
+  }
+  renderSync();
+}
+
+/* ---------- events ---------- */
+
+$('show').addEventListener('click', reveal);
+$('known').addEventListener('click', markKnown);
+$('undo').addEventListener('click', undo);
+$('listen-word').addEventListener('click', () => {
+  const entry = session.current && store.byKey.get(session.current);
+  if (entry) speak(entry.word);
+});
+for (const btn of document.querySelectorAll('.rate')) btn.addEventListener('click', () => rate(btn.dataset.rating));
+
+document.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input, textarea, select')) return;
+  const key = event.key.toLowerCase();
+  if ((key === ' ' || key === 'enter') && session.current && !session.revealed) {
+    event.preventDefault();
+    reveal();
+  } else if (['1', '2', '3', '4'].includes(key) && session.revealed) {
+    event.preventDefault();
+    rate(['again', 'hard', 'good', 'easy'][Number(key) - 1]);
+  } else if (key === 'k' && session.current) {
+    markKnown();
+  } else if (key === 'z') {
+    undo();
+  } else if (key === 'l' && session.current) {
+    speak(store.byKey.get(session.current)?.word);
+  }
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.outbox) renderSync();
+});
+
+store.onChange(() => {
+  renderSync();
+  // The first load, or the sheet was connected while this page was open.
+  if (!session.started || (!session.current && session.done === 0)) buildSession();
+  // Keep the labels right when a card that was just answered comes straight back.
+  else if (session.current && !session.revealed && !session.busy) {
+    if (store.byKey.has(session.current)) renderCard();
+    else next();
+  }
+});
+
+store.ready.then(() => {
+  renderSync();
+  if (!session.started) buildSession();
+  // Pick up words saved or edited in the sheet since the cache was last loaded.
+  if (store.configured) send('REFRESH_VOCAB', { maxAgeMs: 5 * 60_000 }).catch(() => {});
+});

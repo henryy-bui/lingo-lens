@@ -1,5 +1,7 @@
 import '../shared/common.js';
 import { looksLikePdfUrl } from '../shared/text-tools.js';
+import { countToday, todayStr } from '../shared/srs.js';
+import { AI_MODELS, DEFAULT_REGION, isValidRegion, originFor } from '../lib/ai.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 const $ = (id) => document.getElementById(id);
@@ -104,6 +106,158 @@ async function renderVocab() {
   );
 }
 
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+async function renderReview() {
+  const card = $('review-card');
+  if (!state.signedIn || !state.config) {
+    card.hidden = true;
+    return;
+  }
+  const [{ vocab, reviewLog }, { settings }] = await Promise.all([
+    chrome.storage.local.get(['vocab', 'reviewLog']),
+    chrome.storage.sync.get('settings'),
+  ]);
+  const entries = vocab?.entries || [];
+  card.hidden = entries.length === 0;
+  if (!entries.length) return;
+
+  const current = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+  const newSeenToday = reviewLog?.date === todayStr() ? reviewLog.fresh : 0;
+  const counts = countToday(entries, { newLimit: Number(current.newPerDay) || 0, newSeenToday });
+
+  if (counts.total === 0) {
+    $('review-summary').textContent = 'You are all caught up for today.';
+  } else {
+    const parts = [];
+    if (counts.due) parts.push(`${counts.due} to review`);
+    if (counts.fresh) parts.push(`${counts.fresh} new`);
+    $('review-summary').textContent = `${plural(counts.total, 'word')} for today: ${parts.join(' and ')}.`;
+  }
+  $('start-review').textContent = counts.total ? 'Start review' : 'Open review';
+  const notStarted = entries.length - counts.learning - counts.known;
+  $('review-progress').textContent = `Learning ${counts.learning}, known ${counts.known}, not started ${notStarted}`;
+}
+
+async function renderSync() {
+  const card = $('sync-card');
+  const { outbox } = await chrome.storage.local.get('outbox');
+  const items = outbox?.items || [];
+  const key = state.config ? `${state.config.spreadsheetId}:${state.config.sheetId}` : null;
+  const mine = items.filter((item) => item.sheetKey === key).length;
+  const other = items.length - mine;
+  card.hidden = !state.signedIn || items.length === 0;
+  if (card.hidden) return;
+
+  $('sync-text').textContent = mine
+    ? `${plural(mine, 'change')} saved on this computer ${mine === 1 ? 'is' : 'are'} waiting to be added to your sheet. VocabTube keeps trying in the background.`
+    : '';
+  $('sync-text').hidden = !mine;
+  $('sync-now').parentElement.hidden = !mine;
+  const error = mine && outbox.error ? outbox.error.message : '';
+  $('sync-error').textContent = error ? `Last attempt: ${error}` : '';
+  $('sync-error').hidden = !error;
+
+  $('other-sheet').hidden = !other;
+  $('other-text').textContent = `${plural(other, 'change')} ${other === 1 ? 'belongs' : 'belong'} to a sheet you are no longer connected to.`;
+}
+
+/* ---------- meanings from context (Claude in Amazon Bedrock) ---------- */
+
+let aiStatus = { ready: false };
+
+async function renderAi() {
+  try {
+    aiStatus = await send('AI_STATUS');
+  } catch {
+    aiStatus = { ready: false };
+  }
+  const configured = aiStatus.ready || aiStatus.needsPermission;
+  $('ai-on').hidden = !configured;
+  $('ai-form').hidden = configured;
+  $('ai-cancel').hidden = true;
+  if (!configured) return;
+  const model = AI_MODELS.find((m) => m.id === aiStatus.model)?.label || aiStatus.model;
+  $('ai-summary').textContent = `${model} in ${aiStatus.region}, key ending in ${aiStatus.keyEnd}`;
+  $('ai-warning').textContent = aiStatus.needsPermission ? 'Chrome has not allowed VocabTube to reach Amazon Bedrock yet. Choose Change, then Save and test.' : '';
+  $('ai-warning').hidden = !aiStatus.needsPermission;
+  $('ai-auto').checked = !!aiStatus.auto;
+}
+
+function showAiForm() {
+  $('ai-token').value = '';
+  $('ai-token').placeholder = aiStatus.keyEnd ? `Leave empty to keep the key ending in ${aiStatus.keyEnd}` : 'Paste your key';
+  $('ai-region').value = aiStatus.region || DEFAULT_REGION;
+  $('ai-model').value = aiStatus.model || AI_MODELS[0].id;
+  $('ai-on').hidden = true;
+  $('ai-form').hidden = false;
+  $('ai-cancel').hidden = !aiStatus.keyEnd;
+  $('ai-token').focus();
+}
+
+async function testAi() {
+  const result = await send('AI_TEST');
+  showMessage(`Claude is ready. Test: "gave up" in a sentence means "${result.meaning}".`, 'success');
+}
+
+function setupAi() {
+  $('ai-model').replaceChildren(...AI_MODELS.map((m) => Object.assign(document.createElement('option'), { value: m.id, textContent: m.label })));
+
+  $('ai-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const region = $('ai-region').value.trim().toLowerCase();
+    const token = $('ai-token').value.trim();
+    if (!isValidRegion(region)) {
+      showMessage('Please enter an AWS region such as us-east-1.', 'error');
+      return;
+    }
+    if (!token && !aiStatus.keyEnd) {
+      showMessage('Please paste your Amazon Bedrock API key.', 'error');
+      return;
+    }
+    const button = event.submitter || event.currentTarget.querySelector('[type=submit]');
+    // permissions.request must be the first await, while Chrome still treats this as a click.
+    const asked = chrome.permissions.request({ origins: [originFor(region)] });
+    busy(button, 'Testing', async () => {
+      const granted = await asked.catch(() => false);
+      if (!granted) {
+        showMessage('VocabTube needs permission to reach Amazon Bedrock in this region to ask Claude.', 'info');
+        return;
+      }
+      try {
+        await send('AI_SAVE', { token, region, model: $('ai-model').value });
+        await renderAi();
+        await testAi();
+      } catch (err) {
+        await renderAi();
+        showMessage(err.message, 'error');
+      }
+    });
+  });
+
+  $('ai-test').addEventListener('click', (event) =>
+    busy(event.currentTarget, 'Testing', async () => {
+      try {
+        await testAi();
+      } catch (err) {
+        showMessage(err.message, 'error');
+      }
+    })
+  );
+  $('ai-change').addEventListener('click', showAiForm);
+  $('ai-cancel').addEventListener('click', renderAi);
+  $('ai-auto').addEventListener('change', async () => {
+    await send('AI_SAVE', { auto: $('ai-auto').checked }).catch((err) => showMessage(err.message, 'error'));
+  });
+  $('ai-remove').addEventListener('click', async () => {
+    if (!confirm('Remove your Amazon Bedrock API key from VocabTube?')) return;
+    await send('AI_REMOVE').catch(() => {});
+    if (aiStatus.region) await chrome.permissions.remove({ origins: [originFor(aiStatus.region)] }).catch(() => {});
+    showMessage('Your API key was removed from this computer.');
+    await renderAi();
+  });
+}
+
 async function renderSettings() {
   const { settings } = await chrome.storage.sync.get('settings');
   const current = { ...DEFAULT_SETTINGS, ...(settings || {}) };
@@ -129,6 +283,7 @@ async function renderAll() {
     showSheetForm(!state.config);
     await renderVocab();
   }
+  await Promise.all([renderReview(), renderSync()]);
 }
 
 /* ---------- actions ---------- */
@@ -209,8 +364,38 @@ function bindEvents() {
     });
   }
 
+  $('start-review').addEventListener('click', async () => {
+    try {
+      await send('OPEN_REVIEW');
+      window.close();
+    } catch (err) {
+      handleError(err);
+    }
+  });
+
+  $('sync-now').addEventListener('click', (event) =>
+    busy(event.currentTarget, 'Syncing', async () => {
+      try {
+        const result = await send('SYNC_NOW');
+        showMessage(result.sent ? `Added ${plural(result.sent, 'change')} to your sheet.` : 'Everything is already in your sheet.', 'success');
+      } catch (err) {
+        handleError(err);
+      }
+      await renderSync();
+    })
+  );
+
+  $('discard-other').addEventListener('click', async () => {
+    if (!confirm('Discard the changes that belong to your previous sheet? They have not been saved anywhere else.')) return;
+    await send('DISCARD_OTHER_SHEETS').catch((err) => handleError(err));
+    await renderSync();
+  });
+
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.vocab && state.signedIn) renderVocab();
+    if (area === 'local' && (changes.vocab || changes.reviewLog)) renderReview();
+    if (area === 'sync' && changes.settings) renderReview();
+    if (area === 'local' && changes.outbox) renderSync();
   });
 }
 
@@ -289,6 +474,8 @@ async function setupPdfButtons(tab) {
 
 async function init() {
   bindEvents();
+  setupAi();
+  renderAi();
   // activeTab lets the popup see the current tab's URL after the user clicks the toolbar icon.
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   setupPdfButtons(tab);

@@ -48,6 +48,7 @@ globalThis.LV_OVERLAY_CSS = `
 .w { cursor: pointer; border-radius: 5px; padding: 0 2px; transition: background-color 0.12s ease; }
 .w:hover { background: rgba(255, 255, 255, 0.2); }
 .w.known { color: #fde68a; box-shadow: inset 0 -2px 0 #facc15; }
+.w.known.mastered { color: inherit; box-shadow: inset 0 -1px 0 rgba(250, 204, 21, 0.55); }
 .w.sel, .w.sel:hover { background: #4f46e5; color: #ffffff; box-shadow: none; transition: none; }
 
 .nav {
