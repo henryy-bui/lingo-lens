@@ -388,9 +388,24 @@ function handleSelection(openDirectly) {
     example = selected.length > 600 ? selected.slice(0, selected.lastIndexOf(' ', 600)) : selected;
   }
 
-  pending = { term, example, page, rect: range.getBoundingClientRect() };
+  pending = { term, example, page, rect: selectionRect(range) };
   if (openDirectly && term) openForm(pending);
   else showBubble(pending);
+}
+
+/**
+ * Where the selection is on screen, from its line boxes only. A PDF.js selection can include the
+ * text layer's end-of-content helper, which stretches over the whole page, so the plain bounding
+ * box would put the bubble and the form far away from the selected words.
+ */
+function selectionRect(range) {
+  const lines = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5 && r.height < 160);
+  if (!lines.length) return range.getBoundingClientRect();
+  const left = Math.min(...lines.map((r) => r.left));
+  const top = Math.min(...lines.map((r) => r.top));
+  const right = Math.max(...lines.map((r) => r.right));
+  const bottom = Math.max(...lines.map((r) => r.bottom));
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
 function showBubble({ rect, term }) {
@@ -409,12 +424,19 @@ function sourceFor(page) {
   return doc.url ? `${doc.url.split('#')[0]}#page=${page}` : `${doc.name} (local file), page ${page}`;
 }
 
+let formAnchor = null;
+
 function openForm(p) {
   hideBubble();
   hideTip();
+  formAnchor = p.rect;
   form.open({ term: p.term, example: p.example, source: sourceFor(p.page) });
   placeForm(p.rect);
 }
+
+// The form grows after it opens (dictionary results, Claude's answer), so place it again to keep it on screen.
+new ResizeObserver(() => form.isOpen() && formAnchor && placeForm(formAnchor)).observe(form.el);
+window.addEventListener('resize', () => form.isOpen() && formAnchor && placeForm(formAnchor));
 
 function placeForm(rect) {
   const card = form.el;

@@ -6,7 +6,12 @@
   --line: #e5e7eb;
 }
 
-* { box-sizing: border-box; }
+/*
+ * PDF.js sizes each page for content-box: a page has a 9px transparent border around its canvas.
+ * Border-box inside the viewer would squeeze the canvas by 18px (a blurry page) and shift the text
+ * layer away from the words you see, so the reset stops at the viewer.
+ */
+*:not(.pdfViewer, .pdfViewer *) { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
 html, body {
