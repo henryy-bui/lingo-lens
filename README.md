@@ -13,7 +13,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Transcript panel** next to the video with every line, its time and translation. It follows the video, lets you jump to any line, pick words to save, and copy or download the transcript as .txt or .srt.
 * **Learning playback:** press **A** for the previous line, **S** to repeat the line, **D** for the next line, and **Q** to pause automatically after every line. **H** shows or hides the translations.
 * **Listening practice:** blur the subtitles until you hover over them.
-* **Pronunciation and sentence translation** in the save form, using your browser's built in voice.
+* **Pronunciation and sentence translation** in the save form, using your browser's built in voice, or online audio when the browser has no voice of its own.
 * **Pick single words or collocations.** Click one word, drag across several words, or Shift+click to extend the selection.
 * **Smart save form** that fills in the example sentence from the video, suggests meanings and the word type, and shows the pronunciation.
 * **Your own meanings, always.** Type any meaning you like. For a word that is already saved, choose **Edit** to change its meaning or type in the sheet.
@@ -237,6 +237,8 @@ src/lib/sheets.js           Thin Google Sheets API v4 client and A1 helpers
 src/lib/vocabulary.js       Vocabulary rules: header detection, add or update a row, local cache, syncing
 src/lib/outbox.js           Saves and review answers waiting to reach the sheet (kept in chrome.storage)
 src/lib/dictionary.js       Meaning, part of speech and pronunciation suggestions
+src/lib/speech.js           Online pronunciation links for browsers without a voice of their own
+src/offscreen/              Hidden page that plays the online pronunciation
 src/content/youtube.js      Subtitle bar and save form inside the YouTube player
 src/content/overlay-styles.js  Styles for the overlay (inside a shadow root)
 src/content/youtube.css     Positions the overlay and hides YouTube's own subtitles
@@ -278,10 +280,11 @@ After you change any file, click the reload icon on the VocabTube card in `chrom
 * **Sign in** opens a normal Google sign in window, so you can use any Google account, whether or not Chrome itself is signed in. Google access tokens last about an hour. VocabTube renews them quietly in the background while you are still signed in to Google in the browser, and asks you to sign in again only if that is no longer possible. It works in Chrome, Edge and Brave (each browser has the same redirect address because the extension ID is fixed).
 * **Subtitles come from YouTube's player.** If a video has no subtitles, there are no words to pick. Auto generated subtitles work, although they have little punctuation, so you may want to tidy the example before saving.
 * **Meaning suggestions are hints.** English definitions come from the free [Dictionary API](https://dictionaryapi.dev/). Translations into other languages use Google's public translate endpoint, which is unofficial and may stop working. You can always type your own meaning.
-* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions.
+* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions. When you choose Translate, the example goes to the translation service. When you choose to listen in a browser without a voice of its own, the word or example goes to Google's speech service.
+* **Pronunciation in Brave and other browsers without voices.** Chrome includes Google's voices, so pronunciation works offline. Brave on Linux has no voice unless it is started with `--enable-speech-dispatcher`, so VocabTube plays online audio from Google's public speech endpoint instead, which is unofficial and may stop working. To use the voices on your computer, start Brave with `brave-browser --enable-speech-dispatcher` (or add the flag to the `Exec=` line of its launcher).
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
 * **Phrases split across two lines** are saved correctly, but they are not highlighted on the page afterwards.
-* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets VocabTube retry waiting changes and update the review count on the toolbar icon. Chrome does not show a warning for it.
+* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets VocabTube retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. Chrome does not show a warning for either.
 * **Scope:** the `spreadsheets` scope is needed to edit a sheet you paste by link. Google treats it as a sensitive scope, so publishing the extension publicly requires Google's OAuth verification. For personal or team use, Testing mode with test users works well.
 
 ## Ideas for next steps

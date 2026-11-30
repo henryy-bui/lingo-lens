@@ -21,6 +21,7 @@ import {
 } from './lib/vocabulary.js';
 import { discardOutbox, readOutbox } from './lib/outbox.js';
 import { lookupTerm, translateTexts } from './lib/dictionary.js';
+import { speechUrls } from './lib/speech.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
 
@@ -246,6 +247,7 @@ const handlers = {
   REFRESH_VOCAB: ({ maxAgeMs }) => refreshVocabulary({ maxAgeMs: Number(maxAgeMs) || 0 }),
   SAVE_ENTRY: ({ entry }) => saveEntry(entry),
   LOOKUP: ({ term, lang }) => lookupTerm(term, lang),
+  SPEAK: ({ text }) => speakOnline(text),
 
   async REVIEW_ENTRY({ key, rating }) {
     const entry = await findCachedEntry(key);
@@ -324,6 +326,35 @@ async function findCachedEntry(key) {
 }
 
 const pickReviewFields = (entry) => Object.fromEntries(REVIEW_FIELDS.map((field) => [field, entry[field] ?? (field === 'interval' || field === 'ease' ? null : '')]));
+
+/* ---------- online pronunciation ---------- */
+
+const OFFSCREEN_PAGE = 'src/offscreen/offscreen.html';
+let creatingOffscreen = null;
+
+async function ensureOffscreen() {
+  const contexts = await chrome.runtime.getContexts({
+    contextTypes: ['OFFSCREEN_DOCUMENT'],
+    documentUrls: [chrome.runtime.getURL(OFFSCREEN_PAGE)],
+  });
+  if (contexts.length) return;
+  creatingOffscreen ||= chrome.offscreen
+    .createDocument({ url: OFFSCREEN_PAGE, reasons: ['AUDIO_PLAYBACK'], justification: 'Reads words aloud when the browser has no voice of its own.' })
+    .finally(() => {
+      creatingOffscreen = null;
+    });
+  await creatingOffscreen;
+}
+
+/** Plays the text with online audio, for browsers without a voice of their own (see src/lib/speech.js). */
+async function speakOnline(text) {
+  const urls = speechUrls(text);
+  if (!urls.length) return {};
+  await ensureOffscreen();
+  const res = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'OFFSCREEN_PLAY', urls }).catch(() => null);
+  if (!res?.ok) throw new Error('VocabTube could not play the pronunciation. Please check your internet connection and try again.');
+  return {};
+}
 
 function toResponseError(err) {
   if (err instanceof AuthError) return { code: 'AUTH', error: err.message };

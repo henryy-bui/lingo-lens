@@ -34,7 +34,8 @@
     "sidePanel",
     "activeTab",
     "scripting",
-    "alarms"
+    "alarms",
+    "offscreen"
   ],
   "host_permissions": [
     "https://sheets.googleapis.com/*",

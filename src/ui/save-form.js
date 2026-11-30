@@ -40,26 +40,70 @@ function guessType(pos, term) {
   return SIMPLE_POS.has(pos) ? pos : '';
 }
 
-/** Reads text aloud with the browser's built in English voice (free, works offline on most systems). */
-export function speak(text) {
+/* The browser's voices load a moment after the page. Some browsers have none at all, so wait only briefly, once. */
+let voicesLoaded = null;
+function loadVoices(synth) {
+  voicesLoaded ||= new Promise((resolve) => {
+    if (synth.getVoices().length) return resolve();
+    synth.addEventListener('voiceschanged', () => resolve(), { once: true });
+    setTimeout(resolve, 800);
+  });
+  return voicesLoaded.then(() => synth.getVoices());
+}
+
+/** An American English voice if there is one, preferring a plain voice over a variant such as "English (America)+Adam". */
+function pickVoice(voices) {
+  const american = voices.filter((v) => /^en[-_]US/i.test(v.lang));
+  const pool = american.length ? american : voices.filter((v) => /^en/i.test(v.lang));
+  return pool.find((v) => !v.name.includes('+')) || pool[0];
+}
+
+let utterance = null; // kept so Chrome does not drop its events before it finishes
+
+/** Resolves true once the browser starts speaking, or false when its voice fails. */
+function speakWithBrowser(synth, text, voice) {
+  return new Promise((resolve) => {
+    synth.cancel();
+    utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'en-US';
+    utterance.rate = 0.92;
+    utterance.voice = voice;
+    const timer = setTimeout(() => {
+      synth.cancel();
+      resolve(false);
+    }, 5000);
+    utterance.addEventListener('start', () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+    utterance.addEventListener('error', (event) => {
+      clearTimeout(timer);
+      // Interrupted or canceled means a newer request took over, which is not a failure.
+      resolve(event.error === 'interrupted' || event.error === 'canceled');
+    });
+    synth.speak(utterance);
+  });
+}
+
+/**
+ * Reads text aloud with the browser's own English voice (free, works offline). Browsers without
+ * a voice, such as Brave on Linux, get online audio instead. Rejects with a message to show when
+ * neither works.
+ */
+export async function speak(text) {
+  const value = String(text ?? '').replace(/\s+/g, ' ').trim();
+  if (!value) return;
   const synth = globalThis.speechSynthesis;
-  const value = String(text ?? '').trim();
-  if (!synth || !value) return false;
-  synth.cancel();
-  const utterance = new SpeechSynthesisUtterance(value);
-  utterance.lang = 'en-US';
-  utterance.rate = 0.92;
-  const voices = synth.getVoices();
-  const voice = voices.find((v) => /^en[-_]US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
-  if (voice) utterance.voice = voice;
-  synth.speak(utterance);
-  return true;
+  if (synth) {
+    const voice = pickVoice(await loadVoices(synth));
+    if (voice && (await speakWithBrowser(synth, value, voice))) return;
+  }
+  await send('SPEAK', { text: value });
 }
 
 const SPEAKER_ICON = 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13';
 
 export function createSaveForm({ store, embedded = false, exampleLabel = 'Example', onClose, onSaved } = {}) {
-  const canSpeak = typeof globalThis.speechSynthesis !== 'undefined';
   const s = {
     open: false,
     source: '',
@@ -88,10 +132,10 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
   const exampleView = h('div', { class: 'sf-example', title: 'Click or drag across words to change what you save' });
   const exampleEdit = h('textarea', { class: 'sf-input', rows: 3, hidden: true, placeholder: 'Paste or type the sentence where you found this word' });
   const editToggle = h('button', { class: 'sf-link', type: 'button' }, 'Edit');
-  const listenExample = h('button', { class: 'sf-link', type: 'button', hidden: !canSpeak, title: 'Read the example aloud' }, 'Listen');
+  const listenExample = h('button', { class: 'sf-link', type: 'button', title: 'Read the example aloud' }, 'Listen');
   const translateLink = h('button', { class: 'sf-link', type: 'button', title: 'Translate the example into your language' }, 'Translate');
   const exampleTranslation = h('div', { class: 'sf-translation', hidden: true });
-  const speakWord = h('button', { class: 'sf-icon-btn sf-speak', type: 'button', hidden: !canSpeak, title: 'Listen to the word' }, icon(SPEAKER_ICON, 16));
+  const speakWord = h('button', { class: 'sf-icon-btn sf-speak', type: 'button', title: 'Listen to the word' }, icon(SPEAKER_ICON, 16));
   const editMeaning = h('button', { class: 'sf-link', type: 'button', hidden: true, title: 'Change the meaning and type saved in your sheet' }, 'Edit');
   const error = h('div', { class: 'sf-error', role: 'alert', hidden: true });
   const saveButton = h('button', { class: 'sf-btn primary', type: 'button' }, 'Save word');
@@ -235,13 +279,14 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
 
   /* ---------- listen and translate ---------- */
 
-  speakWord.addEventListener('click', () => speak(word.value));
-  listenExample.addEventListener('click', () => speak(currentExample()));
+  const say = (text) => speak(text).catch((err) => showError(err.message));
+  speakWord.addEventListener('click', () => say(word.value));
+  listenExample.addEventListener('click', () => say(currentExample()));
 
   function refreshExampleTools() {
     const lang = store.settings.meaningLang || 'en';
     translateLink.hidden = lang === 'en' || !currentExample();
-    listenExample.hidden = !canSpeak || !currentExample();
+    listenExample.hidden = !currentExample();
   }
 
   translateLink.addEventListener('click', async () => {

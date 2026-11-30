@@ -39,6 +39,8 @@ function showError(message) {
   $('error').hidden = !message;
 }
 
+const say = (text) => speak(text).catch((err) => showError(err.message));
+
 function showOnly(id) {
   for (const section of ['loading', 'notice', 'card']) $(section).hidden = section !== id;
 }
@@ -125,7 +127,7 @@ function renderCard() {
     ...examples.map((text) =>
       h('li', null,
         h('span', null, markedExample(text, entry.key)),
-        h('button', { class: 'link', type: 'button', title: 'Read the example aloud', onclick: () => speak(text) }, 'Listen')
+        h('button', { class: 'link', type: 'button', title: 'Read the example aloud', onclick: () => say(text) }, 'Listen')
       )
     )
   );
@@ -325,7 +327,7 @@ $('known').addEventListener('click', markKnown);
 $('undo').addEventListener('click', undo);
 $('listen-word').addEventListener('click', () => {
   const entry = session.current && store.byKey.get(session.current);
-  if (entry) speak(entry.word);
+  if (entry) say(entry.word);
 });
 for (const btn of document.querySelectorAll('.rate')) btn.addEventListener('click', () => rate(btn.dataset.rating));
 
@@ -343,7 +345,7 @@ document.addEventListener('keydown', (event) => {
   } else if (key === 'z') {
     undo();
   } else if (key === 'l' && session.current) {
-    speak(store.byKey.get(session.current)?.word);
+    say(store.byKey.get(session.current)?.word);
   }
 });
 
