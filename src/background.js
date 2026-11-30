@@ -21,7 +21,6 @@ import {
 } from './lib/vocabulary.js';
 import { discardOutbox, readOutbox } from './lib/outbox.js';
 import { lookupTerm, translateTexts } from './lib/dictionary.js';
-import { AiError, explainInContext, getAiStatus, removeAiConfig, saveAiConfig, testAiConfig } from './lib/ai.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
 
@@ -166,6 +165,8 @@ chrome.runtime.onInstalled.addListener(async () => {
   setupContextMenus();
   const { settings } = await chrome.storage.sync.get('settings');
   await chrome.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...(settings || {}) } });
+  // Meanings from Claude in Amazon Bedrock were removed. Delete any API key an earlier version stored.
+  await chrome.storage.local.remove('aiConfig');
   await startup();
 });
 chrome.runtime.onStartup.addListener(startup);
@@ -245,16 +246,6 @@ const handlers = {
   REFRESH_VOCAB: ({ maxAgeMs }) => refreshVocabulary({ maxAgeMs: Number(maxAgeMs) || 0 }),
   SAVE_ENTRY: ({ entry }) => saveEntry(entry),
   LOOKUP: ({ term, lang }) => lookupTerm(term, lang),
-
-  /* Meanings from context with Claude in Amazon Bedrock. The API key never leaves this worker. */
-  AI_STATUS: () => getAiStatus(),
-  AI_EXPLAIN: ({ term, example, lang }) => explainInContext({ term, example, lang }),
-  AI_SAVE: ({ token, region, model, auto }) => saveAiConfig({ token, region, model, auto }),
-  AI_TEST: () => testAiConfig(),
-  async AI_REMOVE() {
-    await removeAiConfig();
-    return {};
-  },
 
   async REVIEW_ENTRY({ key, rating }) {
     const entry = await findCachedEntry(key);
@@ -337,7 +328,6 @@ const pickReviewFields = (entry) => Object.fromEntries(REVIEW_FIELDS.map((field)
 function toResponseError(err) {
   if (err instanceof AuthError) return { code: 'AUTH', error: err.message };
   if (err instanceof VocabError) return { code: err.code, error: err.message };
-  if (err instanceof AiError) return { code: err.code, error: err.message };
   if (err instanceof ApiError) {
     const text = `${err.reason} ${err.message}`.toLowerCase();
     if (err.status === 403 && (text.includes('service_disabled') || text.includes('has not been used') || text.includes('is disabled'))) {

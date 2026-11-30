@@ -77,11 +77,6 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     pick: null,
     unlocked: false, // the learner chose Edit to change a saved meaning
     lastKey: '',
-    meaningSource: '', // '' | 'dictionary' | 'ai'
-    aiReady: false,
-    aiAuto: false,
-    aiAsked: '',
-    aiSeq: 0,
   };
 
   const status = h('div', { class: 'sf-status' });
@@ -98,8 +93,6 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
   const exampleTranslation = h('div', { class: 'sf-translation', hidden: true });
   const speakWord = h('button', { class: 'sf-icon-btn sf-speak', type: 'button', hidden: !canSpeak, title: 'Listen to the word' }, icon(SPEAKER_ICON, 16));
   const editMeaning = h('button', { class: 'sf-link', type: 'button', hidden: true, title: 'Change the meaning and type saved in your sheet' }, 'Edit');
-  const askAi = h('button', { class: 'sf-link', type: 'button', hidden: true, title: 'Ask Claude what it means in this sentence' }, 'Explain from context');
-  const aiBox = h('div', { class: 'sf-ai', hidden: true, 'aria-live': 'polite' });
   const error = h('div', { class: 'sf-error', role: 'alert', hidden: true });
   const saveButton = h('button', { class: 'sf-btn primary', type: 'button' }, 'Save word');
 
@@ -117,9 +110,8 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     ),
     h('div', { class: 'sf-row' }, h('label', { class: 'sf-field sf-grow' }, h('span', { class: 'sf-label' }, 'Type'), type), phonetic),
     h('div', { class: 'sf-field' },
-      h('div', { class: 'sf-label-row' }, h('span', { class: 'sf-label' }, 'Meaning'), h('span', { class: 'sf-actions' }, askAi, editMeaning)),
-      meaning,
-      aiBox
+      h('div', { class: 'sf-label-row' }, h('span', { class: 'sf-label' }, 'Meaning'), h('span', { class: 'sf-actions' }, editMeaning)),
+      meaning
     ),
     suggest,
     h('div', { class: 'sf-field' },
@@ -319,106 +311,16 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     if (key !== s.lastKey) {
       s.lastKey = key;
       s.unlocked = false;
-      s.meaningSource = '';
-      s.aiSeq += 1; // an answer still on its way is about the previous word
-      aiBox.hidden = true;
-      askAi.disabled = false;
     }
     updateExistence();
     markTerm();
     scheduleLookup();
   }
 
-  /* ---------- meaning from context (Claude) ---------- */
-
-  async function refreshAiStatus() {
-    try {
-      const status = await send('AI_STATUS');
-      s.aiReady = !!status.ready;
-      s.aiAuto = !!status.auto;
-    } catch {
-      s.aiReady = false;
-    }
-    askAi.hidden = !s.aiReady;
-  }
-
-  /** Asks automatically only when the result would be used: a new word, a blank meaning, or Edit. */
-  function maybeAutoAi() {
-    if (!s.open || !s.aiReady || !s.aiAuto || !normalizeTerm(word.value) || !currentExample()) return;
-    if (s.existing?.meaning && !s.unlocked) return;
-    runAi({ auto: true });
-  }
-
-  async function runAi({ auto = false } = {}) {
-    const term = word.value.trim();
-    if (!normalizeTerm(term)) {
-      showError('Please choose or type a word or phrase first.');
-      return;
-    }
-    const example = currentExample();
-    const lang = store.settings.meaningLang;
-    const asked = `${normalizeTerm(term)}|${example}|${lang}`;
-    if (auto && asked === s.aiAsked) return;
-    s.aiAsked = asked;
-
-    const seq = ++s.aiSeq;
-    askAi.disabled = true;
-    aiBox.hidden = false;
-    aiBox.className = 'sf-ai';
-    aiBox.replaceChildren(h('span', { class: 'sf-muted' }, example ? 'Asking Claude what it means in this sentence' : 'Asking Claude what it means'));
-    try {
-      const result = await send('AI_EXPLAIN', { term, example, lang });
-      if (seq === s.aiSeq && s.open) renderAi(result);
-    } catch (err) {
-      if (seq !== s.aiSeq || !s.open) return;
-      aiBox.className = 'sf-ai error';
-      aiBox.replaceChildren(err.message);
-    } finally {
-      if (seq === s.aiSeq) askAi.disabled = false;
-    }
-  }
-
-  function applyAi(result, chosen) {
-    meaning.value = result.meaning;
-    s.meaningSource = 'ai';
-    if (chosen) s.meaningTouched = true;
-    if (result.type && !type.disabled && (chosen || !s.typeTouched)) setType(result.type);
-  }
-
-  function renderAi(result) {
-    const canUse = !meaning.disabled;
-    const head = h('div', { class: 'sf-ai-head' }, h('span', { class: 'sf-ai-label' }, `In this sentence, by ${result.model}`));
-    if (canUse) head.append(h('button', { class: 'sf-link', type: 'button', onclick: () => applyAi(result, true) }, 'Use this'));
-
-    const parts = [head, h('div', { class: 'sf-ai-meaning' }, result.meaning, result.type ? h('span', { class: 'sf-ai-type' }, result.type) : null)];
-    if (result.baseForm && normalizeTerm(result.baseForm) !== normalizeTerm(word.value)) {
-      parts.push(
-        h('div', { class: 'sf-ai-base' },
-          'Dictionary form: ',
-          h('button', { class: 'sf-link', type: 'button', title: 'Save the dictionary form instead', onclick: () => {
-            word.value = result.baseForm;
-            onWordChanged();
-            applyAi(result, false);
-          } }, result.baseForm)
-        )
-      );
-    }
-    if (!canUse) parts.push(h('div', { class: 'sf-muted' }, 'Choose Edit to replace the saved meaning with this one.'));
-    aiBox.className = 'sf-ai';
-    aiBox.replaceChildren(...parts);
-
-    // Fill the field by itself only for a new or blank meaning. A saved meaning changes only when the learner picks Use this.
-    if (canUse && !s.meaningTouched && !s.existing?.meaning) applyAi(result, false);
-  }
-
-  askAi.addEventListener('click', () => runAi());
   editMeaning.addEventListener('click', () => {
     s.unlocked = !s.unlocked;
     updateExistence();
-    if (s.unlocked) {
-      meaning.focus();
-      maybeAutoAi();
-    }
+    if (s.unlocked) meaning.focus();
   });
 
   function scheduleLookup(delay = 400) {
@@ -433,7 +335,6 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     if (term === s.lookedUp) return;
     s.lookupTimer = setTimeout(async () => {
       s.lookedUp = term;
-      maybeAutoAi();
       const seq = ++s.lookupSeq;
       suggest.replaceChildren(h('span', { class: 'sf-muted' }, 'Looking up suggestions'));
       try {
@@ -456,12 +357,9 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     suggest.replaceChildren(...(chips.length ? [h('span', { class: 'sf-label sf-inline' }, 'Suggestions'), ...chips] : []));
 
     if (s.existing && !s.unlocked) return;
-    if (!s.meaningTouched && s.meaningSource !== 'ai') {
+    if (!s.meaningTouched) {
       const best = data.translation || data.definitions?.[0]?.text || '';
-      if (best) {
-        meaning.value = best;
-        s.meaningSource = 'dictionary';
-      }
+      if (best) meaning.value = best;
     }
     if (!s.typeTouched) {
       const guess = guessType(data.partsOfSpeech?.[0], term);
@@ -509,10 +407,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
   function open({ term = '', example = '', source = '' } = {}) {
     clearTimeout(s.lookupTimer);
     s.lookupSeq += 1;
-    Object.assign(s, { open: true, source, example: example.replace(/\s+/g, ' ').trim(), editing: false, meaningTouched: false, typeTouched: false, draft: null, existing: null, lookedUp: null, pick: null, unlocked: false, meaningSource: '', aiAsked: '' });
-    s.aiSeq += 1;
-    aiBox.hidden = true;
-    askAi.disabled = false;
+    Object.assign(s, { open: true, source, example: example.replace(/\s+/g, ' ').trim(), editing: false, meaningTouched: false, typeTouched: false, draft: null, existing: null, lookedUp: null, pick: null, unlocked: false });
     s.editing = !s.example;
     exampleEdit.value = s.example;
 
@@ -530,7 +425,6 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     renderExample();
     updateExistence();
     scheduleLookup(0);
-    refreshAiStatus().then(maybeAutoAi);
     (word.value ? (s.existing ? saveButton : meaning) : word).focus({ preventScroll: true });
   }
 

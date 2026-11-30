@@ -1,19 +1,6 @@
 import '../shared/common.js';
 import { looksLikePdfUrl } from '../shared/text-tools.js';
 import { countToday, todayStr } from '../shared/srs.js';
-import { AI_MODELS, DEFAULT_REGION, isValidModelId, isValidRegion, originFor } from '../lib/ai.js';
-
-const CUSTOM_MODEL = 'custom';
-const isListedModel = (id) => AI_MODELS.some((m) => m.id === id);
-
-function showCustomModel() {
-  const custom = $('ai-model').value === CUSTOM_MODEL;
-  $('ai-model-custom-row').hidden = !custom;
-  if (custom) $('ai-model-custom').focus();
-}
-
-/** The model ID the learner chose: one from the list, or the one they typed. */
-const chosenModel = () => ($('ai-model').value === CUSTOM_MODEL ? $('ai-model-custom').value.trim() : $('ai-model').value);
 import { exportFileName, selectForExport, toAnki, toCsv } from '../shared/export.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
@@ -215,115 +202,6 @@ async function exportWords(button) {
     } catch (err) {
       handleError(err);
     }
-  });
-}
-
-/* ---------- meanings from context (Claude in Amazon Bedrock) ---------- */
-
-let aiStatus = { ready: false };
-
-async function renderAi() {
-  try {
-    aiStatus = await send('AI_STATUS');
-  } catch {
-    aiStatus = { ready: false };
-  }
-  const configured = aiStatus.ready || aiStatus.needsPermission;
-  $('ai-on').hidden = !configured;
-  $('ai-form').hidden = configured;
-  $('ai-cancel').hidden = true;
-  if (!configured) return;
-  const model = AI_MODELS.find((m) => m.id === aiStatus.model)?.label || aiStatus.model;
-  $('ai-summary').textContent = `${model} in ${aiStatus.region}, key ending in ${aiStatus.keyEnd}`;
-  $('ai-warning').textContent = aiStatus.needsPermission ? 'Chrome has not allowed VocabTube to reach Amazon Bedrock yet. Choose Change, then Save and test.' : '';
-  $('ai-warning').hidden = !aiStatus.needsPermission;
-  $('ai-auto').checked = !!aiStatus.auto;
-}
-
-function showAiForm() {
-  $('ai-token').value = '';
-  $('ai-token').placeholder = aiStatus.keyEnd ? `Leave empty to keep the key ending in ${aiStatus.keyEnd}` : 'Paste your key';
-  $('ai-region').value = aiStatus.region || DEFAULT_REGION;
-  const model = aiStatus.model || AI_MODELS[0].id;
-  $('ai-model').value = isListedModel(model) ? model : CUSTOM_MODEL;
-  $('ai-model-custom').value = isListedModel(model) ? '' : model;
-  $('ai-model-custom-row').hidden = isListedModel(model);
-  $('ai-on').hidden = true;
-  $('ai-form').hidden = false;
-  $('ai-cancel').hidden = !aiStatus.keyEnd;
-  $('ai-token').focus();
-}
-
-async function testAi() {
-  const result = await send('AI_TEST');
-  showMessage(`Claude is ready. Test: "gave up" in a sentence means "${result.meaning}".`, 'success');
-}
-
-function setupAi() {
-  $('ai-model').replaceChildren(
-    ...AI_MODELS.map((m) => Object.assign(document.createElement('option'), { value: m.id, textContent: m.label })),
-    Object.assign(document.createElement('option'), { value: CUSTOM_MODEL, textContent: 'Other model ID' })
-  );
-  $('ai-model').addEventListener('change', showCustomModel);
-
-  $('ai-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const region = $('ai-region').value.trim().toLowerCase();
-    const token = $('ai-token').value.trim();
-    if (!isValidRegion(region)) {
-      showMessage('Please enter an AWS region such as us-east-1.', 'error');
-      return;
-    }
-    const model = chosenModel();
-    if (!isValidModelId(model)) {
-      showMessage('Please enter a model ID without spaces, such as anthropic.claude-sonnet-5.', 'error');
-      $('ai-model-custom').focus();
-      return;
-    }
-    if (!token && !aiStatus.keyEnd) {
-      showMessage('Please paste your Amazon Bedrock API key.', 'error');
-      return;
-    }
-    const button = event.submitter || event.currentTarget.querySelector('[type=submit]');
-    // permissions.request must be the first await, while Chrome still treats this as a click.
-    const asked = chrome.permissions.request({ origins: [originFor(region, model)] });
-    busy(button, 'Testing', async () => {
-      const granted = await asked.catch(() => false);
-      if (!granted) {
-        showMessage('VocabTube needs permission to reach Amazon Bedrock in this region to ask Claude.', 'info');
-        return;
-      }
-      try {
-        await send('AI_SAVE', { token, region, model });
-        await renderAi();
-        await testAi();
-      } catch (err) {
-        await renderAi();
-        showMessage(err.message, 'error');
-      }
-    });
-  });
-
-  $('ai-test').addEventListener('click', (event) =>
-    busy(event.currentTarget, 'Testing', async () => {
-      try {
-        await testAi();
-      } catch (err) {
-        showMessage(err.message, 'error');
-      }
-    })
-  );
-  $('ai-change').addEventListener('click', showAiForm);
-  $('ai-cancel').addEventListener('click', renderAi);
-  $('ai-auto').addEventListener('change', async () => {
-    await send('AI_SAVE', { auto: $('ai-auto').checked }).catch((err) => showMessage(err.message, 'error'));
-  });
-  $('ai-remove').addEventListener('click', async () => {
-    if (!confirm('Remove your Amazon Bedrock API key from VocabTube?')) return;
-    await send('AI_REMOVE').catch(() => {});
-    if (aiStatus.region) await chrome.permissions.remove({ origins: [originFor(aiStatus.region, aiStatus.model)] }).catch(() => {});
-    showMessage('Your API key was removed from this computer.');
-    await renderAi();
   });
 }
 
@@ -551,8 +429,6 @@ async function setupPdfButtons(tab) {
 
 async function init() {
   bindEvents();
-  setupAi();
-  renderAi();
   // activeTab lets the popup see the current tab's URL after the user clicks the toolbar icon.
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
   setupPdfButtons(tab);

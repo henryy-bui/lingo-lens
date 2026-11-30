@@ -127,56 +127,6 @@
       </div>
     </section>
 
-    <section class="card" id="ai-card">
-      <h2>Meanings from context</h2>
-      <p class="small">Claude can explain what a word or collocation means in the sentence where you found it, in your language. It runs on Claude in Amazon Bedrock with your own Amazon Bedrock API key, and your AWS account is billed for each explanation.</p>
-
-      <div id="ai-on" hidden>
-        <div id="ai-summary" class="small strong"></div>
-        <div id="ai-warning" class="small sync-error" hidden></div>
-        <label class="toggle"><input type="checkbox" id="ai-auto"><span>Explain automatically when I pick a new word</span></label>
-        <div class="actions">
-          <button id="ai-test" class="btn small" type="button">Test</button>
-          <button id="ai-change" class="btn ghost small" type="button">Change</button>
-          <button id="ai-remove" class="btn ghost small" type="button">Remove key</button>
-        </div>
-      </div>
-
-      <form id="ai-form" hidden>
-        <label for="ai-token" class="label">Amazon Bedrock API key</label>
-        <input id="ai-token" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
-        <label class="select-row">
-          <span>AWS region</span>
-          <input id="ai-region" class="input" type="text" list="ai-regions" autocomplete="off" spellcheck="false" value="us-east-1">
-        </label>
-        <datalist id="ai-regions">
-          <option value="us-east-1"></option>
-          <option value="us-east-2"></option>
-          <option value="us-west-2"></option>
-          <option value="eu-central-1"></option>
-          <option value="eu-west-1"></option>
-          <option value="ap-northeast-1"></option>
-          <option value="ap-northeast-2"></option>
-          <option value="ap-southeast-1"></option>
-          <option value="ap-southeast-2"></option>
-        </datalist>
-        <label class="select-row">
-          <span>Model</span>
-          <select id="ai-model" class="input"></select>
-        </label>
-        <div id="ai-model-custom-row" hidden>
-          <label for="ai-model-custom" class="label">Model ID</label>
-          <input id="ai-model-custom" class="input" type="text" autocomplete="off" spellcheck="false" placeholder="anthropic.claude-sonnet-5">
-          <p class="hint">Enter the model ID exactly as Amazon Bedrock lists it, for example global.anthropic.claude-sonnet-5 or anthropic.claude-opus-4-8. An ID that starts with global., us., eu., apac. or a similar prefix goes to bedrock-runtime in the region above; any other ID goes to bedrock-mantle.</p>
-        </div>
-        <div class="actions">
-          <button class="btn primary small" type="submit">Save and test</button>
-          <button id="ai-cancel" class="btn ghost small" type="button" hidden>Cancel</button>
-        </div>
-        <p class="hint">Create an API key in the Amazon Bedrock console. Short term keys last up to 12 hours. The key needs the bedrock-mantle:CallWithBearerToken and bedrock-mantle:CreateInference permissions, and your AWS account needs access to the model you choose. VocabTube keeps the key only on this computer and sends it only to Amazon Bedrock.</p>
-      </form>
-    </section>
-
     <section class="card">
       <h2>Settings</h2>
       <label class="toggle"><input type="checkbox" data-setting="enabled"><span>Show the learning bar on YouTube videos</span></label>

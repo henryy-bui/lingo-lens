@@ -434,7 +434,7 @@ function openForm(p) {
   placeForm(p.rect);
 }
 
-// The form grows after it opens (dictionary results, Claude's answer), so place it again to keep it on screen.
+// The form grows after it opens (dictionary results), so place it again to keep it on screen.
 new ResizeObserver(() => form.isOpen() && formAnchor && placeForm(formAnchor)).observe(form.el);
 window.addEventListener('resize', () => form.isOpen() && formAnchor && placeForm(formAnchor));
 

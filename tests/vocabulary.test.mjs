@@ -342,7 +342,6 @@ test('signing in with another Google account clears the previous account data, b
   storage.local.vocab = { sheetKey: 'old:0', entries: [{ key: 'owl' }] };
   storage.local.outbox = { items: [{ kind: 'save' }] };
   storage.local.reviewLog = { date: '2026-11-27', fresh: 3, reviewed: 5 };
-  storage.local.aiConfig = { auto: false };
 
   // An older version recorded no owner: the account signed in now becomes the owner.
   await rememberDataOwner('First@gmail.com');
@@ -356,7 +355,6 @@ test('signing in with another Google account clears the previous account data, b
   assert.equal(storage.local.outbox, undefined);
   assert.equal(storage.local.reviewLog, undefined);
   assert.deepEqual(storage.sync.settings, { lang: 'vi' });
-  assert.deepEqual(storage.local.aiConfig, { auto: false });
   assert.equal(storage.local.dataOwner, 'second@gmail.com');
 
   await rememberDataOwner('first@gmail.com');
