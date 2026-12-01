@@ -102,6 +102,7 @@ export async function speak(text) {
 }
 
 const SPEAKER_ICON = 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13';
+const SUGGESTIONS_SHOWN = 3; // the rest wait behind a "more" chip, to keep the form small
 
 export function createSaveForm({ store, embedded = false, exampleLabel = 'Example', onClose, onSaved } = {}) {
   const s = {
@@ -121,51 +122,46 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     pick: null,
     unlocked: false, // the learner chose Edit to change a saved meaning
     lastKey: '',
+    allSuggestions: false,
+    suggestionChips: [],
   };
 
   const status = h('div', { class: 'sf-status' });
-  const word = h('input', { class: 'sf-input', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Click a word in the example, or type it here' });
-  const type = h('select', { class: 'sf-input' }, h('option', { value: '' }, 'Choose a type'), WORD_TYPES.map((t) => h('option', { value: t }, t)));
+  const word = h('input', { class: 'sf-input sf-word', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Pick a word in the example', 'aria-label': 'Word or phrase' });
+  const type = h('select', { class: 'sf-input sf-type', 'aria-label': 'Type' }, h('option', { value: '' }, 'Type'), WORD_TYPES.map((t) => h('option', { value: t }, t)));
   const phonetic = h('span', { class: 'sf-phonetic' });
-  const meaning = h('textarea', { class: 'sf-input', rows: 2, placeholder: 'What does it mean?' });
+  const meaning = h('textarea', { class: 'sf-input', rows: 2, placeholder: 'Meaning', 'aria-label': 'Meaning' });
   const suggest = h('div', { class: 'sf-suggest' });
-  const exampleView = h('div', { class: 'sf-example', title: 'Click or drag across words to change what you save' });
+  const exampleView = h('div', { class: 'sf-example', 'aria-label': exampleLabel, title: `${exampleLabel}. Click or drag across words to change what you save.` });
   const exampleEdit = h('textarea', { class: 'sf-input', rows: 3, hidden: true, placeholder: 'Paste or type the sentence where you found this word' });
-  const editToggle = h('button', { class: 'sf-link', type: 'button' }, 'Edit');
+  const editToggle = h('button', { class: 'sf-link', type: 'button', title: 'Edit the example sentence' }, 'Edit');
   const listenExample = h('button', { class: 'sf-link', type: 'button', title: 'Read the example aloud' }, 'Listen');
   const translateLink = h('button', { class: 'sf-link', type: 'button', title: 'Translate the example into your language' }, 'Translate');
   const exampleTranslation = h('div', { class: 'sf-translation', hidden: true });
   const speakWord = h('button', { class: 'sf-icon-btn sf-speak', type: 'button', title: 'Listen to the word' }, icon(SPEAKER_ICON, 16));
   const editMeaning = h('button', { class: 'sf-link', type: 'button', hidden: true, title: 'Change the meaning and type saved in your sheet' }, 'Edit');
   const error = h('div', { class: 'sf-error', role: 'alert', hidden: true });
-  const saveButton = h('button', { class: 'sf-btn primary', type: 'button' }, 'Save word');
+  const saveButton = h('button', { class: 'sf-btn primary', type: 'button', title: 'Enter in the word box, or Ctrl+Enter, also saves' }, 'Save word');
 
+  // Compact on purpose: it opens on top of the video, so it shows only what is needed to save a word.
   const el = h(
     'section',
     { class: `sf-card${embedded ? ' sf-embedded' : ''}`, hidden: true, 'aria-label': 'Save to vocabulary' },
     h('header', { class: 'sf-head' },
-      h('span', { class: 'sf-title' }, 'Save to vocabulary'),
+      speakWord,
+      word,
+      phonetic,
       h('button', { class: 'sf-icon-btn', type: 'button', title: 'Close (Esc)', onclick: () => close() }, icon(ICONS.close, 16))
     ),
     status,
-    h('div', { class: 'sf-field' },
-      h('div', { class: 'sf-label-row' }, h('span', { class: 'sf-label' }, 'Word or phrase'), speakWord),
-      word
-    ),
-    h('div', { class: 'sf-row' }, h('label', { class: 'sf-field sf-grow' }, h('span', { class: 'sf-label' }, 'Type'), type), phonetic),
-    h('div', { class: 'sf-field' },
-      h('div', { class: 'sf-label-row' }, h('span', { class: 'sf-label' }, 'Meaning'), h('span', { class: 'sf-actions' }, editMeaning)),
-      meaning
-    ),
+    meaning,
     suggest,
-    h('div', { class: 'sf-field' },
-      h('div', { class: 'sf-label-row' }, h('span', { class: 'sf-label' }, exampleLabel), h('span', { class: 'sf-actions' }, listenExample, translateLink, editToggle)),
-      exampleView,
-      exampleEdit,
-      exampleTranslation
-    ),
+    exampleView,
+    exampleEdit,
+    exampleTranslation,
+    h('div', { class: 'sf-tools' }, listenExample, translateLink, editToggle),
     error,
-    h('footer', { class: 'sf-foot' }, h('span', { class: 'sf-hint' }, 'Enter in the word box, or Ctrl+Enter, saves'), saveButton)
+    h('footer', { class: 'sf-foot' }, type, saveButton)
   );
 
   /* ---------- helpers ---------- */
@@ -180,11 +176,16 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     status.textContent = text;
   }
 
+  /** Short links shown after the status text, such as "Edit" and "Mark as known". */
+  function addStatusLinks(...links) {
+    for (const link of links.filter((l) => l && !l.hidden)) status.append(h('span', { class: 'sf-dot', 'aria-hidden': 'true' }, '·'), link);
+  }
+
   /** "Mark as known" stops reviewing a word and softens its highlight. The same button undoes it. */
   function knownToggle(existing) {
     const known = existing.status === 'known';
     const btn = h('button', { class: 'sf-link sf-known', type: 'button', title: known ? 'Bring this word back into your reviews' : 'Stop reviewing this word and soften its highlight' },
-      known ? 'Known. Review it again' : 'Mark as known');
+      known ? 'Review again' : 'Mark as known');
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       try {
@@ -274,6 +275,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     s.editing = !s.editing || !s.example;
     renderExample();
     if (s.editing) exampleEdit.focus();
+    else scheduleLookup(0); // the meaning follows the edited sentence
   });
   exampleEdit.addEventListener('input', () => refreshExampleTools());
 
@@ -312,17 +314,20 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     s.existing = existing;
     showError('');
 
+    editMeaning.hidden = !(existing && (existing.meaning || existing.type));
+    editMeaning.textContent = s.unlocked ? 'Cancel' : 'Edit';
     if (!store.configured) {
-      setStatus('warn', 'Open the VocabTube popup to sign in and connect your Google Sheet before saving.');
+      setStatus('warn', 'Sign in and connect your sheet in the VocabTube popup first.');
     } else if (existing && s.unlocked) {
-      setStatus('exists', `The meaning and type you enter here will replace the ones saved for "${existing.word}".`);
+      setStatus('exists', 'Editing the saved meaning and type');
+      addStatusLinks(editMeaning);
     } else if (existing) {
-      setStatus('exists', `"${existing.word}" is already in your sheet, so this example will be added to the same row.`);
-      status.append(' ', knownToggle(existing));
+      setStatus('exists', 'Already in your sheet');
+      addStatusLinks(editMeaning, knownToggle(existing));
     } else if (key) {
-      setStatus('new', 'This is a new entry. A new row will be added to your sheet.');
+      setStatus('new', 'New word');
     } else {
-      setStatus('', s.example ? 'Click a word in the example below, or drag across several words, to choose what to save.' : '');
+      setStatus('', '');
     }
 
     if (existing) {
@@ -334,11 +339,8 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
       }
       meaning.disabled = !!existing.meaning && !s.unlocked;
       type.disabled = !!existing.type && !s.unlocked;
-      editMeaning.hidden = !(existing.meaning || existing.type);
-      editMeaning.textContent = s.unlocked ? 'Cancel edit' : 'Edit';
       saveButton.textContent = s.unlocked ? 'Save changes' : 'Add example';
     } else {
-      editMeaning.hidden = true;
       if (s.draft) {
         meaning.value = s.draft.meaning;
         setType(s.draft.type);
@@ -373,17 +375,22 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     const term = normalizeTerm(word.value);
     if (!term) {
       suggest.replaceChildren();
+      s.suggestionChips = [];
       phonetic.textContent = '';
       s.lookedUp = null;
       return;
     }
-    if (term === s.lookedUp) return;
+    // The meaning depends on the sentence, so a new example means a new lookup.
+    const sentence = currentExample();
+    const key = `${term}|${sentence}`;
+    if (key === s.lookedUp) return;
     s.lookupTimer = setTimeout(async () => {
-      s.lookedUp = term;
+      s.lookedUp = key;
+      s.allSuggestions = false;
       const seq = ++s.lookupSeq;
-      suggest.replaceChildren(h('span', { class: 'sf-muted' }, 'Looking up suggestions'));
+      suggest.replaceChildren(h('span', { class: 'sf-muted' }, 'Looking up'));
       try {
-        const data = await send('LOOKUP', { term, lang: store.settings.meaningLang });
+        const data = await send('LOOKUP', { term, lang: store.settings.meaningLang, sentence });
         if (seq === s.lookupSeq && s.open) renderSuggestions(data, term);
       } catch {
         if (seq === s.lookupSeq) suggest.replaceChildren();
@@ -391,28 +398,52 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     }, delay);
   }
 
+  /**
+   * Suggestions come best fit first: the meaning in this sentence (in the learner's language when
+   * one is chosen), a one word translation that fits it, then the English senses ranked for the
+   * sentence. The usual translation of the bare word, whatever the sentence, comes last.
+   */
   function renderSuggestions(data, term) {
     phonetic.textContent = data.phonetic || '';
-    const chips = [];
-    if (data.translation) chips.push(h('button', { class: 'sf-chip primary', type: 'button', 'data-value': data.translation, title: data.translation }, data.translation));
-    for (const def of data.definitions || []) {
-      const label = def.pos ? `${def.pos}: ${def.text}` : def.text;
-      chips.push(h('button', { class: 'sf-chip', type: 'button', 'data-value': def.text, 'data-pos': def.pos, title: label }, label));
-    }
-    suggest.replaceChildren(...(chips.length ? [h('span', { class: 'sf-label sf-inline' }, 'Suggestions'), ...chips] : []));
+    const inSentence = data.fromContext ? 'Meaning in this sentence' : 'Most likely meaning';
+    const options = [];
+    const add = (value, pos, title, label = value) => {
+      if (value && !options.some((o) => o.value.toLowerCase() === value.toLowerCase())) options.push({ value, pos, title, label });
+    };
+    const [best, ...rest] = data.definitions || [];
+    add(data.senseTranslation, data.pos || best?.pos, `${inSentence}: ${data.senseTranslation}`);
+    add(data.translation, data.pos || best?.pos, `Translation that fits this sentence: ${data.translation}`);
+    if (best) add(best.text, best.pos, `${inSentence}: ${best.text}`, best.pos ? `${best.pos}: ${best.text}` : best.text);
+    for (const def of rest) add(def.text, def.pos, `Another sense: ${def.text}`, def.pos ? `${def.pos}: ${def.text}` : def.text);
+    add(data.plainTranslation, '', `Usual translation of the word on its own: ${data.plainTranslation}`);
+
+    s.suggestionChips = options.map((o, i) =>
+      h('button', { class: `sf-chip${i === 0 ? ' primary' : ''}`, type: 'button', 'data-value': o.value, 'data-pos': o.pos || '', title: o.title }, o.label)
+    );
+    showSuggestionChips();
 
     if (s.existing && !s.unlocked) return;
-    if (!s.meaningTouched) {
-      const best = data.translation || data.definitions?.[0]?.text || '';
-      if (best) meaning.value = best;
-    }
+    if (!s.meaningTouched && options[0]) meaning.value = options[0].value;
     if (!s.typeTouched) {
-      const guess = guessType(data.partsOfSpeech?.[0], term);
+      const guess = guessType(data.pos || data.partsOfSpeech?.[0], term);
       if (guess) setType(guess);
     }
   }
 
+  /** The best few suggestions, with a chip that reveals the others. */
+  function showSuggestionChips() {
+    const chips = s.suggestionChips || [];
+    const hidden = s.allSuggestions ? 0 : Math.max(0, chips.length - SUGGESTIONS_SHOWN);
+    const more = hidden ? h('button', { class: 'sf-chip sf-more', type: 'button', title: 'Show more suggestions' }, `${hidden} more`) : null;
+    suggest.replaceChildren(...chips.slice(0, chips.length - hidden), ...(more ? [more] : []));
+  }
+
   suggest.addEventListener('click', (event) => {
+    if (event.target.closest('.sf-more')) {
+      s.allSuggestions = true;
+      showSuggestionChips();
+      return;
+    }
     const chip = event.target.closest('.sf-chip');
     if (!chip || meaning.disabled) return;
     meaning.value = chip.dataset.value || '';
@@ -462,6 +493,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     type.disabled = false;
     setType(word.value.includes(' ') ? 'collocation' : '');
     suggest.replaceChildren();
+    s.suggestionChips = [];
     phonetic.textContent = '';
     showError('');
     el.hidden = false;

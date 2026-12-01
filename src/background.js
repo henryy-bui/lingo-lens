@@ -20,7 +20,8 @@ import {
   syncOutbox,
 } from './lib/vocabulary.js';
 import { discardOutbox, readOutbox } from './lib/outbox.js';
-import { lookupTerm, translateTexts } from './lib/dictionary.js';
+import { translateTexts } from './lib/dictionary.js';
+import { lookupInContext } from './lib/context-meaning.js';
 import { speechUrls } from './lib/speech.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
@@ -246,7 +247,8 @@ const handlers = {
   DISCONNECT_SHEET: () => disconnectSheet(),
   REFRESH_VOCAB: ({ maxAgeMs }) => refreshVocabulary({ maxAgeMs: Number(maxAgeMs) || 0 }),
   SAVE_ENTRY: ({ entry }) => saveEntry(entry),
-  LOOKUP: ({ term, lang }) => lookupTerm(term, lang),
+  /* Suggestions chosen for the sentence the word came from. The sentence is used here only, never sent out. */
+  LOOKUP: ({ term, lang, sentence }) => lookupInContext({ term, lang, sentence }),
   SPEAK: ({ text }) => speakOnline(text),
 
   async REVIEW_ENTRY({ key, rating }) {

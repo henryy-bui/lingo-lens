@@ -3,20 +3,49 @@
  *
  * English definitions and parts of speech come from the free Dictionary API (dictionaryapi.dev).
  * Optional translations use Google's public translate endpoint, which is unofficial and may change.
+ * The vocabulary card also uses Google's dictionary data from that endpoint, and Datamuse.
  * Suggestions are only hints. The user always decides what is saved.
  */
 
 const DICTIONARY_URL = 'https://api.dictionaryapi.dev/api/v2/entries/en/';
 const TRANSLATE_URL = 'https://translate.googleapis.com/translate_a/single';
+const DATAMUSE_URL = 'https://api.datamuse.com/words';
 const TIMEOUT_MS = 6000;
 
 const cache = new Map();
 
-async function fetchDictionary(term) {
+/** The Free Dictionary API entries for a word, as the API returns them, or null. */
+export async function fetchDictionaryEntries(term) {
   const res = await fetch(DICTIONARY_URL + encodeURIComponent(term), { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) return null;
   const data = await res.json();
-  if (!Array.isArray(data)) return null;
+  return Array.isArray(data) ? data : null;
+}
+
+/**
+ * Google's dictionary data for an English word: senses with examples and synonyms, the
+ * translation, and the main translations per part of speech. Same unofficial endpoint as translations.
+ */
+export async function fetchGoogleDictionary(term, lang = 'en') {
+  const params = new URLSearchParams({ client: 'gtx', sl: 'en', tl: lang || 'en', hl: 'en', dj: '1', q: term });
+  for (const part of ['t', 'bd', 'md', 'ss', 'ex']) params.append('dt', part);
+  const res = await fetch(`${TRANSLATE_URL}?${params}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+/** A Datamuse word query (https://www.datamuse.com/api/). Free, no key, and open to any origin. */
+export async function fetchDatamuse(query) {
+  const params = new URLSearchParams(query);
+  const res = await fetch(`${DATAMUSE_URL}?${params}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return Array.isArray(data) ? data : [];
+}
+
+async function fetchDictionary(term) {
+  const data = await fetchDictionaryEntries(term);
+  if (!data) return null;
 
   let phonetic = '';
   const partsOfSpeech = [];

@@ -16,6 +16,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Pronunciation and sentence translation** in the save form, using your browser's built in voice, or online audio when the browser has no voice of its own.
 * **Pick single words or collocations.** Click one word, drag across several words, or Shift+click to extend the selection.
 * **Smart save form** that fills in the example sentence from the video, suggests meanings and the word type, and shows the pronunciation.
+* **Meanings that fit the sentence.** Words have many senses ("run" a company, "run" every morning). VocabTube reads the sentence where you found the word, works out whether it is used as a verb, noun or adverb, and puts the sense that fits first, in your language. No AI is involved, and the sentence never leaves your browser.
 * **Your own meanings, always.** Type any meaning you like. For a word that is already saved, choose **Edit** to change its meaning or type in the sheet.
 * **No duplicate rows.** Matching ignores letter case and punctuation, so "Give up", "give up" and "give up!" are the same entry. Saving an existing word only adds the example (and the video link) to that row. An example that is already saved is not added twice, and an existing meaning is never overwritten.
 * **Words you already saved are highlighted** in the subtitles. Hover over one to see its meaning.
@@ -69,7 +70,7 @@ The extension cannot run on Chrome's own pages (such as `chrome://` pages and th
 
 ## Changing a saved meaning
 
-For a word that is already in your sheet, the saved meaning and type are locked so they are never overwritten by accident. Choose **Edit** next to Meaning to unlock them, type a new meaning or click one of the suggestions, and press **Save changes**. The new meaning replaces the old one in your sheet, and the example is added as usual. **Cancel edit** puts the saved meaning back.
+For a word that is already in your sheet, the saved meaning and type are locked so they are never overwritten by accident. Choose **Edit** next to "Already in your sheet" to unlock them, type a new meaning or click one of the suggestions, and press **Save changes**. The new meaning replaces the old one in your sheet, and the example is added as usual. **Cancel** puts the saved meaning back.
 
 ## Reviewing your words
 
@@ -225,7 +226,7 @@ This writes the ID into `src/config.js`. You can also edit that file by hand.
 2. Click a word, or drag across several words for a collocation. The video pauses and the save form opens.
 3. Check the word, choose a type, pick or type a meaning, and edit the example if you like.
 4. Press **Save word** (or Enter in the word box, or Ctrl+Enter anywhere in the form). Press Esc to close the form.
-5. If the word is already in your sheet, the form tells you so, keeps the saved meaning and type, and the button changes to **Add example**. Choose **Edit** next to Meaning if you want to change them.
+5. If the word is already in your sheet, the form tells you so, keeps the saved meaning and type, and the button changes to **Add example**. Choose **Edit** next to "Already in your sheet" if you want to change them.
 
 The VocabTube button in the player controls (next to the settings icon) shows or hides the bar.
 
@@ -239,7 +240,8 @@ src/lib/auth.js             chrome.identity tokens and an authenticated fetch fo
 src/lib/sheets.js           Thin Google Sheets API v4 client and A1 helpers
 src/lib/vocabulary.js       Vocabulary rules: header detection, add or update a row, local cache, syncing
 src/lib/outbox.js           Saves and review answers waiting to reach the sheet (kept in chrome.storage)
-src/lib/dictionary.js       Meaning, part of speech and pronunciation suggestions
+src/lib/dictionary.js       Dictionary and translation requests
+src/lib/context-meaning.js  Meaning suggestions chosen for the sentence the word came from
 src/lib/speech.js           Online pronunciation links for browsers without a voice of their own
 src/offscreen/              Hidden page that plays the online pronunciation
 src/content/youtube.js      Subtitle bar and save form inside the YouTube player
@@ -282,8 +284,8 @@ After you change any file, click the reload icon on the VocabTube card in `chrom
 
 * **Sign in** opens a normal Google sign in window, so you can use any Google account, whether or not Chrome itself is signed in. Google access tokens last about an hour. VocabTube renews them quietly in the background while you are still signed in to Google in the browser, and asks you to sign in again only if that is no longer possible. It works in Chrome, Edge and Brave (each browser has the same redirect address because the extension ID is fixed).
 * **Subtitles come from YouTube's player.** If a video has no subtitles, there are no words to pick. Auto generated subtitles work, although they have little punctuation, so you may want to tidy the example before saving.
-* **Meaning suggestions are hints.** English definitions come from the free [Dictionary API](https://dictionaryapi.dev/). Translations into other languages use Google's public translate endpoint, which is unofficial and may stop working. You can always type your own meaning.
-* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions. When you choose Translate, the example goes to the translation service. When you choose to listen in a browser without a voice of its own, the word or example goes to Google's speech service.
+* **Meaning suggestions are hints.** English definitions come from Google's dictionary data and the free [Dictionary API](https://dictionaryapi.dev/). VocabTube ranks them for your sentence with simple rules: the words just before the term show whether it is a verb or a noun ("to run", "your address"), and senses that share words with the sentence move up. This picks the right sense most of the time, but not always, so the other senses stay one click away under **more**. The meaning in your language is a machine translation of the chosen definition. Google's translate endpoint is unofficial and may stop working. You can always type your own meaning.
+* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions, and the dictionary definition it chose, to translate it into your language. The sentence is used only inside your browser to choose that definition. When you choose Translate, the example goes to the translation service. When you choose to listen in a browser without a voice of its own, the word or example goes to Google's speech service.
 * **Pronunciation in Brave and other browsers without voices.** Chrome includes Google's voices, so pronunciation works offline. Brave on Linux has no voice unless it is started with `--enable-speech-dispatcher`, so VocabTube plays online audio from Google's public speech endpoint instead, which is unofficial and may stop working. To use the voices on your computer, start Brave with `brave-browser --enable-speech-dispatcher` (or add the flag to the `Exec=` line of its launcher).
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
 * **Phrases split across two lines** are saved correctly, but they are not highlighted on the page afterwards.
