@@ -25,6 +25,7 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SVG_TAGS = new Set(['svg', 'path', 'rect', 'circle', 'g']);
   const SETTING_LABELS = { autoPause: 'Auto pause', dualSubtitles: 'Translated subtitles', blurSubtitles: 'Blurred subtitles' };
+  const TEXT_SIZES = [70, 80, 90, 100, 115, 130, 150, 175];
 
   const state = {
     settings: { ...DEFAULT_SETTINGS },
@@ -71,6 +72,9 @@
     toastTimer: null,
     lastScale: '',
     lastHeight: '',
+    lastLift: '',
+    lastShift: '',
+    moving: null, // start point and limits while the bar is dragged
   };
 
   const ui = {};
@@ -178,6 +182,27 @@
   });
   send('REFRESH_VOCAB', { maxAgeMs: 5 * 60 * 1000 }).catch(() => {});
 
+  async function saveSettings(settings) {
+    try {
+      await chrome.storage.sync.set({ settings });
+    } catch {
+      /* extension context gone */
+    }
+  }
+
+  const textSize = () => Number(state.settings.subtitleSize) || 100;
+
+  /** Makes the subtitle text one step bigger (+1) or smaller (-1). */
+  function stepTextSize(direction) {
+    const current = textSize();
+    const size = direction > 0 ? TEXT_SIZES.find((n) => n > current) : [...TEXT_SIZES].reverse().find((n) => n < current);
+    if (!size) return toast(`Subtitle text is already at its ${direction > 0 ? 'largest' : 'smallest'} size`, 'info');
+    const settings = { ...state.settings, subtitleSize: size };
+    applySettings(settings);
+    toast(`Subtitle text size ${size}%`, 'info');
+    saveSettings(settings);
+  }
+
   async function toggleSetting(key) {
     const settings = { ...state.settings, [key]: !state.settings[key] };
     applySettings(settings);
@@ -186,16 +211,13 @@
     if (key === 'dualSubtitles' && settings.dualSubtitles && (settings.meaningLang || 'en') === 'en') {
       toast('Choose your language in the VocabTube popup to see translated subtitles.', 'info');
     }
-    try {
-      await chrome.storage.sync.set({ settings });
-    } catch {
-      /* extension context gone */
-    }
+    await saveSettings(settings);
   }
 
   /* ---------- keyboard ----------
    * 1. While the learner types in our form, YouTube must not react to keys such as K, F or Space.
    * 2. A / S / D / Q / H are VocabTube's learning shortcuts (YouTube does not use them).
+   *    + and - change the size of our subtitle text, like they do for YouTube's own subtitles.
    * Both listeners are registered at document_start, before YouTube's own listeners. */
 
   function guardKeys(event) {
@@ -211,6 +233,10 @@
     d: () => stepLine(1),
     q: () => toggleSetting('autoPause'),
     h: () => toggleSetting('dualSubtitles'),
+    '+': () => stepTextSize(1),
+    '=': () => stepTextSize(1),
+    '-': () => stepTextSize(-1),
+    _: () => stepTextSize(-1),
   };
 
   function onShortcutKey(event) {
@@ -458,7 +484,7 @@
 
   function appendLiveWord(word, now) {
     let line = state.history[state.history.length - 1];
-    const maxWords = state.livePunctuated ? 40 : 18;
+    const maxWords = state.livePunctuated ? 24 : 18;
     const paused = !state.livePunctuated && now - state.lastWordAt > 1600;
     if (!line || line.complete || paused || line.tokens.length >= maxWords) {
       if (line && !line.complete) completeLine(line);
@@ -473,6 +499,8 @@
     if (Captions.endsSentence(word)) {
       state.livePunctuated = true;
       completeLine(line);
+    } else if (state.livePunctuated && line.tokens.length >= 14 && Captions.endsClause(word)) {
+      completeLine(line); // a long sentence continues on the next line
     }
   }
 
@@ -571,13 +599,30 @@
     ui.next = h('button', { class: 'nav', type: 'button', tabindex: '-1', title: 'Next line (D)' }, strokeIcon('M9 6l6 6-6 6'));
     ui.line = h('div', { class: 'line' });
     ui.trans = h('div', { class: 'trans', hidden: true });
-    ui.bar = h('div', { class: 'bar' }, ui.prev, h('div', { class: 'text-col' }, ui.line, ui.trans), ui.next);
+    ui.grip = h('button', { class: 'grip', type: 'button', tabindex: '-1', title: 'Drag to move the subtitles up, down, left or right. Double click to put them back.', 'aria-label': 'Move the subtitles' },
+      h('svg', { viewBox: '0 0 24 12', width: 24, height: 12, fill: 'currentColor', 'aria-hidden': 'true' },
+        ...[5, 12, 19].flatMap((x) => [h('circle', { cx: x, cy: 3.5, r: 1.6 }), h('circle', { cx: x, cy: 8.5, r: 1.6 })])
+      )
+    );
+    // Shown above the bar on hover: smaller text, move handle, bigger text.
+    ui.smaller = h('button', { class: 'size-btn', type: 'button', tabindex: '-1', title: 'Smaller subtitle text (-)', 'aria-label': 'Smaller subtitle text' }, 'A-');
+    ui.bigger = h('button', { class: 'size-btn big', type: 'button', tabindex: '-1', title: 'Bigger subtitle text (+)', 'aria-label': 'Bigger subtitle text' }, 'A+');
+    ui.handle = h('div', { class: 'handle' }, ui.smaller, ui.grip, ui.bigger);
+    ui.bar = h('div', { class: 'bar' }, ui.handle, ui.prev, h('div', { class: 'text-col' }, ui.line, ui.trans), ui.next);
     ui.tip = h('div', { class: 'tip', hidden: true });
     ui.wrap = h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.bar, ui.tip);
     root.append(ui.wrap);
     if (shared) ui.formSlot.append(shared.form.el);
 
     for (const button of [ui.prev, ui.next]) button.addEventListener('mousedown', (event) => event.preventDefault());
+    for (const button of [ui.smaller, ui.bigger]) button.addEventListener('mousedown', (event) => event.preventDefault());
+    ui.smaller.addEventListener('click', () => stepTextSize(-1));
+    ui.bigger.addEventListener('click', () => stepTextSize(1));
+    ui.grip.addEventListener('pointerdown', onGripDown);
+    ui.grip.addEventListener('pointermove', onGripMove);
+    ui.grip.addEventListener('pointerup', onGripUp);
+    ui.grip.addEventListener('pointercancel', onGripUp);
+    ui.grip.addEventListener('dblclick', resetPosition);
     ui.prev.addEventListener('click', () => stepLine(-1));
     ui.next.addEventListener('click', () => stepLine(1));
     ui.line.addEventListener('mousedown', onWordDown);
@@ -603,6 +648,92 @@
     state.renderedKey = '';
     state.lastScale = '';
     state.lastHeight = '';
+    state.lastLift = '';
+    state.lastShift = '';
+  }
+
+  /* ---------- moving the subtitle bar ----------
+   * The bar can be moved up from its normal place (which already keeps clear of the player
+   * controls) and to the left or right. Both are saved as a share of the player size, so the
+   * position fits every player size, and are always kept small enough for the whole bar to stay on the video. */
+
+  const MARGIN = 8;
+
+  function setPosition(lift, shift) {
+    const liftValue = `${Math.round(lift)}px`;
+    const shiftValue = `${Math.round(shift)}px`;
+    if (liftValue !== state.lastLift) ui.host.style.setProperty('--lv-lift', (state.lastLift = liftValue));
+    if (shiftValue !== state.lastShift) ui.host.style.setProperty('--lv-shift', (state.lastShift = shiftValue));
+  }
+
+  /** Saved position in pixels: lift up from the usual place, and shift right (or left when negative) from the centre. */
+  function savedPosition() {
+    const liftShare = Number(state.settings.subtitleLift) || 0;
+    const shiftShare = Number(state.settings.subtitleShift) || 0;
+    if (!ui.player || !ui.bar || (liftShare <= 0 && !shiftShare)) return { lift: 0, shift: 0 };
+    const { clientWidth: width, clientHeight: height } = ui.player;
+    const maxShift = Math.max(0, (width - ui.bar.offsetWidth) / 2 - MARGIN);
+    return {
+      lift: Math.max(0, Math.min(liftShare * height, height - ui.bar.offsetHeight - 110)),
+      shift: Math.max(-maxShift, Math.min(maxShift, shiftShare * width)),
+    };
+  }
+
+  function onGripDown(event) {
+    if (event.button !== 0 || state.form) return;
+    event.preventDefault();
+    const player = ui.player.getBoundingClientRect();
+    const bar = ui.bar.getBoundingClientRect();
+    const startLift = parseFloat(state.lastLift) || 0;
+    const startShift = parseFloat(state.lastShift) || 0;
+    state.moving = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startLift,
+      startShift,
+      maxLift: startLift + Math.max(0, bar.top - player.top - MARGIN),
+      minShift: startShift - Math.max(0, bar.left - player.left - MARGIN),
+      maxShift: startShift + Math.max(0, player.right - bar.right - MARGIN),
+    };
+    ui.grip.setPointerCapture(event.pointerId);
+    ui.host.classList.add('lv-moving');
+    hideTip();
+  }
+
+  function onGripMove(event) {
+    const move = state.moving;
+    if (!move || event.pointerId !== move.pointerId) return;
+    setPosition(
+      Math.max(0, Math.min(move.maxLift, move.startLift + move.startY - event.clientY)),
+      Math.max(move.minShift, Math.min(move.maxShift, move.startShift + event.clientX - move.startX))
+    );
+  }
+
+  function onGripUp(event) {
+    const move = state.moving;
+    if (!move || event.pointerId !== move.pointerId) return;
+    state.moving = null;
+    ui.host.classList.remove('lv-moving');
+    const lift = parseFloat(state.lastLift) || 0;
+    const shift = parseFloat(state.lastShift) || 0;
+    if (Math.abs(lift - move.startLift) < 2 && Math.abs(shift - move.startShift) < 2) return;
+    const settings = {
+      ...state.settings,
+      subtitleLift: Number((lift / (ui.player?.clientHeight || 1)).toFixed(4)),
+      subtitleShift: Number((shift / (ui.player?.clientWidth || 1)).toFixed(4)),
+    };
+    applySettings(settings);
+    saveSettings(settings);
+  }
+
+  function resetPosition() {
+    if (!(Number(state.settings.subtitleLift) > 0) && !Number(state.settings.subtitleShift)) return;
+    const settings = { ...state.settings, subtitleLift: 0, subtitleShift: 0 };
+    applySettings(settings);
+    setPosition(0, 0);
+    toast('The subtitles are back in their usual place', 'info');
+    saveSettings(settings);
   }
 
   function ensureButton(player) {
@@ -821,16 +952,19 @@
     return sharedLoading;
   }
 
-  /** The example sentence: the line itself, or for punctuated subtitles the full sentence across neighbouring lines. */
+  /**
+   * The example sentence: the line itself, or for punctuated subtitles the full sentence across
+   * neighbouring lines (a long sentence is split over a few lines in the subtitle bar).
+   */
   function exampleFor(line, sel, textTools) {
     if (!usingCues() || !state.cuePunctuated) return cleanExample(line.text);
     const index = cueIndexOf(line);
-    const prev = state.cues[index - 1]?.text || '';
-    const next = state.cues[index + 1]?.text || '';
-    const offsetBefore = prev ? prev.length + 1 : 0;
+    const before = [state.cues[index - 2]?.text, state.cues[index - 1]?.text].filter(Boolean);
+    const after = [state.cues[index + 1]?.text, state.cues[index + 2]?.text].filter(Boolean);
+    const offsetBefore = before.reduce((n, text) => n + text.length + 1, 0);
     const startInLine = line.tokens.slice(0, sel.start).reduce((n, t) => n + t.raw.length + 1, 0);
     const endInLine = startInLine + line.tokens.slice(sel.start, sel.end + 1).map((t) => t.raw).join(' ').length;
-    const joined = [prev, line.text, next].filter(Boolean).join(' ');
+    const joined = [...before, line.text, ...after].join(' ');
     return cleanExample(textTools.extractSentence(joined, offsetBefore + startInLine, offsetBefore + endInLine, 220)) || cleanExample(line.text);
   }
 
@@ -1052,10 +1186,15 @@
     }
     setHostVisible(true);
 
-    const scale = String(Math.min(1.6, Math.max(0.75, player.clientWidth / 960)).toFixed(2));
+    const autoScale = Math.min(1.6, Math.max(0.75, player.clientWidth / 960));
+    const scale = String(((autoScale * textSize()) / 100).toFixed(2));
     if (scale !== state.lastScale) ui.host.style.setProperty('--lv-scale', (state.lastScale = scale));
     const height = `${player.clientHeight}px`;
     if (height !== state.lastHeight) ui.host.style.setProperty('--lv-player-h', (state.lastHeight = height));
+    if (!state.moving) {
+      const { lift, shift } = savedPosition();
+      setPosition(lift, shift);
+    }
 
     maybeAutoCaptions(player);
     if (usingCues()) {

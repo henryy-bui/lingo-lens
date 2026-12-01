@@ -139,6 +139,20 @@
       <label class="toggle"><input type="checkbox" data-setting="blurSubtitles"><span>Blur subtitles until I hover over them (listening practice)</span></label>
       <label class="toggle"><input type="checkbox" data-setting="reviewBadge"><span>Show the number of words to review on the toolbar icon</span></label>
       <label class="select-row">
+        <span>Subtitle text size on YouTube</span>
+        <select data-setting="subtitleSize" class="input">
+          <option value="70">70%</option>
+          <option value="80">80%</option>
+          <option value="90">90%</option>
+          <option value="100">100% (default)</option>
+          <option value="115">115%</option>
+          <option value="130">130%</option>
+          <option value="150">150%</option>
+          <option value="175">175%</option>
+        </select>
+      </label>
+      <p class="hint">On the video, hover over the subtitles and click A- or A+ above them, or press - or +. Drag the dots between those buttons to move the subtitles up, down, left or right, and double click the dots to put them back.</p>
+      <label class="select-row">
         <span>New words to learn each day</span>
         <select data-setting="newPerDay" class="input">
           <option value="5">5</option>
@@ -168,7 +182,7 @@
     </section>
   </main>
 
-  <footer class="foot muted small">YouTube keys: A previous line, S repeat, D next line, Q auto pause, H translation. Click a word to save it, or drag across several words for a collocation.</footer>
+  <footer class="foot muted small">YouTube keys: A previous line, S repeat, D next line, Q auto pause, H translation, + and - text size. Click a word to save it, or drag across several words for a collocation.</footer>
 
   <script type="module" src="popup.js"></script>
 </body>

@@ -184,15 +184,21 @@
     });
   }
 
+  /** Does this word end a clause ("however," "first:")? A good place to break a long sentence. */
+  const endsClause = (word) => /[,;:]$/.test(String(word).replace(TRAILING_CLOSERS, ''));
+
   /**
    * Joins timed pieces into full sentences. Without punctuation (some auto generated tracks)
    * lines are cut at pauses in speech instead, and kept to a readable length.
+   * A very long sentence is split into a few lines, preferably after a comma, so that one line
+   * never covers a large part of the video.
    */
   function buildSentences(chunks, options = {}) {
     const punctuated = options.punctuated ?? hasPunctuation(chunks);
-    const maxWords = options.maxWords ?? (punctuated ? 40 : 16);
+    const maxWords = options.maxWords ?? (punctuated ? 24 : 16);
+    const softWords = options.softWords ?? (punctuated ? 14 : Infinity);
     const maxGap = options.maxGap ?? (punctuated ? 2.5 : 0.75);
-    const maxDuration = options.maxDuration ?? (punctuated ? 20 : 7);
+    const maxDuration = options.maxDuration ?? (punctuated ? 12 : 7);
     const sentences = [];
     let cur = null;
     const flush = () => {
@@ -208,7 +214,8 @@
         if (!cur) cur = { start: piece.start, end: piece.end, words: [] };
         cur.words.push(...words);
         cur.end = Math.max(cur.end, piece.end);
-        if (noise || (punctuated && endsSentence(words[words.length - 1]))) flush();
+        const last = words[words.length - 1];
+        if (noise || (punctuated && endsSentence(last)) || (cur.words.length >= softWords && endsClause(last))) flush();
       }
     }
     flush();
@@ -255,6 +262,7 @@
     parseChunks,
     buildSentences,
     endsSentence,
+    endsClause,
     findCueIndex,
     alignTranslations,
     hasPunctuation,

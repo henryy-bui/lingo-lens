@@ -1,15 +1,18 @@
-/* Page level styles: position the VocabTube host inside the YouTube player. */
+/* Page level styles: position the VocabTube host inside the YouTube player.
+ * --lv-lift is how far the learner moved the subtitle bar up from its usual place,
+ * and --lv-shift how far right (or left, when negative) from the centre. */
 
 #lv-host {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 72px;
+  bottom: calc(72px + var(--lv-lift, 0px));
   z-index: 60;
   display: flex;
   justify-content: center;
   pointer-events: none;
-  transition: bottom 0.2s ease;
+  transform: translateX(var(--lv-shift, 0px));
+  transition: bottom 0.2s ease, transform 0.2s ease;
 }
 
 #lv-host[hidden] {
@@ -17,15 +20,26 @@
 }
 
 #movie_player.ytp-autohide #lv-host:not(.lv-form-open) {
-  bottom: 28px;
+  bottom: calc(28px + var(--lv-lift, 0px));
 }
 
 #movie_player.ytp-fullscreen #lv-host {
-  bottom: 96px;
+  bottom: calc(96px + var(--lv-lift, 0px));
 }
 
 #movie_player.ytp-fullscreen.ytp-autohide #lv-host:not(.lv-form-open) {
-  bottom: 40px;
+  bottom: calc(40px + var(--lv-lift, 0px));
+}
+
+/* The save form opens above the bar, so the bar goes back to its usual place to leave it room. */
+#lv-host.lv-form-open {
+  --lv-lift: 0px !important;
+  --lv-shift: 0px !important;
+}
+
+/* Follow the pointer without delay while the bar is being moved. */
+#lv-host.lv-moving {
+  transition: none;
 }
 
 /* Keep YouTube's own subtitles in the page (we read them) but make them invisible. */

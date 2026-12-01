@@ -43,6 +43,9 @@ Open any video with subtitles (VocabTube turns them on for you). You get three t
 | D | Go to the next line |
 | Q | Pause automatically at the end of every line (on or off) |
 | H | Show or hide translated subtitles |
+| + and - | Make the subtitle text bigger or smaller |
+
+A long sentence is shown over a few short lines (split after a comma where possible), so the bar never covers much of the video. When you save a word, the example still holds the whole sentence. Hover over the bar to see a small tab above it. Click **A-** or **A+** to make the text smaller or bigger (or press **-** and **+**). Drag the dots between them to move the bar up, down, left or right, and double click the dots to put it back in its usual place. The text size can also be set in the popup.
 
 Choose **My language** in the popup to see translations. Pick **English only** if you prefer not to see them. Settings in the popup also let you hide the transcript panel and blur the subtitles until you hover (good for listening practice).
 

@@ -22,6 +22,7 @@ globalThis.LV_OVERLAY_CSS = `
 
 /* Subtitle bar */
 .bar {
+  position: relative;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -40,6 +41,44 @@ globalThis.LV_OVERLAY_CSS = `
 .bar.history { box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.75), 0 6px 22px rgba(0, 0, 0, 0.35); }
 .bar.blurred .text-col { filter: blur(7px); transition: filter 0.15s ease; }
 .bar.blurred:hover .text-col { filter: none; }
+
+/* Tab above the bar, shown while the mouse is on the bar: smaller text, move handle, bigger text */
+.handle {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 0;
+  border-radius: 10px 10px 0 0;
+  background: rgba(10, 10, 14, 0.8);
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.bar:hover .handle { opacity: 1; }
+:host(.lv-form-open) .handle { display: none; }
+
+.grip, .size-btn {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  opacity: 0.8;
+}
+.grip:hover, .size-btn:hover { background: rgba(255, 255, 255, 0.16); opacity: 1; }
+.grip { width: 34px; cursor: grab; touch-action: none; }
+.grip:active { cursor: grabbing; }
+.size-btn { width: 30px; font: inherit; font-weight: 700; font-size: 12px; }
+.size-btn.big { font-size: 15px; }
 
 .text-col { min-width: 0; padding: 2px 6px; text-align: center; }
 .line { user-select: none; -webkit-user-select: none; }

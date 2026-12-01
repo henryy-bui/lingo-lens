@@ -104,6 +104,22 @@ test('tracks without punctuation are cut at pauses and kept short', () => {
   assert.ok(C.buildSentences(long).every((s) => s.text.split(' ').length <= 16));
 });
 
+test('long punctuated sentences are split into short lines, after a comma when possible', () => {
+  const body = asrTrack([
+    'When I first moved to the city I did not know anybody at all,',
+    'so I spent most of my evenings walking around the old town and',
+    'trying every small restaurant I could find near the river before winter came.',
+  ]);
+  const lines = C.buildSentences(C.parseChunks(body)).map((s) => s.text);
+  assert.ok(lines.length >= 2);
+  assert.ok(lines.every((text) => text.split(' ').length <= 24));
+  assert.ok(lines[0].endsWith('all,'));
+  assert.equal(lines.join(' '), 'When I first moved to the city I did not know anybody at all, so I spent most of my evenings walking around the old town and trying every small restaurant I could find near the river before winter came.');
+  // A short sentence with a comma stays on one line.
+  const short = C.buildSentences(C.parseChunks(asrTrack(['Well, I think so.'])));
+  assert.deepEqual(short.map((s) => s.text), ['Well, I think so.']);
+});
+
 test('noise markers such as [Music] stay on their own line', () => {
   const chunks = [{ start: 0, end: 2, text: '[Music]' }, { start: 2, end: 3, text: 'Hello there.' }];
   assert.deepEqual(C.buildSentences(chunks).map((s) => s.text), ['[Music]', 'Hello there.']);
