@@ -3,7 +3,7 @@
  */
 import './common.js';
 
-const { cleanToken, buildTermIndex, matchTermAt } = globalThis.LV;
+const { cleanToken, buildTermIndex } = globalThis.LV;
 
 /** Tidies a picked word or phrase: trims punctuation and lowercases, but keeps acronyms like NASA and the word I. */
 export function tidyTerm(raw) {
@@ -100,7 +100,7 @@ export const MAX_EXAMPLE_WORDS = 20;
 const countWords = (text) => text.split(/\s+/).filter(Boolean).length;
 
 /* Where a sentence can be cut: after , ; : and around dashes, or before a word that starts a new clause. */
-const PUNCTUATION_CUT = /[,;:](?=\s)|\s[—–-](?=\s)/g;
+const PUNCTUATION_CUT = /[,;:](?=\s)|\s[\u2014\u2013-](?=\s)/g;
 const CONNECTOR_CUT = /\s(?=(?:and|but|or|so|because|since|although|though|while|whereas|which|who|whom|whose|where|when|that|if|unless|until)\b)/gi;
 
 /** Splits text into clauses at the cut points of the pattern, never inside [start, end). */
@@ -160,7 +160,7 @@ export function shortenExample(text, start, end, maxWords = MAX_EXAMPLE_WORDS) {
     growClauses(source, clausesOf(source, CONNECTOR_CUT, start, end), start, end, maxWords) ||
     wordWindow(source, start, end, maxWords);
   const piece = source.slice(part.from, part.to);
-  const out = piece.trim().replace(/^[,;:—–-]\s*/, '').replace(/\s*[,;:—–-]$/, '');
+  const out = piece.trim().replace(/^[,;:\u2014\u2013-]\s*/, '').replace(/\s*[,;:\u2014\u2013-]$/, '');
   return out || source.trim();
 }
 
@@ -207,24 +207,9 @@ export function buildVocabIndex(entries) {
   return buildTermIndex(entries);
 }
 
-const WORD_RE = /[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu;
-
 /** Finds saved words and phrases inside a piece of text. Returns [{ start, end, key }] as character offsets. */
 export function findKnownTerms(text, phraseIndex) {
-  if (!phraseIndex || phraseIndex.size === 0) return [];
-  const words = [];
-  for (const match of String(text ?? '').matchAll(WORD_RE)) {
-    words.push({ norm: match[0].toLowerCase().replace(/’/g, "'"), start: match.index, end: match.index + match[0].length });
-  }
-  const norms = words.map((w) => w.norm);
-  const found = [];
-  for (let i = 0; i < words.length; i++) {
-    const match = matchTermAt(norms, i, phraseIndex);
-    if (!match) continue;
-    found.push({ start: words[i].start, end: words[i + match.length - 1].end, key: match.key });
-    i += match.length - 1;
-  }
-  return found;
+  return globalThis.LV.findKnownTerms(text, phraseIndex);
 }
 
 /**

@@ -1,0 +1,91 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sleep } from './chrome.mjs';
+import { dropSamplePdf, seedWords, skipReason, startBrowser } from './setup.mjs';
+
+describe('PDF reader', { skip: skipReason }, () => {
+  let session;
+  let page;
+
+  before(async () => {
+    session = await startBrowser();
+    page = await session.page('src/reader/reader.html');
+    await page.waitFor(`!!document.querySelector('.screen-card h1')`);
+    await seedWords(page);
+    await page.reload();
+    await page.waitFor(`!!document.querySelector('.screen-card h1')`);
+    await dropSamplePdf(page);
+    await sleep(500);
+  });
+  after(() => session?.close());
+
+  test('opens a PDF from this computer and shows its title and page count', async () => {
+    assert.equal(await page.eval(`document.querySelector('#page-count').textContent`), 'of 2');
+    assert.match(await page.eval('document.title'), /^Learning Words from Real English \| LingoLens Reader$/);
+    assert.match(await page.eval('location.search'), /^\?local=/, 'a reload reopens the stored copy');
+  });
+
+  test('highlights saved words, including their forms and phrases', async () => {
+    const counts = await page.eval(`[CSS.highlights.get('lv-known')?.size || 0, CSS.highlights.get('lv-mastered')?.size || 0]`);
+    assert.ok(counts[0] >= 3, `learning words highlighted: ${counts[0]}`);
+    assert.ok(counts[1] >= 1, `known words highlighted: ${counts[1]}`);
+  });
+
+  test('Ctrl+F searches the whole PDF', async () => {
+    await page.key('f', { code: 'KeyF', modifiers: 2 });
+    await page.waitFor(`!document.querySelector('#findbar').hidden`);
+    await page.eval(`(() => { const i = document.querySelector('#find-input'); i.value = 'words'; i.dispatchEvent(new Event('input')); return true; })()`);
+    const count = await page.waitFor(`/^\\d+ of \\d+/.test(document.querySelector('#find-count').textContent) && document.querySelector('#find-count').textContent`);
+    assert.ok(Number(count.split(' of ')[1]) >= 5, count);
+    await page.key('Escape');
+    await page.waitFor(`document.querySelector('#findbar').hidden`);
+  });
+
+  test('the sidebar shows thumbnails, contents and the saved words in the PDF', async () => {
+    await page.eval(`document.querySelector('#sidebar-toggle').click(), true`);
+    await page.eval(`document.querySelector('.tab[data-tab="pages"]').click(), true`);
+    await page.waitFor(`document.querySelectorAll('.thumb img').length === 2`);
+    await page.eval(`document.querySelector('.tab[data-tab="outline"]').click(), true`);
+    assert.ok((await page.eval(`document.querySelectorAll('.outline-link').length`)) >= 4);
+
+    await page.eval(`document.querySelector('#words-toggle').click(), true`);
+    await page.waitFor(`!document.querySelector('#panel-words .scanning') && document.querySelectorAll('.word-item').length >= 3`);
+    const words = await page.eval(`[...document.querySelectorAll('.word-item strong')].map((s) => s.textContent)`);
+    for (const word of ['vocabulary', 'remember', 'take into account', 'context']) assert.ok(words.includes(word), `${word} in ${words}`);
+    assert.match(await page.eval(`document.querySelector('.panel-summary .btn').textContent`), /^Review \d+ words? from this PDF$/);
+  });
+
+  test('page colours change and are remembered', async () => {
+    await page.eval(`document.querySelector('#display-toggle').click(), document.querySelector('[data-theme-choice="dark"]').click(), true`);
+    assert.equal(await page.eval('document.documentElement.dataset.theme'), 'dark');
+    await page.eval(`document.querySelector('[data-theme-choice="light"]').click(), true`);
+    assert.equal(await page.eval('document.documentElement.dataset.theme || "light"'), 'light');
+  });
+
+  test('double-clicking a word opens the save form with its sentence', async () => {
+    const find = (scroll) => `(() => {
+      const walker = document.createTreeWalker(document.querySelector('.page[data-page-number="1"] .textLayer'), NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const i = n.data.indexOf('powerful');
+        if (i < 0) continue;
+        ${scroll ? "n.parentElement.scrollIntoView({ block: 'center' });" : ''}
+        const r = document.createRange(); r.setStart(n, i + 2); r.setEnd(n, i + 4);
+        const b = r.getBoundingClientRect();
+        return [b.left + b.width / 2, b.top + b.height / 2];
+      }
+      return null;
+    })()`;
+    assert.ok(await page.eval(find(true)), 'found the word on the page');
+    await sleep(600);
+    const point = await page.eval(find(false));
+    await page.click(point[0], point[1], 2);
+    await page.waitFor(`document.querySelector('.sf-card') && !document.querySelector('.sf-card').hidden && document.querySelector('.sf-card').offsetHeight > 0`);
+    const text = await page.eval(`document.querySelector('.sf-card').innerText`);
+    assert.match(text, /powerful/);
+    await page.key('Escape');
+  });
+
+  test('no errors were logged', () => {
+    assert.deepEqual(page.errors(), []);
+  });
+});

@@ -239,6 +239,27 @@
     return null;
   }
 
+  /* A word: letters and digits, with inner apostrophes or hyphens ("don't", "well-known"). */
+  const WORD_RE = /[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu;
+
+  /** Finds saved words and phrases inside a piece of text. Returns [{ start, end, key }] as character offsets. */
+  function findKnownTerms(text, phraseIndex) {
+    if (!phraseIndex || phraseIndex.size === 0) return [];
+    const words = [];
+    for (const match of String(text ?? '').matchAll(WORD_RE)) {
+      words.push({ norm: match[0].toLowerCase().replace(/’/g, "'"), start: match.index, end: match.index + match[0].length });
+    }
+    const norms = words.map((w) => w.norm);
+    const found = [];
+    for (let i = 0; i < words.length; i++) {
+      const match = matchTermAt(norms, i, phraseIndex);
+      if (!match) continue;
+      found.push({ start: words[i].start, end: words[i + match.length - 1].end, key: match.key });
+      i += match.length - 1;
+    }
+    return found;
+  }
+
   const WORD_TYPES = [
     'noun',
     'verb',
@@ -282,6 +303,7 @@
     termForms,
     buildTermIndex,
     matchTermAt,
+    findKnownTerms,
     WORD_TYPES: Object.freeze(WORD_TYPES),
     DEFAULT_SETTINGS: Object.freeze(DEFAULT_SETTINGS),
   });

@@ -6,8 +6,14 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/",
+    "e2e": "node --test --test-concurrency=1 tests/e2e/*.e2e.mjs",
+    "check": "node scripts/check.mjs",
     "icons": "node scripts/make-icons.mjs",
+    "sample-pdf": "node scripts/make-sample-pdf.mjs",
     "setup": "node scripts/setup.mjs",
     "package": "rm -f lingolens.zip && zip -r lingolens.zip manifest.json icons src vendor -x '*.DS_Store'"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

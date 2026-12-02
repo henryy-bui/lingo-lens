@@ -1,0 +1,106 @@
+/*
+ * Shared set up for the browser tests: a copy of the extension that already has access to all
+ * websites (so no permission prompt is needed), a small local web server, and sample words.
+ */
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { findChrome, launch } from './chrome.mjs';
+
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const FIXTURES = join(ROOT, 'tests', 'e2e', 'fixtures');
+export const SAMPLE_PDF = join(ROOT, 'src', 'welcome', 'sample.pdf');
+
+/** Skip the browser tests (with a reason) when Chrome is not installed. */
+export const skipReason = findChrome() ? false : 'Chrome was not found. Set CHROME_PATH to run the browser tests.';
+
+/**
+ * Copies the extension to a temporary folder. The copy's manifest grants access to all websites,
+ * which a learner would grant in Chrome's permission prompt, and the Udemy scripts also run on
+ * the local test server, so the Udemy support can be tested against a page shaped like Udemy's.
+ */
+export function extensionCopy() {
+  const dir = mkdtempSync(join(tmpdir(), 'lingolens-ext-'));
+  for (const part of ['manifest.json', 'icons', 'src', 'vendor']) cpSync(join(ROOT, part), join(dir, part), { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+  manifest.host_permissions = [...new Set([...(manifest.host_permissions || []), '<all_urls>'])];
+  writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf', '.vtt': 'text/vtt; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.mp4': 'video/mp4', '.webm': 'video/webm' };
+
+/** Serves tests/e2e/fixtures and the sample PDF on 127.0.0.1. Returns { origin, close() }. */
+export async function startServer() {
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const file = path === '/sample.pdf' ? SAMPLE_PDF : normalize(join(FIXTURES, path));
+    if (!file.startsWith(FIXTURES) && file !== SAMPLE_PDF) {
+      res.writeHead(403).end();
+      return;
+    }
+    try {
+      const body = readFileSync(file);
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'access-control-allow-origin': '*' });
+      res.end(body);
+    } catch {
+      res.writeHead(404).end('not found');
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => server.close(resolve)) };
+}
+
+/** Starts Chrome with a fresh copy of the extension. Returns { browser, ext, close() }. */
+export async function startBrowser(options = {}) {
+  const ext = extensionCopy();
+  const browser = await launch({ extensionPath: ext.dir, ...options });
+  return {
+    browser,
+    page: (path, opts) => browser.open(`chrome-extension://${browser.extId}/${path}`, opts),
+    async close() {
+      await browser.close();
+      ext.remove();
+    },
+  };
+}
+
+export const SAMPLE_WORDS = [
+  { key: 'vocabulary', word: 'vocabulary', type: 'noun', meaning: 'the words a person knows', ipa: '/vəˈkæbjələri/', status: 'learning', due: '2000-01-01', interval: 3, row: 2, added: '2026-11-20', sources: ['https://www.youtube.com/watch?v=abcdefghijk&t=30s'], examples: 1 },
+  { key: 'remember', word: 'remember', type: 'verb', meaning: 'to keep something in your mind', status: '', row: 3, added: '2026-11-28', sources: ['https://example.com/article'], examples: 1 },
+  { key: 'take into account', word: 'take into account', type: 'phrase', meaning: 'to consider something when you decide', status: '', row: 4, added: '2026-12-01', sources: [], examples: 0 },
+  { key: 'context', word: 'context', type: 'noun', meaning: 'the words around a word', status: 'known', row: 5, added: '2026-10-02', sources: ['lingolens-sample.pdf (local file), page 1'], examples: 1 },
+];
+
+/** Stores sample words and a connected sheet, as if the learner had signed in and synced. */
+export function seedWords(page, entries = SAMPLE_WORDS) {
+  return page.eval(`(async () => {
+    await chrome.storage.local.set({ vocab: { entries: ${JSON.stringify(entries)}, loadedAt: Date.now() } });
+    await chrome.storage.sync.set({ sheetConfig: { spreadsheetId: 'test-sheet', sheetId: 0, spreadsheetTitle: 'Test words', sheetTitle: 'Words', url: 'https://docs.google.com/spreadsheets/d/test-sheet' } });
+    return true;
+  })()`);
+}
+
+/** Changes settings the way the popup does. */
+export function setSettings(page, patch) {
+  return page.eval(`(async () => {
+    const { settings } = await chrome.storage.sync.get('settings');
+    await chrome.storage.sync.set({ settings: { ...(settings || {}), ...${JSON.stringify(patch)} } });
+    return true;
+  })()`);
+}
+
+/** Opens the sample PDF in the reader by dropping it on the page, as a learner would. */
+export async function dropSamplePdf(page) {
+  const b64 = readFileSync(SAMPLE_PDF).toString('base64');
+  await page.eval(`(async () => {
+    const bytes = Uint8Array.from(atob('${b64}'), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], 'lingolens-sample.pdf', { type: 'application/pdf' }));
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    return true;
+  })()`);
+  await page.waitFor(`document.querySelector('#screen').hidden && document.querySelectorAll('.page .textLayer span').length > 10`, 20000);
+}
