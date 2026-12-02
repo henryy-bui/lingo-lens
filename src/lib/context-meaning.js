@@ -177,7 +177,7 @@ export async function lookupInContext({ term, sentence = '', lang = 'en' }) {
 
   return {
     term: clean,
-    phonetic: pickIpa(entries),
+    phonetic: pickIpa(entries, null, { pos }),
     partsOfSpeech: [...new Set(ranked.map((s) => s.pos).filter(Boolean))],
     pos,
     definitions: ranked.slice(0, 5).map((s) => ({ pos: s.pos, text: s.text })),

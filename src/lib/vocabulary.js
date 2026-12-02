@@ -585,6 +585,22 @@ export async function queueIpaUpdate(key, ipa) {
   return patchCachedEntry(key, { ipa: clean });
 }
 
+/** Corrects the IPA of several saved words at once: one change each for the sheet, one cache write. */
+export async function queueIpaUpdates(updates) {
+  const config = await getConfig();
+  const list = (updates || []).map((u) => ({ key: u.key, ipa: formatIpa(u.ipa) })).filter((u) => u.key && u.ipa);
+  if (!config || !list.length) return 0;
+  for (const { key, ipa } of list) await addToOutbox({ sheetKey: sheetKey(config), kind: 'update', key, fields: { ipa } });
+  await withStorageLock(async () => {
+    const { vocab } = await chrome.storage.local.get('vocab');
+    if (!vocab?.entries) return;
+    const byKey = new Map(list.map((u) => [u.key, u.ipa]));
+    for (const entry of vocab.entries) if (byKey.has(entry.key)) entry.ipa = byKey.get(entry.key);
+    await chrome.storage.local.set({ vocab });
+  });
+  return list.length;
+}
+
 const reviewCell = (field, value) => {
   if (value == null || value === '') return '';
   if (field === 'status') return STATUS_LABELS[value] ?? String(value);

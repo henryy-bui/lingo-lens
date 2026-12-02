@@ -306,7 +306,7 @@ export async function describeTerm({ term, context = [], type = '', lang = 'en',
 
   const result = {
     term: clean,
-    phonetic: pickIpa(dictionary, datamuseWord),
+    phonetic: pickIpa(dictionary, datamuseWord, { pos }),
     pos,
     cefr: cefrLevel(clean, pos),
     meaning: chosen?.text || '',

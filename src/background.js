@@ -15,6 +15,7 @@ import {
   getConfig,
   importEntries,
   queueIpaUpdate,
+  queueIpaUpdates,
   queueReviewUpdate,
   readAllEntries,
   refreshVocabulary,
@@ -23,7 +24,7 @@ import {
   syncOutbox,
 } from './lib/vocabulary.js';
 import { discardOutbox, readOutbox } from './lib/outbox.js';
-import { lookupIpa, translateTexts } from './lib/dictionary.js';
+import { ipaRepairs, looksBritish, lookupIpa, repairIpa, translateTexts } from './lib/dictionary.js';
 import { lookupInContext } from './lib/context-meaning.js';
 import { speechUrls } from './lib/speech.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
@@ -279,7 +280,27 @@ function syncSoon(delayMs = 4000) {
   syncTimer = setTimeout(() => syncOutbox().catch(() => {}), delayMs);
 }
 
+/*
+ * Earlier versions saved some pronunciations with the stress mark in the wrong place ("rɪtˈrivəl")
+ * or in Wiktionary's notation. They are corrected in the cache and the sheet when LingoLens starts
+ * and each time the words are loaded from the sheet. Correct pronunciations are left alone.
+ */
+let repairTimer = 0;
+function repairSavedIpaSoon(delay = 2000) {
+  clearTimeout(repairTimer);
+  repairTimer = setTimeout(async () => {
+    try {
+      const { vocab } = await chrome.storage.local.get('vocab');
+      const fixes = ipaRepairs(vocab?.entries);
+      if (fixes.length && (await queueIpaUpdates(fixes))) syncSoon();
+    } catch (err) {
+      logError('IPA repair', err);
+    }
+  }, delay);
+}
+
 async function startup() {
+  repairSavedIpaSoon();
   await syncWebScript();
   await syncPdfRule();
   await syncUdemyScripts();
@@ -315,6 +336,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
   if (area === 'sync' && changes.sheetConfig) updateSyncAlarm();
   if (area === 'local' && (changes.vocab || changes.reviewLog)) updateBadgeSoon();
+  // The words were loaded from the sheet again: correct any old pronunciation in them.
+  if (area === 'local' && changes.vocab && changes.vocab.newValue?.loadedAt !== changes.vocab.oldValue?.loadedAt) repairSavedIpaSoon();
   if (area === 'local' && changes.outbox) updateSyncAlarm();
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -411,14 +434,14 @@ const handlers = {
   REFRESH_VOCAB: ({ maxAgeMs }) => refreshVocabulary({ maxAgeMs: Number(maxAgeMs) || 0 }),
   async SAVE_ENTRY({ entry }) {
     // The form sends the IPA it showed. When its lookup had not finished, look it up here.
-    const ipa = entry?.ipa || (await withTimeout(lookupIpa(entry?.word), IPA_WAIT_MS, ''));
+    const ipa = entry?.ipa ? repairIpa(entry.ipa) : await withTimeout(lookupIpa(entry?.word, { pos: entry?.type }), IPA_WAIT_MS, '');
     return saveEntry({ ...entry, ipa });
   },
   /* Suggestions chosen for the sentence the word came from. The sentence is used here only, never sent out. */
   async LOOKUP({ term, lang, sentence }) {
     const result = await lookupInContext({ term, lang, sentence });
-    // Datamuse knows the pronunciation of many words the dictionary does not have.
-    if (!result.phonetic && result.term) result.phonetic = await lookupIpa(result.term);
+    // Datamuse knows the American pronunciation of many words the dictionary has none for, or only in British English.
+    if ((!result.phonetic || looksBritish(result.phonetic)) && result.term) result.phonetic = (await lookupIpa(result.term, { pos: result.pos })) || result.phonetic;
     return result;
   },
 
@@ -431,7 +454,8 @@ const handlers = {
     const lang = settings?.meaningLang || 'en';
     const data = await lookupInContext({ term: word, sentence: example, lang }).catch(() => null);
     const entry = entryFromLookup({ word: String(word || ''), example, source }, data);
-    entry.ipa = globalThis.LV.formatIpa(data?.phonetic || '') || (await withTimeout(lookupIpa(entry.word), IPA_WAIT_MS, ''));
+    const phonetic = data?.phonetic && !looksBritish(data.phonetic) ? data.phonetic : (await withTimeout(lookupIpa(entry.word, { pos: entry.type }), IPA_WAIT_MS, '')) || data?.phonetic;
+    entry.ipa = globalThis.LV.formatIpa(phonetic || '');
     return saveEntry(entry);
   },
 
@@ -439,7 +463,7 @@ const handlers = {
   async FILL_IPA({ key }) {
     const entry = await findCachedEntry(key);
     if (entry.ipa) return { ipa: entry.ipa };
-    const ipa = await lookupIpa(entry.word);
+    const ipa = await lookupIpa(entry.word, { pos: entry.type });
     if (!ipa) return { ipa: '' };
     const updated = await queueIpaUpdate(key, ipa);
     syncSoon();

@@ -109,6 +109,22 @@ describe('Review page', { skip: skipReason }, () => {
     await page.close();
   });
 
+  test('a pronunciation saved with the stress in the wrong place is corrected', async () => {
+    const setup = await session.page('src/review/review.html');
+    await setup.waitFor('document.readyState === "complete"');
+    await seedWords(setup, [{ ...SAMPLE_WORDS[0], key: 'retrieval', word: 'retrieval', meaning: 'getting something back', ipa: '/rɪtˈrivəl/' }]);
+    await setSettings(setup, { reviewCards: 'flashcards' });
+    // The words were loaded again, as from the sheet, so the background checks their pronunciation.
+    await setup.waitFor(`chrome.storage.local.get('vocab').then(({ vocab }) => vocab.entries[0].ipa === '/rɪˈtrivəl/')`, 10000);
+    const change = await setup.eval(`chrome.storage.local.get('outbox').then(({ outbox }) => outbox.items.find((item) => item.key === 'retrieval')?.fields)`);
+    assert.deepEqual(change, { ipa: '/rɪˈtrivəl/' }, 'the sheet gets the corrected pronunciation too');
+    await setup.close();
+    const page = await session.page('src/review/review.html');
+    await page.waitFor(`!document.querySelector('#card').hidden`);
+    assert.equal(await page.eval(`document.querySelector('#card-ipa').textContent`), '/rɪˈtrivəl/');
+    await page.close();
+  });
+
   test('flashcards only shows every word as a classic card', async () => {
     const page = await reviewOnly(dueWord('spell', SAMPLE_WORDS[0]));
     await page.eval(`(() => { const select = document.querySelector('#card-style'); select.value = 'flashcards'; select.dispatchEvent(new Event('change')); return true; })()`);
