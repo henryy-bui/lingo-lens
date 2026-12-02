@@ -20,6 +20,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Your own meanings, always.** Type any meaning you like. For a word that is already saved, choose **Edit** to change its meaning or type in the sheet.
 * **No duplicate rows.** Matching ignores letter case and punctuation, so "Give up", "give up" and "give up!" are the same entry. Saving an existing word only adds the example (and the video link) to that row. An example that is already saved is not added twice, and an existing meaning is never overwritten.
 * **Words you already saved are highlighted** in the subtitles. Hover over one to see its meaning.
+* **Every form of a word counts.** Save "run" and LingoLens also finds "runs", "running" and "ran". Phrasal verbs work too ("gave up" for "give up"), as do plurals ("companies") and comparatives ("bigger"). When you pick "running" and "run" is already saved, the form offers to add the example to "run", so you do not get two rows for one word.
 * **Comfortable learning:** the video pauses while you pick a word and resumes when you finish. Optional settings let you pause on hover, turn on subtitles automatically and hide YouTube's own subtitles.
 * **LingoLens Reader for PDFs.** Double-click any word, or select a phrase, and the save form opens with the whole sentence already filled in, even when the sentence runs across several lines. Saved words are highlighted on the page, and the source is saved as the PDF link with its page number.
 * **Save from any website.** Select a word and press **Alt+Shift+S**, or right click and choose **Save to LingoLens**. The save form opens right on the page with the sentence filled in. You can also turn on a small **Save to LingoLens** button that appears whenever you select a few words.
@@ -311,4 +312,3 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 * Colour words by how common they are, using a free word frequency list.
 * An option to open PDF links in the LingoLens Reader automatically.
 * Highlight saved words on any website, as the PDF reader already does.
-* Recognise word forms such as "running" and "ran" as the word "run".

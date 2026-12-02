@@ -160,17 +160,10 @@
   }
 
   function applyVocab(vocab) {
-    state.vocabByKey = new Map();
-    state.phraseIndex = new Map();
-    for (const entry of vocab?.entries || []) {
-      if (!entry.key || state.vocabByKey.has(entry.key)) continue;
-      state.vocabByKey.set(entry.key, entry);
-      const words = entry.key.split(' ');
-      const list = state.phraseIndex.get(words[0]) || [];
-      list.push(words);
-      state.phraseIndex.set(words[0], list);
-    }
-    for (const list of state.phraseIndex.values()) list.sort((a, b) => b.length - a.length);
+    // Other forms are found too: "ran" in a subtitle is the saved word "run".
+    const { byKey, phraseIndex } = globalThis.LV.buildTermIndex(vocab?.entries);
+    state.vocabByKey = byKey;
+    state.phraseIndex = phraseIndex;
     state.vocabVersion += 1;
   }
 
@@ -542,20 +535,14 @@
   function knownMarks(line) {
     if (line.knownVersion === state.vocabVersion) return line.known;
     const tokens = line.tokens;
+    const norms = tokens.map((t) => t.norm);
     const marks = new Array(tokens.length).fill(null);
     for (let i = 0; i < tokens.length; i++) {
       if (marks[i]) continue;
-      const candidates = state.phraseIndex.get(tokens[i].norm);
-      if (!candidates) continue;
-      for (const words of candidates) {
-        if (i + words.length > tokens.length) continue;
-        let match = true;
-        for (let k = 1; k < words.length && match; k++) match = tokens[i + k].norm === words[k];
-        if (!match) continue;
-        const key = words.join(' ');
-        for (let k = 0; k < words.length; k++) marks[i + k] = { key, first: k === 0, last: k === words.length - 1 };
-        break;
-      }
+      const match = globalThis.LV.matchTermAt(norms, i, state.phraseIndex);
+      if (!match) continue;
+      for (let k = 0; k < match.length; k++) marks[i + k] = { key: match.key, first: k === 0, last: k === match.length - 1 };
+      i += match.length - 1;
     }
     line.known = marks;
     line.knownVersion = state.vocabVersion;

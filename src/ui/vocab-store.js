@@ -11,6 +11,7 @@ export function createVocabStore() {
   const listeners = new Set();
   const store = {
     byKey: new Map(),
+    forms: new Map(),
     phraseIndex: new Map(),
     settings: { ...DEFAULT_SETTINGS },
     configured: false,
@@ -18,6 +19,12 @@ export function createVocabStore() {
     find(term) {
       const key = normalizeTerm(term);
       return (key && store.byKey.get(key)) || null;
+    },
+    /** The saved entry this term is another form of ("running" when "run" is saved), or null. */
+    baseOf(term) {
+      const key = normalizeTerm(term);
+      const hit = key && !store.byKey.has(key) ? store.forms.get(key) : null;
+      return (hit && store.byKey.get(hit.key)) || null;
     },
     onChange(fn) {
       listeners.add(fn);
@@ -28,8 +35,9 @@ export function createVocabStore() {
   const emit = () => listeners.forEach((fn) => fn(store));
 
   function applyVocab(vocab) {
-    const { byKey, phraseIndex } = buildVocabIndex(vocab?.entries);
+    const { byKey, forms, phraseIndex } = buildVocabIndex(vocab?.entries);
     store.byKey = byKey;
+    store.forms = forms;
     store.phraseIndex = phraseIndex;
     store.version += 1;
   }

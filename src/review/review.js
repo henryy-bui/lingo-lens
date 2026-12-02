@@ -57,9 +57,9 @@ function notice(title, text, actions = []) {
 
 const button = (label, onclick, primary = false) => h('button', { class: `btn${primary ? ' primary' : ''}`, type: 'button', onclick }, label);
 
-/** Shows the example with the saved word marked, when it appears in its saved form. */
-function markedExample(text, key) {
-  const { phraseIndex } = buildVocabIndex([{ key }]);
+/** Shows the example with the saved word marked, in any of its forms ("ran" for "run"). */
+function markedExample(text, entry) {
+  const { phraseIndex } = buildVocabIndex([{ key: entry.key, type: entry.type }]);
   const parts = [];
   let last = 0;
   for (const match of findKnownTerms(text, phraseIndex)) {
@@ -130,7 +130,7 @@ function renderCard() {
   $('card-examples').replaceChildren(
     ...examples.map((text) =>
       h('li', null,
-        h('span', null, markedExample(text, entry.key)),
+        h('span', null, markedExample(text, entry)),
         h('button', { class: 'link', type: 'button', title: 'Read the example aloud', onclick: () => say(text) }, 'Listen')
       )
     )

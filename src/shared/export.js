@@ -59,9 +59,9 @@ export function stableGuid(key) {
   return `vt${hash.toString(16).padStart(16, '0')}`;
 }
 
-/** The example with the saved word in bold, when it appears in its saved form. */
-function boldTerm(sentence, key) {
-  const { phraseIndex } = buildVocabIndex([{ key }]);
+/** The example with the saved word in bold, in any of its forms ("ran" for "run"). */
+function boldTerm(sentence, entry) {
+  const { phraseIndex } = buildVocabIndex([{ key: entry.key, type: entry.type }]);
   let out = '';
   let last = 0;
   for (const match of findKnownTerms(sentence, phraseIndex)) {
@@ -92,7 +92,7 @@ export function ankiFront(entry) {
 export function ankiBack(entry) {
   const parts = [entry.meaning ? `<b>${escapeHtml(entry.meaning)}</b>` : '<i>No meaning saved yet</i>'];
   const examples = entry.examplesText || [];
-  if (examples.length) parts.push(`<ul>${examples.map((text) => `<li>${boldTerm(text, entry.key)}</li>`).join('')}</ul>`);
+  if (examples.length) parts.push(`<ul>${examples.map((text) => `<li>${boldTerm(text, entry)}</li>`).join('')}</ul>`);
   const links = (entry.sources || []).filter(isWebLink);
   if (links.length) {
     parts.push(`<small>${links.map((url) => `<a href="${escapeHtml(url)}">${escapeHtml(linkLabel(url))}</a>`).join(' | ')}</small>`);

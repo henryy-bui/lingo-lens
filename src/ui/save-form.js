@@ -326,6 +326,17 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     } else if (existing) {
       setStatus('exists', 'Already in your sheet');
       addStatusLinks(editMeaning, knownToggle(existing));
+    } else if (key && store.baseOf?.(key)) {
+      // "running" when "run" is saved: offer to add the example to "run" instead of a second row.
+      const base = store.baseOf(key);
+      setStatus('new', `A form of "${base.word}", which is in your sheet`);
+      const useBase = h('button', { class: 'sf-link', type: 'button', title: `Add this example to "${base.word}" instead of saving a new word` }, `Save to "${base.word}"`);
+      useBase.addEventListener('click', () => {
+        word.value = base.word;
+        onWordChanged();
+        saveButton.focus();
+      });
+      addStatusLinks(useBase);
     } else if (key) {
       setStatus('new', 'New word');
     } else {
