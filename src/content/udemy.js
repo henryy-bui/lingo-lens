@@ -8,7 +8,9 @@
  *  2. The video's text tracks, when the player uses them.
  *  3. The subtitle text Udemy shows on the video.
  * Click a word to save it, or drag across several words for a phrase. Saved words and, when level
- * marks are on, harder words are marked the same way as on YouTube.
+ * marks are on, harder words are marked the same way as on YouTube. With "Show a translation under
+ * each subtitle" on, a translation in the learner's language sits under the line: from Udemy's own
+ * subtitles in that language when the lecture has them, or else from Google Translate.
  */
 (() => {
   'use strict';
@@ -21,6 +23,7 @@
   const { DEFAULT_SETTINGS, cleanToken } = LV;
   const FONT = 'Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   const NATIVE_CAPTIONS = '[data-purpose="captions-cue-text"], [class*="captions-display--captions-container"]';
+  const TRANSLATE_CHUNK = 40;
   const PLAYER = '[data-purpose="video-player"], [class*="video-player--container"], [class*="video-player--video-player"]';
 
   const CSS = `
@@ -30,6 +33,8 @@
 .wrap { position: absolute; left: 0; right: 0; bottom: 12%; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; font-family: ${FONT}; }
 .bar { max-width: min(92%, 980px); padding: 8px 16px; border-radius: 10px; background: rgba(17, 24, 39, 0.86); color: #ffffff; font-size: 22px; line-height: 1.45; text-align: center; pointer-events: auto; user-select: none; }
 .bar.empty { display: none; }
+.trans { margin-top: 2px; color: #fde68a; font-size: 0.78em; line-height: 1.4; }
+.trans.problem { color: #d1d5db; font-size: 0.6em; font-style: italic; }
 .w { display: inline; padding: 0 1px; border-radius: 4px; cursor: pointer; }
 .w:hover { background: rgba(255, 255, 255, 0.18); }
 .w.sel { background: #4f46e5; color: #ffffff; }
@@ -66,6 +71,9 @@
     byKey: new Map(),
     phraseIndex: new Map(),
     formOpen: false,
+    translationKey: '', // track url and language of the translations on the cues
+    translationProblem: '', // shown under the line when translations could not be loaded
+    lineTranslations: new Map(), // line text -> translation, for lines without a subtitle file
   };
   const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null };
   let shared = null;
@@ -129,6 +137,105 @@
     }
     state.lineKey = '';
     updateLine();
+    loadTranslations();
+  }
+
+  /* ---------- translations ---------- */
+
+  const translationLang = () => (settings.dualSubtitles && settings.meaningLang && settings.meaningLang !== 'en' ? settings.meaningLang : '');
+  const sameLanguage = (locale, lang) => String(locale || '').split(/[-_]/)[0].toLowerCase() === String(lang || '').split(/[-_]/)[0].toLowerCase();
+
+  async function translate(texts, lang) {
+    const res = await chrome.runtime.sendMessage({ type: 'TRANSLATE', texts, lang });
+    if (!res?.ok) throw new Error(res?.error || 'Translation is not available right now.');
+    return res.data;
+  }
+
+  /** Puts a translation on every line of the subtitle file. */
+  async function loadTranslations() {
+    const lang = translationLang();
+    const track = state.track;
+    if (!lang || !track || !state.cues.length) return;
+    // Subtitles that are already in the learner's language need no translation.
+    if (sameLanguage(localeOf(track.url), lang)) return;
+    const key = `${track.url}|${lang}`;
+    if (state.translationKey === key) return;
+    state.translationKey = key;
+    const cues = state.cues;
+    let texts = null;
+
+    // 1. Udemy's own subtitles in the learner's language, when the lecture has them.
+    const own = state.captionList.find((c) => sameLanguage(c.locale, lang));
+    if (own) {
+      try {
+        const cached = state.tracks.find((t) => t.url === own.url)?.cues;
+        const translated = cached || Captions.parseCaptions(await (await fetch(own.url, { credentials: 'omit' })).text());
+        const aligned = Captions.alignTranslations(cues, translated);
+        if (aligned.filter(Boolean).length >= cues.length * 0.6) texts = aligned;
+      } catch {
+        texts = null;
+      }
+    }
+
+    // 2. Google Translate, a few dozen lines per request.
+    if (!texts) {
+      try {
+        texts = [];
+        for (let i = 0; i < cues.length; i += TRANSLATE_CHUNK) {
+          if (state.translationKey !== key) return;
+          texts.push(...(await translate(cues.slice(i, i + TRANSLATE_CHUNK).map((cue) => cue.text), lang)));
+        }
+      } catch (err) {
+        if (state.translationKey !== key) return;
+        noteTranslationProblem(err);
+        // Try again in a minute, for example when the connection comes back.
+        setTimeout(() => {
+          if (state.translationKey === key) {
+            state.translationKey = '';
+            loadTranslations();
+          }
+        }, 60_000);
+        return;
+      }
+    }
+
+    if (state.translationKey !== key || state.cues !== cues) return;
+    cues.forEach((cue, i) => (cue.translation = { lang, text: texts[i] || '' }));
+    state.translationProblem = '';
+    renderLine();
+  }
+
+  /** Says under the line that translations failed, and notes it for "Copy diagnostics" on the Help page. */
+  function noteTranslationProblem(err) {
+    const first = !state.translationProblem;
+    state.translationProblem = 'The translation could not be loaded right now. LingoLens will try again.';
+    renderLine();
+    if (first) chrome.runtime.sendMessage({ type: 'LOG_ERROR', where: 'Udemy translation', message: err?.message || String(err) }).catch(() => {});
+  }
+
+  /** The translation of the line on show, or '' while it is not ready. */
+  function translationFor(line) {
+    const lang = translationLang();
+    if (!lang || !line) return '';
+    if (line.index >= 0) {
+      const found = state.cues[line.index]?.translation;
+      return found?.lang === lang ? found.text : '';
+    }
+    // Lines read from the video or the page, without a subtitle file, are translated one at a time.
+    const key = `${lang}|${line.text}`;
+    if (state.lineTranslations.has(key)) return state.lineTranslations.get(key);
+    state.lineTranslations.set(key, '');
+    translate([line.text], lang)
+      .then(([text]) => {
+        state.lineTranslations.set(key, text || '');
+        if (state.line?.text === line.text) renderLine();
+      })
+      .catch((err) => {
+        state.lineTranslations.delete(key);
+        noteTranslationProblem(err);
+      });
+    if (state.lineTranslations.size > 300) state.lineTranslations.delete(state.lineTranslations.keys().next().value);
+    return '';
   }
 
   /* ---------- subtitles from Udemy's player ---------- */
@@ -141,20 +248,58 @@
     if (data.type === 'caption-list' && Array.isArray(data.captions)) {
       state.captionList = data.captions.filter((c) => c && typeof c.url === 'string').slice(0, 60);
       preferEnglish();
+      // The list says which language each file is in, which can change the choice of translation.
+      state.translationKey = '';
+      loadTranslations();
     }
   });
 
   window.postMessage({ source: 'lingolens-udemy', type: 'replay' }, location.origin);
 
-  function addTrack(url, text) {
-    const cues = Captions.parseCaptions(text);
+  function addTrack(url, text, locale = '') {
+    addCues(url, Captions.parseCaptions(text), locale);
+  }
+
+  function addCues(url, cues, locale = '') {
     if (!cues.length) return;
-    state.tracks = [...state.tracks.filter((t) => t.url !== url), { url, cues, path: location.pathname, at: Date.now() }].slice(-12);
+    state.tracks = [...state.tracks.filter((t) => t.url !== url), { url, cues, locale, path: location.pathname, at: Date.now() }].slice(-12);
     chooseTrack();
     preferEnglish();
   }
 
-  const localeOf = (url) => state.captionList.find((c) => c.url === url)?.locale || '';
+  /**
+   * Subtitles the player gives the video itself, as <track> elements or text tracks, instead of
+   * downloading them with a request that udemy-hook.js sees. The whole file is read, so the bar has
+   * every line for full sentences and translations.
+   */
+  const seenTrackSources = new Set();
+  function readVideoTracks(video) {
+    // Subtitles that came through udemy-hook.js are whole files, so they are the better source.
+    if (state.tracks.some((t) => t.path === location.pathname && !t.url.startsWith('texttrack:'))) return;
+    for (const el of video.querySelectorAll('track[src]')) {
+      const src = el.src;
+      if (!src || seenTrackSources.has(src)) continue;
+      seenTrackSources.add(src);
+      fetch(src, { credentials: 'omit' })
+        .then((res) => (res.ok ? res.text() : ''))
+        .then((text) => text && addTrack(src, text, el.srclang || ''))
+        .catch(() => {});
+    }
+    for (const track of video.textTracks || []) {
+      if (!['subtitles', 'captions'].includes(track.kind) || track.mode === 'disabled' || !track.cues?.length) continue;
+      // Streamed subtitles arrive in pieces, so the cues are read again when more have arrived.
+      const id = `texttrack:${location.pathname}:${track.language || track.label || 'subtitles'}`;
+      if (state.tracks.find((t) => t.url === id)?.size >= track.cues.length) continue;
+      const cues = [...track.cues]
+        .map((cue) => ({ start: cue.startTime, end: cue.endTime, text: String(cue.text || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() }))
+        .filter((cue) => cue.text);
+      addCues(id, cues, track.language || '');
+      const added = state.tracks.find((t) => t.url === id);
+      if (added) added.size = track.cues.length;
+    }
+  }
+
+  const localeOf = (url) => state.tracks.find((t) => t.url === url)?.locale || state.captionList.find((c) => c.url === url)?.locale || '';
   const isEnglish = (url) => /^en/i.test(localeOf(url));
 
   /** Uses the English subtitles of this lecture when there are some, or else the ones the player loaded last. */
@@ -166,7 +311,9 @@
       state.cues = (pick?.cues || []).map((cue) => ({ ...cue, tokens: tokenize(cue.text) }));
       state.cueIndex = -1;
       state.lineKey = '';
+      state.translationKey = '';
       updateLine();
+      loadTranslations();
     }
   }
 
@@ -337,7 +484,12 @@
       const title = entry ? `${entry.word}: ${entry.meaning || 'saved'}` : level ? globalThis.LVLevels.describeLevel(level) : null;
       fragment.append(h('span', { class: classes.join(' '), 'data-i': i, title }, token.raw));
     });
-    ui.bar.replaceChildren(fragment);
+    const translation = translationFor(line);
+    const problem = !translation && translationLang() && state.translationProblem;
+    ui.bar.replaceChildren(
+      h('div', { class: 'line' }, fragment),
+      translation ? h('div', { class: 'trans', lang: settings.meaningLang }, translation) : problem ? h('div', { class: 'trans problem' }, problem) : null
+    );
   }
 
   /* ---------- choosing words and saving ---------- */
@@ -488,6 +640,7 @@
       chooseTrack();
     }
     mount();
+    if (state.video) readVideoTracks(state.video);
     if (state.video && !state.video.paused) updateLine();
   }, 250);
 })();

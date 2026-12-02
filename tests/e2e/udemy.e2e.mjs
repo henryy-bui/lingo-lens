@@ -21,7 +21,7 @@ describe('Udemy subtitle bar', { skip: skipReason }, () => {
     popup = await session.page('src/popup/popup.html');
     await popup.waitFor(`document.readyState === 'complete'`);
     await seedWords(popup);
-    await setSettings(popup, { udemy: true, levelMarks: '', hideNativeCaptions: true });
+    await setSettings(popup, { udemy: true, levelMarks: '', hideNativeCaptions: true, dualSubtitles: true, meaningLang: 'en' });
     await popup.waitFor(`chrome.scripting.getRegisteredContentScripts().then((s) => s.filter((x) => x.id.startsWith('lingolens-udemy')).length === 2)`);
     page = await session.browser.open(`${server.origin}/udemy-lecture.html`);
   });
@@ -31,7 +31,7 @@ describe('Udemy subtitle bar', { skip: skipReason }, () => {
   });
 
   test('shows the current subtitle line from the WebVTT file, with saved words marked', async () => {
-    const text = await page.waitFor(inBar(`root.querySelector('.bar:not(.empty)')?.textContent`));
+    const text = await page.waitFor(inBar(`root.querySelector('.bar:not(.empty) .line')?.textContent`));
     assert.equal(text, 'In this lecture we will remember the most profound');
     assert.deepEqual(await page.eval(inBar(`[...root.querySelectorAll('.w.known')].map((w) => w.textContent)`)), ['remember']);
     assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-purpose="captions-cue-text"]')).visibility`), 'hidden', "Udemy's own subtitles are hidden");
@@ -52,10 +52,38 @@ describe('Udemy subtitle bar', { skip: skipReason }, () => {
     await page.waitFor(`!document.querySelector('video').paused`);
   });
 
+  test("shows a translation under the line, from Udemy's own subtitles in the learner's language", async () => {
+    assert.equal(await page.eval(inBar(`root.querySelector('.trans')`)), null, 'no translation for English');
+    await setSettings(popup, { meaningLang: 'vi' });
+    const text = await page.waitFor(inBar(`root.querySelector('.trans')?.textContent`));
+    assert.equal(text, 'Trong bài giảng này, chúng ta sẽ ghi nhớ những điều sâu sắc nhất');
+    assert.equal(await page.eval(inBar(`root.querySelector('.line').textContent`)), 'In this lecture we will remember the most profound', 'the English line stays the one to click');
+
+    await setSettings(popup, { dualSubtitles: false });
+    await page.waitFor(inBar(`!root.querySelector('.trans')`));
+    await setSettings(popup, { dualSubtitles: true, meaningLang: 'en' });
+  });
+
   test('marks harder words when level marks are on', async () => {
     await setSettings(popup, { levelMarks: 'C1' });
     const marked = await page.waitFor(inBar(`(() => { const l = [...root.querySelectorAll('.w.lvl')].map((w) => w.textContent); return l.length && l; })()`));
     assert.deepEqual(marked, ['profound']);
+  });
+
+  test('reads the whole subtitle file when the player puts it on the video as a track', async () => {
+    const trackPage = await session.browser.open(`${server.origin}/udemy-track.html`);
+    try {
+      const text = await trackPage.waitFor(inBar(`root.querySelector('.bar:not(.empty) .line')?.textContent`));
+      assert.equal(text, 'In this lecture we will remember the most profound');
+      const point = await trackPage.eval(inBar(`(() => { const w = [...root.querySelectorAll('.w')].find((x) => x.textContent === 'profound'); const r = w.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
+      await trackPage.click(point[0], point[1]);
+      await trackPage.waitFor(inBar(`!!root.querySelector('.sf-card') && !root.querySelector('.sf-card').hidden`));
+      assert.match(await trackPage.eval(inBar(`root.querySelector('.sf-card').innerText`)), /ideas about learning, and take into account your goals\./, 'the next line is known, so the whole sentence is saved');
+      await trackPage.key('Escape');
+      assert.deepEqual(trackPage.errors(), []);
+    } finally {
+      await trackPage.close();
+    }
   });
 
   test('turning Udemy off removes the bar from new pages', async () => {
