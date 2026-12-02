@@ -57,10 +57,15 @@ export function batchUpdateValues(spreadsheetId, data) {
 
 /** Appends one row. RAW input keeps text such as "=SUM" from being treated as a formula. */
 export function appendRow(spreadsheetId, range, row) {
+  return appendRows(spreadsheetId, range, [row]);
+}
+
+/** Appends several rows in one request. */
+export function appendRows(spreadsheetId, range, rows) {
   const query = 'valueInputOption=RAW&insertDataOption=OVERWRITE';
   return googleFetch(
     `${API}/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}:append?${query}`,
-    { method: 'POST', body: { majorDimension: 'ROWS', values: [row] } }
+    { method: 'POST', body: { majorDimension: 'ROWS', values: rows } }
   );
 }
 

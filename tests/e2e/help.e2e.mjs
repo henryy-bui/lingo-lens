@@ -1,0 +1,83 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { seedWords, skipReason, startBrowser } from './setup.mjs';
+
+/*
+ * The browser tests are not signed in to Google, so the backup falls back to the copy of the words
+ * on this computer, and a restore adds settings and review history. Adding words to a sheet is
+ * covered by the unit tests with a fake Google Sheets API.
+ */
+describe('Help page: backup and restore', { skip: skipReason }, () => {
+  let session;
+  let page;
+
+  before(async () => {
+    session = await startBrowser();
+    page = await session.page('src/help/help.html');
+    await page.waitFor(`document.readyState === 'complete'`);
+    await seedWords(page);
+    await page.eval(`chrome.storage.local.set({ reviewHistory: { '2026-11-30': { reviewed: 4, fresh: 1 } } }).then(() => true)`);
+    // Keep the downloaded file in the page instead of saving it.
+    await page.eval(`(() => { HTMLAnchorElement.prototype.click = function () { if (this.download) fetch(this.href).then((r) => r.text()).then((t) => { window.__download = { name: this.download, text: t }; }); }; return true; })()`);
+  });
+  after(() => session?.close());
+
+  test('downloads a backup with the words, settings and history', async () => {
+    await page.eval(`document.querySelector('#make-backup').click(), true`);
+    const file = await page.waitFor(`window.__download`);
+    assert.match(file.name, /^lingolens-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    const backup = JSON.parse(file.text);
+    assert.equal(backup.format, 'lingolens-backup');
+    assert.deepEqual(backup.words.map((w) => w.word), ['vocabulary', 'remember', 'take into account', 'context']);
+    assert.deepEqual(backup.reviewHistory, { '2026-11-30': { reviewed: 4, fresh: 1 } });
+    assert.match(await page.eval(`document.querySelector('#message').textContent`), /backup with 4 words was downloaded/);
+    assert.equal(await page.eval(`document.querySelector('#backup-note').hidden`), false, 'it says the backup came from this computer');
+  });
+
+  test('a backup file shows a preview, then restores the settings and history', async () => {
+    const backup = {
+      format: 'lingolens-backup', version: 1, createdAt: '2026-11-15T09:00:00.000Z', sheetTitle: 'Old words',
+      words: [{ word: 'vocabulary' }, { word: 'resilient', meaning: 'able to recover' }],
+      settings: { newPerDay: '30', levelMarks: 'B2', udemy: true },
+      reviewHistory: { '2026-11-01': { reviewed: 12, fresh: 3 }, '2026-11-30': { reviewed: 2, fresh: 0 } },
+    };
+    await page.eval(`(() => {
+      const input = document.querySelector('#backup-file');
+      const dt = new DataTransfer();
+      dt.items.add(new File([${JSON.stringify(JSON.stringify(backup))}], 'backup.json', { type: 'application/json' }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change'));
+      return true;
+    })()`);
+    await page.waitFor(`!document.querySelector('#restore-preview').hidden`);
+    assert.match(await page.eval(`document.querySelector('#preview-title').textContent`), /^This backup from .*2026 of "Old words" has 2 words\.$/);
+    assert.equal(await page.eval(`document.querySelector('#part-words-text').textContent`), 'Words: add 1 word that is not in your sheet yet. 1 word already saved stays as it is.');
+    assert.match(await page.eval(`document.querySelector('#part-history-text').textContent`), /2 days of reviews/);
+
+    await page.eval(`document.querySelector('#part-words').click(), document.querySelector('#restore-now').click(), true`);
+    await page.waitFor(`!document.querySelector('#message').hidden && document.querySelector('#message').textContent.startsWith('Done')`);
+    assert.equal(await page.eval(`document.querySelector('#message').textContent`), 'Done. LingoLens restored your settings and restored 2 days of review history.');
+    const { settings, history } = await page.eval(`Promise.all([chrome.storage.sync.get('settings'), chrome.storage.local.get('reviewHistory')]).then(([s, h]) => ({ settings: s.settings, history: h.reviewHistory }))`);
+    assert.equal(settings.newPerDay, '30');
+    assert.equal(settings.levelMarks, 'B2');
+    assert.notEqual(settings.udemy, true, 'Udemy needs its permission, so it is not restored');
+    assert.deepEqual(history, { '2026-11-01': { reviewed: 12, fresh: 3 }, '2026-11-30': { reviewed: 4, fresh: 1 } });
+  });
+
+  test('a file that is not a backup is refused', async () => {
+    await page.eval(`(() => {
+      const input = document.querySelector('#backup-file');
+      const dt = new DataTransfer();
+      dt.items.add(new File(['hello'], 'notes.json'));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change'));
+      return true;
+    })()`);
+    await page.waitFor(`document.querySelector('#message').classList.contains('error')`);
+    assert.match(await page.eval(`document.querySelector('#message').textContent`), /could not be read/);
+  });
+
+  test('no errors were logged', () => {
+    assert.deepEqual(page.errors(), []);
+  });
+});

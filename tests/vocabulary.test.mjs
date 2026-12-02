@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { installChromeMock, createFakeSheets } from './fake-google.mjs';
 
 installChromeMock();
-const { connectSheet, connectSpreadsheetId, saveEntry, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries } = await import('../src/lib/vocabulary.js');
+const { connectSheet, connectSpreadsheetId, saveEntry, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries, importEntries } = await import('../src/lib/vocabulary.js');
 const { parseSheetUrl, colLetter, quoteSheet } = await import('../src/lib/sheets.js');
 const { normalizeTerm, normalizeSentence, cleanToken, formatIpa } = globalThis.LV;
 
@@ -487,4 +487,33 @@ test('connecting a sheet records the signed in account as its owner', async () =
   globalThis.fetch = fake.fetch;
   await connectSheet(URL_FOR(fake));
   assert.equal(storage.sync.sheetConfig.owner, 'learner@example.com');
+});
+
+test('restoring a backup adds the missing words in one request and leaves existing words alone', async () => {
+  const fake = createFakeSheets({ tabs: { Words: [['Word', 'Meaning', 'Type', 'Example', 'Source', 'Date Added'], ['Run', 'my own meaning', 'verb', 'I run.', '', '2026-01-01']] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  const before = fake.calls.length;
+
+  const result = await importEntries([
+    { word: 'run', meaning: 'from the backup', type: 'verb' },
+    { word: 'take into account', ipa: 'teɪk', meaning: 'to consider', type: 'collocation', examples: ['We take it into account.', 'Take the weather into account.'], sources: ['https://youtu.be/a'], added: '2026-10-05', status: 'learning', due: '2026-12-10', interval: 6, ease: 2.36 },
+    { word: 'Resilient', meaning: 'able to recover', examples: [], sources: [], added: '' },
+    { word: '  ', meaning: 'no word' },
+    { word: 'resilient', meaning: 'a second copy in the same backup' },
+  ]);
+  assert.deepEqual(result, { added: 2, skipped: 2 });
+
+  const grid = fake.tab('Words');
+  assert.deepEqual(grid[1].slice(0, 2), ['Run', 'my own meaning'], 'an existing word keeps what the sheet says');
+  const header = grid[0];
+  const row = (word) => Object.fromEntries(header.map((name, i) => [name, grid.find((r) => r[0] === word)[i] ?? '']));
+  assert.deepEqual(row('take into account'), {
+    Word: 'take into account', Meaning: 'to consider', Type: 'collocation', Example: 'We take it into account.\nTake the weather into account.', Source: 'https://youtu.be/a', 'Date Added': '2026-10-05',
+    IPA: '/teɪk/', Status: 'Learning', 'Next Review': '2026-12-10', 'Interval (days)': '6', Ease: '2.36',
+  });
+  assert.match(row('Resilient')['Date Added'], /^\d{4}-\d{2}-\d{2}$/);
+  const appends = fake.calls.slice(before).filter((c) => c.method === 'POST' && c.pathname.endsWith(':append'));
+  assert.equal(appends.length, 1, 'all new words go in one request');
+  assert.deepEqual(storage.local.vocab.entries.map((e) => e.key), ['run', 'take into account', 'resilient']);
 });

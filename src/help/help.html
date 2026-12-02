@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help and backup | LingoLens</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-32.png" width="26" height="26" alt="">
+    <h1>Help and backup</h1>
+    <span class="spacer"></span>
+    <a class="top-link" href="../welcome/welcome.html">Getting started</a>
+    <a class="top-link" href="../progress/progress.html">My progress</a>
+  </header>
+
+  <main>
+    <div id="message" class="message" role="status" hidden></div>
+
+    <section class="panel" id="backup">
+      <h2>Back up your words</h2>
+      <p>Your words live in your own Google Sheet, so they are safe even if you remove LingoLens. A backup file is a second copy that you keep yourself. It has every word with its examples, sources and review progress, your settings and your review history.</p>
+      <div class="actions">
+        <button id="make-backup" class="btn primary" type="button">Download a backup</button>
+      </div>
+      <p id="backup-note" class="hint" hidden></p>
+    </section>
+
+    <section class="panel" id="restore">
+      <h2>Restore from a backup</h2>
+      <p>Choose a LingoLens backup file. You will see what it contains before anything changes. Words are added to the sheet connected in the popup, and words that are already in that sheet are left exactly as they are.</p>
+      <div class="actions">
+        <button id="choose-backup" class="btn" type="button">Choose a backup file</button>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+      </div>
+
+      <div id="restore-preview" class="preview" hidden>
+        <p id="preview-title" class="strong"></p>
+        <label class="check"><input type="checkbox" id="part-words" checked><span id="part-words-text"></span></label>
+        <label class="check"><input type="checkbox" id="part-settings" checked><span>Settings, such as your language and how many new words to learn each day. Website access and Udemy are turned on again in the popup, because Chrome asks for those itself.</span></label>
+        <label class="check"><input type="checkbox" id="part-history" checked><span id="part-history-text"></span></label>
+        <div class="actions">
+          <button id="restore-now" class="btn primary" type="button">Restore</button>
+          <button id="restore-cancel" class="btn ghost" type="button">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="questions">
+      <h2>Common questions</h2>
+      <details>
+        <summary>The learning bar does not appear on a YouTube video</summary>
+        <p>Make sure the video has subtitles (the CC button in the player), then reload the page. If you just installed or updated LingoLens, tabs that were already open need a reload too.</p>
+      </details>
+      <details>
+        <summary>A word I saved is not in my sheet</summary>
+        <p>When Google cannot be reached, LingoLens keeps the word on this computer and adds it to the sheet later. The popup shows how many changes are waiting, with a Sync now button.</p>
+      </details>
+      <details>
+        <summary>Can I edit my words in Google Sheets?</summary>
+        <p>Yes. LingoLens reads the sheet again before each save and when you press Refresh in the popup, so your changes are always kept. You can also move the columns or rename them.</p>
+      </details>
+      <details>
+        <summary>Which websites can LingoLens see?</summary>
+        <p>Only the page you are on when you press the shortcut or use the right click menu. If you turn on the Save button, highlighting or PDF links in the popup, Chrome asks you to allow access to websites first, and you can turn this off at any time.</p>
+      </details>
+    </section>
+  </main>
+
+  <script type="module" src="help.js"></script>
+</body>
+</html>

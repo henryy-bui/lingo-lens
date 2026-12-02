@@ -662,6 +662,66 @@ export function syncOutbox() {
   return inSheetQueue(flushUnlocked);
 }
 
+/* ---------- restoring a backup ---------- */
+
+const IMPORT_BATCH = 500;
+
+/**
+ * Adds the words of a backup that are not in the sheet yet, with their examples, sources and review
+ * progress. Words already in the sheet are left exactly as they are, so nothing the learner changed
+ * in Google Sheets is overwritten. Returns { added, skipped }.
+ */
+export function importEntries(input) {
+  return inSheetQueue(async () => {
+    const config = await getConfig();
+    if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the LingoLens popup first.');
+    const backlog = await flushUnlocked();
+    if (backlog.failed) throw backlog.failed;
+
+    const entries = (input || []).filter((entry) => normalizeTerm(entry?.word));
+    const needsReview = entries.some((entry) => entry.status || entry.due);
+    const required = [...FIELDS, ...(entries.some((entry) => entry.ipa) ? [IPA_FIELD] : []), ...(needsReview ? REVIEW_FIELDS : [])];
+    const { rows, columns } = await readSheet(config, required);
+    const seen = new Set(rows.map((row) => normalizeTerm(cell(row, columns.word))).filter(Boolean));
+
+    const width = Math.max(...Object.values(columns)) + 1;
+    const fresh = [];
+    let skipped = 0;
+    for (const entry of entries) {
+      const key = normalizeTerm(entry.word);
+      if (seen.has(key)) {
+        skipped += 1;
+        continue;
+      }
+      seen.add(key);
+      const row = new Array(width).fill('');
+      const put = (field, value) => {
+        if (columns[field] != null) row[columns[field]] = value;
+      };
+      const lines = (value) => (Array.isArray(value) ? value : String(value ?? '').split('\n')).map((line) => String(line).trim()).filter(Boolean).join('\n');
+      put('word', String(entry.word).replace(/\s+/g, ' ').trim());
+      put('ipa', formatIpa(entry.ipa));
+      put('meaning', String(entry.meaning ?? '').trim());
+      put('type', String(entry.type ?? '').trim());
+      put('example', lines(entry.examples));
+      put('source', lines(entry.sources));
+      put('added', normalizeDate(entry.added) || today());
+      for (const field of REVIEW_FIELDS) put(field, reviewCell(field, entry[field]));
+      fresh.push(row);
+    }
+
+    for (let i = 0; i < fresh.length; i += IMPORT_BATCH) {
+      const batch = fresh.slice(i, i + IMPORT_BATCH);
+      const first = rows.length + 2;
+      const tab = api.quoteSheet(config.sheetTitle);
+      await api.appendRows(config.spreadsheetId, `${tab}!A${first}:${api.colLetter(width - 1)}${first + batch.length - 1}`, batch);
+      rows.push(...batch);
+    }
+    if (fresh.length) await cacheVocabulary(config, rows, columns);
+    return { added: fresh.length, skipped };
+  });
+}
+
 /* ---------- export ---------- */
 
 /**
