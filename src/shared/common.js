@@ -290,6 +290,8 @@
     subtitleLift: 0,
     subtitleShift: 0,
     webButton: false,
+    // Highlight saved words (and harder words, with levelMarks) on every website.
+    webHighlight: false,
     disabledSites: [],
     newPerDay: 15,
     reviewBadge: true,

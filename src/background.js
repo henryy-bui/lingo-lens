@@ -54,15 +54,15 @@ function setupContextMenus() {
 
 // Named before the extension became LingoLens. Chrome keeps this registration, so a new id would add the script twice.
 const WEB_SCRIPT_ID = 'vocabtube-web';
-const WEB_SCRIPT_FILES = ['src/shared/common.js', 'src/content/web.js'];
+const WEB_SCRIPT_FILES = ['src/shared/common.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/content/web.js'];
 const ALL_SITES = ['<all_urls>'];
 const RESTRICTED_HOSTS = new Set(['chromewebstore.google.com', 'chrome.google.com']);
 
-/** Registers the "Save button on every website" script when the setting is on and access was granted. */
+/** Registers the website script when the Save button or highlighting is on and access was granted. */
 async function syncWebScript() {
   try {
     const { settings } = await chrome.storage.sync.get('settings');
-    const wanted = !!settings?.webButton && (await chrome.permissions.contains({ origins: ALL_SITES }));
+    const wanted = !!(settings?.webButton || settings?.webHighlight) && (await chrome.permissions.contains({ origins: ALL_SITES }));
     const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [WEB_SCRIPT_ID] });
     if (wanted && registered.length === 0) {
       await chrome.scripting.registerContentScripts([

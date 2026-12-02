@@ -369,7 +369,7 @@ async function updateSettings(patch) {
 }
 
 async function setupWebControls(tab) {
-  const toggle = $('web-button');
+  const toggles = { webButton: $('web-button'), webHighlight: $('web-highlight') };
   let hasAccessNow = await chrome.permissions.contains({ origins: ['<all_urls>'] });
   let host = null;
   try {
@@ -381,27 +381,33 @@ async function setupWebControls(tab) {
 
   async function render() {
     const settings = await getSettings();
-    toggle.checked = !!settings.webButton && hasAccessNow;
+    for (const [key, toggle] of Object.entries(toggles)) toggle.checked = !!settings[key] && hasAccessNow;
     const disabled = (settings.disabledSites || []).includes(host);
-    $('site-row').hidden = !toggle.checked || !host;
-    $('site-text').textContent = disabled ? `Hidden on ${host}` : `Shown on ${host}`;
-    $('site-toggle').textContent = disabled ? 'Show here' : 'Hide here';
+    $('site-row').hidden = !Object.values(toggles).some((t) => t.checked) || !host;
+    $('site-text').textContent = disabled ? `Turned off on ${host}` : `Working on ${host}`;
+    $('site-toggle').textContent = disabled ? 'Turn on here' : 'Turn off here';
   }
 
-  toggle.addEventListener('change', async () => {
-    if (toggle.checked) {
-      // permissions.request must be the first await so Chrome still sees the click.
-      hasAccessNow = await chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
-      if (!hasAccessNow) {
-        toggle.checked = false;
-        showMessage('LingoLens needs access to websites to show the Save button. You can still use the shortcut or the right click menu without it.', 'info');
-        return;
+  const messages = {
+    webButton: ['LingoLens needs access to websites to show the Save button. You can still use the shortcut or the right click menu without it.', 'Done. Reload any open tabs to see the Save button there.'],
+    webHighlight: ['LingoLens needs access to websites to highlight your words there.', 'Done. Reload any open tabs to see your words highlighted there.'],
+  };
+  for (const [key, toggle] of Object.entries(toggles)) {
+    toggle.addEventListener('change', async () => {
+      if (toggle.checked) {
+        // permissions.request must be the first await so Chrome still sees the click.
+        hasAccessNow = await chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
+        if (!hasAccessNow) {
+          toggle.checked = false;
+          showMessage(messages[key][0], 'info');
+          return;
+        }
+        showMessage(messages[key][1], 'success');
       }
-      showMessage('Done. Reload any open tabs to see the Save button there.', 'success');
-    }
-    await updateSettings({ webButton: toggle.checked });
-    await render();
-  });
+      await updateSettings({ [key]: toggle.checked });
+      await render();
+    });
+  }
 
   $('site-toggle').addEventListener('click', async () => {
     const settings = await getSettings();

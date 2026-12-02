@@ -4,8 +4,10 @@
  * This script is injected in two ways:
  *  1. On demand, when the learner uses the right click menu or the keyboard shortcut. Chrome's
  *     activeTab permission covers this, so no extra permission is needed.
- *  2. On every page, when the learner turns on "Show a Save button" in the popup and grants
- *     access to all websites. Then a small button appears whenever a few words are selected.
+ *  2. On every page, when the learner turns on "Show a Save button" or "Highlight my saved words"
+ *     in the popup and grants access to all websites. Then a small button appears whenever a few
+ *     words are selected, and saved words (and harder words, when level marks are on) are
+ *     highlighted with the CSS Custom Highlight API, which never changes the page's own HTML.
  *
  * The save form and helpers are shared with the PDF reader and loaded as ES modules on first use.
  */
@@ -58,6 +60,31 @@
 }
 .toast.info { background: #1f2937; }
 .toast.error { background: #991b1b; }
+.tip {
+  position: fixed;
+  max-width: 320px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #111827;
+  color: #ffffff;
+  font: 13px/1.4 ${FONT};
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+.tip-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.tip-head strong { font-weight: 700; }
+.tip-sub { color: #c7d2fe; font-size: 12px; }
+.tip-meta { margin-top: 3px; color: #d1d5db; font-size: 12px; }
+`;
+
+  /* Styles for the highlights. They live in the page, because ::highlight() applies to the page's text. */
+  const HIGHLIGHT_CSS = `
+::highlight(lingolens-learning) { background-color: rgba(250, 204, 21, 0.42); }
+::highlight(lingolens-known) { text-decoration: underline dotted rgba(202, 138, 4, 0.9); }
+::highlight(lingolens-b1) { text-decoration: underline 2px #16a34a; }
+::highlight(lingolens-b2) { text-decoration: underline 2px #2563eb; }
+::highlight(lingolens-c1) { text-decoration: underline 2px #ea580c; }
+::highlight(lingolens-c2) { text-decoration: underline 2px #dc2626; }
 `;
 
   let settings = { ...DEFAULT_SETTINGS };
@@ -71,14 +98,25 @@
 
   chrome.storage.sync.get('settings').then(({ settings: saved }) => {
     settings = { ...DEFAULT_SETTINGS, ...(saved || {}) };
+    updateHighlighting();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
+    if (!isAlive()) return;
+    if (area === 'local' && changes.vocab) {
+      highlighter.vocab = changes.vocab.newValue;
+      highlighter.index = null;
+      if (highlighter.on) rescanSoon();
+    }
     if (area !== 'sync' || !changes.settings) return;
+    const before = settings;
     settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
     if (!buttonAllowed()) hideBubble();
+    if (before.levelMarks !== settings.levelMarks && highlighter.on) rescanSoon();
+    updateHighlighting();
   });
 
-  const buttonAllowed = () => !!settings.webButton && !(settings.disabledSites || []).includes(location.hostname);
+  const siteAllowed = () => !(settings.disabledSites || []).includes(location.hostname);
+  const buttonAllowed = () => !!settings.webButton && siteAllowed();
 
   /* ---------- UI shell (shadow DOM keeps the page's CSS out) ---------- */
 
@@ -136,10 +174,13 @@
     toastEl.className = 'toast';
     toastEl.setAttribute('role', 'status');
     toastEl.hidden = true;
+    const tip = document.createElement('div');
+    tip.className = 'tip';
+    tip.hidden = true;
 
-    root.append(style, bubble, formLayer, toastEl);
+    root.append(style, bubble, formLayer, toastEl, tip);
     document.documentElement.append(host);
-    ui = { host, root, bubble, formLayer, toast: toastEl, form: null };
+    ui = { host, root, bubble, formLayer, toast: toastEl, tip, form: null };
     return ui;
   }
 
@@ -285,6 +326,225 @@
   document.addEventListener('mouseup', onMouseUp, true);
   document.addEventListener('selectionchange', onSelectionChange);
   window.addEventListener('scroll', hideBubble, { capture: true, passive: true });
+  window.addEventListener('scroll', () => hideTip(), { capture: true, passive: true });
+
+  /* ---------- highlighting saved words (and harder words) on the page ---------- */
+
+  const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'SVG', 'CANVAS', 'IFRAME', 'TEMPLATE', 'LINGOLENS-ROOT', 'VOCABTUBE-ROOT']);
+  const MAX_CHARS_PER_SCAN = 400_000;
+  const LEVEL_NAMES = ['B1', 'B2', 'C1', 'C2'];
+  const highlighter = {
+    on: false,
+    vocab: null,
+    index: null, // { byKey, phraseIndex }
+    marks: new Map(), // Text node -> [{ range, key } or { range, level }]
+    pending: new Set(),
+    observer: null,
+    scanTimer: 0,
+    drawFrame: 0,
+    tipFrame: 0,
+    lastMouse: null,
+    style: null,
+  };
+  const highlightsSupported = () => !!globalThis.CSS?.highlights && typeof globalThis.Highlight === 'function';
+
+  function updateHighlighting() {
+    const wanted = !!settings.webHighlight && siteAllowed() && highlightsSupported() && isAlive();
+    if (wanted && !highlighter.on) startHighlighting();
+    else if (!wanted && highlighter.on) stopHighlighting();
+  }
+
+  async function startHighlighting() {
+    highlighter.on = true;
+    if (!highlighter.vocab) highlighter.vocab = (await chrome.storage.local.get('vocab').catch(() => ({}))).vocab || null;
+    if (!highlighter.on) return;
+    highlighter.style ??= Object.assign(document.createElement('style'), { textContent: HIGHLIGHT_CSS });
+    (document.head || document.documentElement).append(highlighter.style);
+    highlighter.observer = new MutationObserver(onMutations);
+    highlighter.observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    document.addEventListener('mousemove', onHighlightMouseMove, { passive: true });
+    rescanSoon(0);
+  }
+
+  function stopHighlighting() {
+    highlighter.on = false;
+    highlighter.observer?.disconnect();
+    highlighter.observer = null;
+    highlighter.pending.clear();
+    highlighter.marks.clear();
+    clearTimeout(highlighter.scanTimer);
+    document.removeEventListener('mousemove', onHighlightMouseMove);
+    highlighter.style?.remove();
+    if (highlightsSupported()) {
+      for (const name of ['learning', 'known', ...LEVEL_NAMES.map((l) => l.toLowerCase())]) CSS.highlights.delete(`lingolens-${name}`);
+    }
+    hideTip();
+  }
+
+  function currentIndex() {
+    if (!highlighter.index) {
+      const { byKey, phraseIndex } = globalThis.LV.buildTermIndex(highlighter.vocab?.entries || []);
+      highlighter.index = { byKey, phraseIndex };
+    }
+    return highlighter.index;
+  }
+
+  /** Scans the whole page again soon (after the words or the level setting changed). */
+  function rescanSoon(delay = 300) {
+    highlighter.marks.clear();
+    highlighter.pending.clear();
+    if (document.body) highlighter.pending.add(document.body);
+    scheduleScan(delay);
+  }
+
+  function scheduleScan(delay = 400) {
+    clearTimeout(highlighter.scanTimer);
+    highlighter.scanTimer = setTimeout(() => {
+      const run = () => scanPending();
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1000 });
+      else run();
+    }, delay);
+  }
+
+  function onMutations(records) {
+    if (!isAlive()) return retire();
+    for (const record of records) {
+      if (record.type === 'characterData') highlighter.pending.add(record.target);
+      for (const node of record.addedNodes) {
+        if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE) highlighter.pending.add(node);
+      }
+    }
+    if (highlighter.pending.size) scheduleScan();
+  }
+
+  function acceptText(node) {
+    const parent = node.parentElement;
+    if (!parent || !/\p{L}{2}/u.test(node.data)) return false;
+    for (let el = parent; el; el = el.parentElement) {
+      if (SKIP_TAGS.has(el.nodeName.toUpperCase())) return false;
+      if (el.isContentEditable) return false;
+    }
+    return true;
+  }
+
+  function scanPending() {
+    if (!highlighter.on) return;
+    const roots = [...highlighter.pending].filter((node) => node.isConnected);
+    highlighter.pending.clear();
+    const { phraseIndex } = currentIndex();
+    const from = settings.levelMarks;
+    const levels = from ? globalThis.LVLevels : null;
+    let chars = 0;
+    for (const rootNode of roots) {
+      const texts = [];
+      if (rootNode.nodeType === Node.TEXT_NODE) texts.push(rootNode);
+      else {
+        const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node);
+      }
+      for (const node of texts) {
+        if (chars > MAX_CHARS_PER_SCAN) break;
+        if (!acceptText(node)) {
+          highlighter.marks.delete(node);
+          continue;
+        }
+        chars += node.data.length;
+        const found = [];
+        const saved = globalThis.LV.findKnownTerms(node.data, phraseIndex);
+        for (const match of saved) found.push({ range: rangeIn(node, match.start, match.end), key: match.key });
+        if (levels) {
+          for (const mark of levels.levelMarks(node.data, from)) {
+            if (saved.some((m) => mark.start < m.end && m.start < mark.end)) continue;
+            found.push({ range: rangeIn(node, mark.start, mark.end), level: mark.level });
+          }
+        }
+        if (found.length) highlighter.marks.set(node, found);
+        else highlighter.marks.delete(node);
+      }
+    }
+    drawSoon();
+  }
+
+  function rangeIn(node, start, end) {
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    return range;
+  }
+
+  function drawSoon() {
+    if (!highlighter.drawFrame) highlighter.drawFrame = requestAnimationFrame(drawHighlights);
+  }
+
+  function drawHighlights() {
+    highlighter.drawFrame = 0;
+    if (!highlighter.on) return;
+    const { byKey } = currentIndex();
+    const groups = { learning: [], known: [], b1: [], b2: [], c1: [], c2: [] };
+    for (const [node, list] of highlighter.marks) {
+      if (!node.isConnected) {
+        highlighter.marks.delete(node);
+        continue;
+      }
+      for (const mark of list) {
+        if (mark.level) groups[mark.level.toLowerCase()]?.push(mark.range);
+        else groups[byKey.get(mark.key)?.status === 'known' ? 'known' : 'learning'].push(mark.range);
+      }
+    }
+    for (const [name, ranges] of Object.entries(groups)) CSS.highlights.set(`lingolens-${name}`, new Highlight(...ranges));
+  }
+
+  /* Hovering a highlighted word shows its saved meaning, or its level. */
+  function onHighlightMouseMove(event) {
+    highlighter.lastMouse = event;
+    if (!highlighter.tipFrame) {
+      highlighter.tipFrame = requestAnimationFrame(() => {
+        highlighter.tipFrame = 0;
+        updateTip(highlighter.lastMouse);
+      });
+    }
+  }
+
+  function hideTip() {
+    if (ui?.tip) ui.tip.hidden = true;
+  }
+
+  function updateTip(event) {
+    if (!highlighter.on || event.buttons || (ui?.form && ui.form.isOpen?.())) return hideTip();
+    const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+    const node = caret?.startContainer;
+    const list = node && highlighter.marks.get(node);
+    if (!list) return hideTip();
+    let hit = null;
+    let rect = null;
+    for (const mark of list) {
+      if (caret.startOffset < mark.range.startOffset || caret.startOffset > mark.range.endOffset) continue;
+      rect = [...mark.range.getClientRects()].find((r) => event.clientX >= r.left - 2 && event.clientX <= r.right + 2 && event.clientY >= r.top - 2 && event.clientY <= r.bottom + 2);
+      if (rect) {
+        hit = mark;
+        break;
+      }
+    }
+    if (!hit) return hideTip();
+    const { tip } = ensureUi();
+    const text = (tag, className, value) => Object.assign(document.createElement(tag), { className, textContent: value });
+    const head = text('div', 'tip-head', '');
+    if (hit.key) {
+      const entry = currentIndex().byKey.get(hit.key);
+      if (!entry) return hideTip();
+      head.append(text('strong', '', entry.word));
+      if (entry.ipa) head.append(text('span', 'tip-sub', entry.ipa));
+      if (entry.type) head.append(text('span', 'tip-sub', entry.type));
+      tip.replaceChildren(head, text('div', '', entry.meaning || 'No meaning saved yet'));
+      if (entry.status === 'known') tip.append(text('div', 'tip-meta', 'Marked as known'));
+    } else {
+      head.append(text('strong', '', hit.range.toString()), text('span', 'tip-sub', globalThis.LVLevels.describeLevel(hit.level)));
+      tip.replaceChildren(head, text('div', 'tip-meta', 'Select it and press the Save button or the shortcut to save it'));
+    }
+    tip.style.left = `${rect.left + rect.width / 2}px`;
+    tip.style.top = `${rect.top - 8}px`;
+    tip.hidden = false;
+  }
 
   /* ---------- clean up after an extension reload or update ----------
    * When LingoLens is reloaded, this copy of the script stays in open tabs but loses its
@@ -306,6 +566,7 @@
     document.removeEventListener('mouseup', onMouseUp, true);
     document.removeEventListener('selectionchange', onSelectionChange);
     window.removeEventListener('scroll', hideBubble, { capture: true });
+    if (highlighter.on) stopHighlighting();
     globalThis.__vocabTubeWeb = false;
     if (explain) ensureUi(); // plain DOM only, no extension files needed
     if (!ui) return;
