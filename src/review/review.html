@@ -48,6 +48,10 @@
       <div id="answer" hidden>
         <div id="card-meaning" class="meaning"></div>
         <ul id="card-examples" class="examples"></ul>
+        <div id="clip" class="clip" hidden>
+          <button id="clip-play" class="btn" type="button" title="Play the moment in the video where you found this word (C)"><span id="clip-label">Watch the clip</span> <kbd>C</kbd></button>
+          <div id="clip-frame" class="clip-frame" hidden></div>
+        </div>
         <a id="card-source" class="source" target="_blank" rel="noopener" hidden>Open where you found it</a>
       </div>
 
@@ -69,7 +73,7 @@
 
     <div id="error" class="error" role="alert" hidden></div>
 
-    <p class="keys muted small">Keys: Space shows the answer, 1 to 4 rate it, K marks the word as known, Z undoes, L reads the word aloud, S lets you say it and checks your pronunciation.</p>
+    <p class="keys muted small">Keys: Space shows the answer, 1 to 4 rate it, K marks the word as known, Z undoes, L reads the word aloud, S lets you say it and checks your pronunciation, C plays the video clip.</p>
   </main>
 
   <script type="module" src="review.js"></script>

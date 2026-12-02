@@ -12,6 +12,7 @@ import { speak } from '../ui/save-form.js';
 import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
 import { buildQueue, describeInterval, isNew, previewIntervals, todayStr } from '../shared/srs.js';
 import { judgeAttempt } from '../shared/speaking.js';
+import { latestClip } from '../shared/clip.js';
 
 const $ = (id) => document.getElementById(id);
 const store = createVocabStore();
@@ -28,6 +29,7 @@ const session = {
   current: null, // key on screen
   revealed: false,
   busy: false,
+  clip: null, // the YouTube moment of the card on screen, see latestClip
   history: [], // for undo: { key, previous, wasNew, counted, requeued }
   done: 0,
   fresh: 0,
@@ -94,6 +96,7 @@ function remaining() {
 
 function next() {
   stopSpeaking();
+  showClip(null);
   session.current = null;
   // Skip words that were deleted from the sheet or marked as known elsewhere during the session.
   while (session.queue.length) {
@@ -139,6 +142,7 @@ function renderCard() {
       )
     )
   );
+  showClip(latestClip(entry.sources));
   const source = [...(entry.sources || [])].reverse().find(isWebLink);
   $('card-source').hidden = !source;
   if (source) $('card-source').href = source;
@@ -181,6 +185,33 @@ async function fillIpa(key) {
   } catch {
     /* No IPA is shown. The card works the same without it. */
   }
+}
+
+/* ---------- the video clip ---------- */
+
+/** Shows the button for the card's clip. The player is only loaded when the learner presses it. */
+function showClip(clip) {
+  session.clip = clip;
+  $('clip').hidden = !clip;
+  $('clip-frame').replaceChildren();
+  $('clip-frame').hidden = true;
+  $('clip-label').textContent = clip ? `Watch the clip at ${clip.label}` : 'Watch the clip';
+}
+
+/** Plays the few seconds around the word, with subtitles. Pressing again plays it from the start. */
+function playClip() {
+  const clip = session.clip;
+  if (!clip || !session.revealed) return;
+  const frame = h('iframe', {
+    src: clip.embedUrl,
+    title: `Video clip at ${clip.label}`,
+    allow: 'autoplay; encrypted-media; picture-in-picture',
+    referrerpolicy: 'strict-origin-when-cross-origin',
+    allowfullscreen: '',
+  });
+  $('clip-frame').replaceChildren(frame);
+  $('clip-frame').hidden = false;
+  $('clip-label').textContent = 'Play the clip again';
 }
 
 /* ---------- saying the word ---------- */
@@ -445,6 +476,7 @@ $('listen-word').addEventListener('click', listenToWord);
 $('card-ipa').addEventListener('click', listenToWord);
 $('speak-word').hidden = !Recognition;
 $('speak-word').addEventListener('click', practiseSpeaking);
+$('clip-play').addEventListener('click', playClip);
 for (const btn of document.querySelectorAll('.rate')) btn.addEventListener('click', () => rate(btn.dataset.rating));
 
 document.addEventListener('keydown', (event) => {
@@ -464,6 +496,8 @@ document.addEventListener('keydown', (event) => {
     say(store.byKey.get(session.current)?.word);
   } else if (key === 's' && session.current && Recognition) {
     practiseSpeaking();
+  } else if (key === 'c' && session.revealed && session.clip) {
+    playClip();
   }
 });
 
