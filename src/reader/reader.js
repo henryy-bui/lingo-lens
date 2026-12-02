@@ -9,6 +9,8 @@
  * the PDF. Ctrl+F searches the whole PDF. Pages can be shown light, sepia or dark, and focus mode
  * hides everything but the page.
  */
+if (window.top !== window) throw new Error('LingoLens Reader does not run inside a frame.');
+
 import '../shared/common.js';
 import '../shared/cefr-data.js';
 import '../shared/levels.js';
@@ -605,7 +607,7 @@ function showPermission(url, origins) {
       h('button', { class: 'btn primary', type: 'button', onclick: () => request(origins) }, isFile ? 'Allow local files' : `Allow for ${url.hostname}`),
       isFile ? null : h('button', { class: 'btn', type: 'button', onclick: () => request(['<all_urls>']) }, 'Allow for all websites')
     ),
-    h('p', { class: 'small' }, h('a', { href: url.href, target: '_blank', rel: 'noopener' }, 'Open it in the Chrome viewer instead'))
+    h('p', { class: 'small' }, h('a', { href: url.href, target: '_blank', rel: 'noopener', onclick: openInChromeViewer }, 'Open it in the Chrome viewer instead'))
   );
 }
 
@@ -634,7 +636,7 @@ function showLoadError(err) {
     h('p', null, message),
     h('div', { class: 'btn-row' },
       doc.url ? h('button', { class: 'btn primary', type: 'button', onclick: () => openUrl(doc.url) }, 'Try again') : null,
-      doc.url ? h('a', { class: 'btn', href: doc.url, target: '_blank', rel: 'noopener' }, 'Open in Chrome viewer') : null,
+      doc.url ? h('a', { class: 'btn', href: doc.url, target: '_blank', rel: 'noopener', onclick: openInChromeViewer }, 'Open in Chrome viewer') : null,
       h('button', { class: 'btn', type: 'button', onclick: () => els.fileInput.click() }, 'Choose a file')
     )
   );
@@ -648,6 +650,35 @@ function fileNameFromUrl(url) {
     return decodeURIComponent(last || url.hostname);
   } catch {
     return last || url.hostname;
+  }
+}
+
+/**
+ * Opens a link in Chrome's own PDF viewer. The background lets this link through, so it is not
+ * sent back to the reader when PDF links open here automatically.
+ */
+function openInChromeViewer(event) {
+  const link = event.currentTarget;
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  chrome.runtime.sendMessage({ type: 'OPEN_IN_CHROME_VIEWER', url: link.href }).then((res) => {
+    if (!res?.ok) window.open(link.href, '_blank', 'noopener');
+  });
+}
+
+/**
+ * The PDF link in ?file=. Links from LingoLens are encoded. Links that Chrome sends here when PDF
+ * links open in the reader are not, so everything after ?file= is the link, including its own query.
+ */
+function fileParam() {
+  const search = location.search;
+  if (!search.startsWith('?file=')) return new URLSearchParams(search).get('file');
+  const raw = search.slice('?file='.length);
+  if (/^(https?|file):\/\//i.test(raw)) return raw;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
   }
 }
 
@@ -665,6 +696,7 @@ async function openUrl(raw) {
   }
   doc.url = url.href;
   els.openOriginal.href = url.href;
+  els.openOriginal.onclick = openInChromeViewer;
   els.openOriginal.hidden = false;
 
   const origins = [url.protocol === 'file:' ? 'file:///*' : `${url.origin}/*`];
@@ -1136,6 +1168,6 @@ function openReview(keys) {
 
 await store.ready;
 const params = new URLSearchParams(location.search);
-if (params.get('file')) openUrl(params.get('file'));
+if (fileParam()) openUrl(fileParam());
 else if (params.get('local')) openLocal(params.get('local'));
 else showEmpty();

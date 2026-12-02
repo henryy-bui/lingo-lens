@@ -92,6 +92,55 @@ async function openFormInPage(tabId, frameId = 0, selectionText = '') {
   if (!res?.ok) throw new Error(res?.error || 'Could not open the form on this page.');
 }
 
+/* ---------- opening PDF links in the reader ---------- */
+
+const PDF_RULE_ID = 1;
+// Links that end in .pdf, with or without a query. The reader reads the whole link after ?file=.
+const PDF_LINK_REGEX = '^https?://[^?#]*\\.[pP][dD][fF](\\?[^#]*)?$';
+
+/** Adds or removes the rule that sends PDF links to the reader, to match the setting. */
+async function syncPdfRule() {
+  try {
+    const { settings } = await chrome.storage.sync.get('settings');
+    const wanted = !!settings?.openPdfInReader && (await chrome.permissions.contains({ origins: ALL_SITES }));
+    const addRules = wanted
+      ? [
+          {
+            id: PDF_RULE_ID,
+            priority: 1,
+            action: { type: 'redirect', redirect: { regexSubstitution: `${chrome.runtime.getURL(READER_PAGE)}?file=\\0` } },
+            condition: { regexFilter: PDF_LINK_REGEX, resourceTypes: ['main_frame'] },
+          },
+        ]
+      : [];
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [PDF_RULE_ID], addRules });
+  } catch (err) {
+    console.warn('[LingoLens] Could not update the PDF link rule:', err);
+  }
+}
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Opens a PDF in Chrome's own viewer. When PDF links open in the reader, a rule for this session
+ * lets this one link through, so the learner's choice is kept until Chrome restarts.
+ */
+async function openInChromeViewer(url, openerTabId) {
+  const rules = await chrome.declarativeNetRequest.getSessionRules();
+  const regexFilter = `^${escapeRegex(url.split('#')[0])}$`;
+  if (!rules.some((rule) => rule.condition.regexFilter === regexFilter)) {
+    const oldest = rules.length >= 50 ? [rules[0].id] : [];
+    const id = Math.max(1, ...rules.map((rule) => rule.id)) + 1;
+    await chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: oldest,
+      addRules: [{ id, priority: 2, action: { type: 'allow' }, condition: { regexFilter, resourceTypes: ['main_frame'] } }],
+    });
+  }
+  let index;
+  if (openerTabId != null) index = (await chrome.tabs.get(openerTabId).catch(() => null))?.index;
+  await chrome.tabs.create({ url, index: index != null ? index + 1 : undefined, openerTabId: openerTabId ?? undefined });
+}
+
 function openSidePanel(tab, selectionText, pageUrl) {
   // sidePanel.open must run straight away, while Chrome still treats this as a user action.
   if (tab?.id != null && tab.id >= 0) chrome.sidePanel.open({ tabId: tab.id }).catch(() => {});
@@ -161,6 +210,7 @@ function syncSoon(delayMs = 4000) {
 
 async function startup() {
   await syncWebScript();
+  await syncPdfRule();
   chrome.alarms.create(DAILY_ALARM, { periodInMinutes: 60 });
   await updateSyncAlarm();
   await updateBadge();
@@ -178,9 +228,12 @@ chrome.runtime.onInstalled.addListener(async () => {
 chrome.runtime.onStartup.addListener(startup);
 chrome.permissions.onAdded.addListener(syncWebScript);
 chrome.permissions.onRemoved.addListener(syncWebScript);
+chrome.permissions.onAdded.addListener(syncPdfRule);
+chrome.permissions.onRemoved.addListener(syncPdfRule);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && changes.settings) {
     syncWebScript();
+    syncPdfRule();
     updateBadge();
   }
   if (area === 'sync' && changes.sheetConfig) updateSyncAlarm();
@@ -354,6 +407,12 @@ const handlers = {
     else await chrome.tabs.create({ url: readerUrl(file) });
     return {};
   },
+
+  async OPEN_IN_CHROME_VIEWER({ url }, sender) {
+    if (!/^(https?|file):/i.test(url || '')) throw new Error('This link cannot be opened.');
+    await openInChromeViewer(url, sender?.tab?.id);
+    return {};
+  },
 };
 
 const IPA_WAIT_MS = 2500;
@@ -425,11 +484,11 @@ function toResponseError(err) {
   return { code: 'UNKNOWN', error: err?.message || String(err) };
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message?.type];
   if (!handler) return false;
   Promise.resolve()
-    .then(() => handler(message))
+    .then(() => handler(message, sender))
     .then(
       (data) => sendResponse({ ok: true, data }),
       (err) => {

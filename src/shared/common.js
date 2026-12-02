@@ -292,6 +292,8 @@
     webButton: false,
     // Highlight saved words (and harder words, with levelMarks) on every website.
     webHighlight: false,
+    // Open links to PDFs in the LingoLens Reader instead of Chrome's own viewer.
+    openPdfInReader: false,
     disabledSites: [],
     newPerDay: 15,
     reviewBadge: true,

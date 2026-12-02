@@ -38,7 +38,8 @@
     "activeTab",
     "scripting",
     "alarms",
-    "offscreen"
+    "offscreen",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "https://sheets.googleapis.com/*",
@@ -84,7 +85,8 @@
     {
       "resources": [
         "src/ui/*",
-        "src/shared/*"
+        "src/shared/*",
+        "src/reader/reader.html"
       ],
       "matches": [
         "<all_urls>"

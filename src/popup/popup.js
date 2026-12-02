@@ -369,7 +369,8 @@ async function updateSettings(patch) {
 }
 
 async function setupWebControls(tab) {
-  const toggles = { webButton: $('web-button'), webHighlight: $('web-highlight') };
+  // All three need access to websites, which Chrome asks for the first time one is turned on.
+  const toggles = { webButton: $('web-button'), webHighlight: $('web-highlight'), openPdfInReader: $('pdf-auto') };
   let hasAccessNow = await chrome.permissions.contains({ origins: ['<all_urls>'] });
   let host = null;
   try {
@@ -383,7 +384,7 @@ async function setupWebControls(tab) {
     const settings = await getSettings();
     for (const [key, toggle] of Object.entries(toggles)) toggle.checked = !!settings[key] && hasAccessNow;
     const disabled = (settings.disabledSites || []).includes(host);
-    $('site-row').hidden = !Object.values(toggles).some((t) => t.checked) || !host;
+    $('site-row').hidden = !(toggles.webButton.checked || toggles.webHighlight.checked) || !host;
     $('site-text').textContent = disabled ? `Turned off on ${host}` : `Working on ${host}`;
     $('site-toggle').textContent = disabled ? 'Turn on here' : 'Turn off here';
   }
@@ -391,6 +392,7 @@ async function setupWebControls(tab) {
   const messages = {
     webButton: ['LingoLens needs access to websites to show the Save button. You can still use the shortcut or the right click menu without it.', 'Done. Reload any open tabs to see the Save button there.'],
     webHighlight: ['LingoLens needs access to websites to highlight your words there.', 'Done. Reload any open tabs to see your words highlighted there.'],
+    openPdfInReader: ['LingoLens needs access to websites to open their PDFs in the reader.', 'Done. PDF links now open in the LingoLens Reader. The reader menu can still open a PDF in the Chrome viewer.'],
   };
   for (const [key, toggle] of Object.entries(toggles)) {
     toggle.addEventListener('change', async () => {

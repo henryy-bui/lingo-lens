@@ -5,3 +5,9 @@ try {
 } catch {
   /* storage not available: light colours */
 }
+
+/* PDF links can open the reader from any website, so the reader is web accessible. It only runs as a whole tab, never inside another site's frame. */
+if (window.top !== window) {
+  document.documentElement.hidden = true;
+  throw new Error('LingoLens Reader does not run inside a frame.');
+}
