@@ -85,11 +85,13 @@ export function pickIpa(entries, datamuseWord) {
 }
 
 const ipaCache = new Map();
+/* A longer phrase would take too many requests, and is rarely saved as one entry. */
+const MAX_PHRASE_WORDS = 8;
 
-/** The IPA of a word or phrase, for saving with it. '' when no source knows it or the lookup failed. */
-export async function lookupIpa(term) {
-  const clean = String(term ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  if (!clean) return '';
+const tidyTerm = (term) => String(term ?? '').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** The IPA of one dictionary headword (a word, or a phrase the sources list as a whole). */
+async function lookupHeadwordIpa(clean) {
   if (ipaCache.has(clean)) return ipaCache.get(clean);
   const entries = await fetchDictionaryEntries(clean).catch(() => null);
   let ipa = pickIpa(entries);
@@ -103,6 +105,27 @@ export async function lookupIpa(term) {
     ipaCache.set(clean, ipa);
   }
   return ipa;
+}
+
+/**
+ * The IPA of a word, phrasal verb, collocation or idiom, for saving with it. A phrase the sources
+ * know as a whole uses their IPA. Otherwise it is built from the IPA of each word, with a space
+ * between words, as learner dictionaries write phrases ("give up" becomes "ɡɪv ʌp"). Returns ''
+ * when any word is unknown, because a pronunciation with a gap would be misleading.
+ */
+export async function lookupIpa(term) {
+  const clean = tidyTerm(term);
+  if (!clean) return '';
+  const whole = await lookupHeadwordIpa(clean);
+  if (whole || !clean.includes(' ')) return whole;
+
+  const words = clean
+    .split(' ')
+    .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .filter(Boolean);
+  if (words.length < 2 || words.length > MAX_PHRASE_WORDS) return '';
+  const parts = await Promise.all(words.map(lookupHeadwordIpa));
+  return parts.every(Boolean) ? parts.join(' ') : '';
 }
 
 async function fetchDictionary(term) {

@@ -155,6 +155,8 @@ LingoLens reads the headers in row 1 of the tab you connect. One row is one word
 
 The IPA column holds each word's pronunciation in the International Phonetic Alphabet, written between slashes, for example `/rɪˈzɪliənt/`. LingoLens finds it in the Free Dictionary API, or in Datamuse when the dictionary has none.
 
+Phrasal verbs, collocations and idioms get an IPA too, for example `/ɡɪv ʌp/`. When the dictionary lists the phrase as a whole, its IPA is used. Otherwise the IPA of each word is joined with a space between words, the way learner dictionaries write phrases. If any word in the phrase cannot be found, the cell is left empty rather than showing a pronunciation with a gap.
+
 * A new sheet has the IPA column next to Word. A sheet you made before this column existed gets it at the end of row 1 the first time a word is saved with its IPA.
 * LingoLens only fills an empty IPA cell. A pronunciation you type yourself is never replaced.
 * Words saved before LingoLens kept the IPA get it the first time they appear on a review card.
