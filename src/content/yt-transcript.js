@@ -75,7 +75,7 @@
     const list = h('div', { class: 'list' });
     const panel = h(
       'section',
-      { class: 'panel', 'aria-label': 'VocabTube transcript' },
+      { class: 'panel', 'aria-label': 'LingoLens transcript' },
       h('header', { class: 'head' }, h('span', { class: 'title' }, 'Transcript'), transChip, pauseChip, collapseBtn),
       status,
       list,

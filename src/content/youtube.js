@@ -1,5 +1,5 @@
 /*
- * VocabTube add-on for the YouTube player.
+ * LingoLens add-on for the YouTube player.
  *
  * Subtitles come from two places:
  *  1. Timed lines: the full subtitle file the player downloads, handed over by yt-page-hook.js.
@@ -111,9 +111,9 @@
     try {
       res = await chrome.runtime.sendMessage({ type, ...payload });
     } catch {
-      throw Object.assign(new Error('VocabTube was updated. Please reload this YouTube page.'), { code: 'CONTEXT' });
+      throw Object.assign(new Error('LingoLens was updated. Please reload this YouTube page.'), { code: 'CONTEXT' });
     }
-    if (!res) throw new Error('No response from VocabTube. Please reload this page.');
+    if (!res) throw new Error('No response from LingoLens. Please reload this page.');
     if (!res.ok) throw Object.assign(new Error(res.error || 'Something went wrong.'), { code: res.code });
     return res.data;
   }
@@ -209,14 +209,14 @@
     if (key === 'enabled' && !settings.enabled) closeForm();
     if (SETTING_LABELS[key]) toast(`${SETTING_LABELS[key]} ${settings[key] ? 'on' : 'off'}`, 'info');
     if (key === 'dualSubtitles' && settings.dualSubtitles && (settings.meaningLang || 'en') === 'en') {
-      toast('Choose your language in the VocabTube popup to see translated subtitles.', 'info');
+      toast('Choose your language in the LingoLens popup to see translated subtitles.', 'info');
     }
     await saveSettings(settings);
   }
 
   /* ---------- keyboard ----------
    * 1. While the learner types in our form, YouTube must not react to keys such as K, F or Space.
-   * 2. A / S / D / Q / H are VocabTube's learning shortcuts (YouTube does not use them).
+   * 2. A / S / D / Q / H are LingoLens's learning shortcuts (YouTube does not use them).
    *    + and - change the size of our subtitle text, like they do for YouTube's own subtitles.
    * Both listeners are registered at document_start, before YouTube's own listeners. */
 
@@ -267,7 +267,7 @@
   }
 
   function onHookMessage(event) {
-    if (event.source !== window || event.data?.source !== 'vocabtube-hook') return;
+    if (event.source !== window || event.data?.source !== 'lingolens-hook') return;
     if (!isAlive()) return teardown();
     if (event.data.type === 'timedtext') handleTimedtext(String(event.data.url || ''), String(event.data.body || '')).catch(() => {});
     if (event.data.type === 'tracks') useTrackList(event.data).catch(() => {});
@@ -283,7 +283,7 @@
     const video = getVideo();
     if (!video || video.currentTime < 3 || captionsState(player) === 'none') return;
     state.trackRequestFor = state.videoId;
-    window.postMessage({ source: 'vocabtube-content', type: 'get-tracks' }, location.origin);
+    window.postMessage({ source: 'lingolens-content', type: 'get-tracks' }, location.origin);
   }
 
   async function useTrackList({ videoId, tracks }) {
@@ -743,7 +743,7 @@
     ui.button?.remove();
     ui.button = h(
       'button',
-      { class: 'ytp-button lv-toggle', type: 'button', title: 'VocabTube learning bar', 'aria-label': 'VocabTube learning bar' },
+      { class: 'ytp-button lv-toggle', type: 'button', title: 'LingoLens learning bar', 'aria-label': 'LingoLens learning bar' },
       h('svg', { viewBox: '0 0 36 36', width: '100%', height: '100%', 'aria-hidden': 'true' },
         h('rect', { x: 8, y: 10, width: 20, height: 16, rx: 3.5, fill: 'none', stroke: '#fff', 'stroke-width': 2 }),
         h('rect', { x: 12, y: 14.5, width: 12, height: 2.4, rx: 1.2, fill: '#fff', opacity: 0.85 }),
@@ -920,7 +920,7 @@
     if (shared) return Promise.resolve(shared);
     if (!isAlive()) {
       teardown();
-      return Promise.reject(new Error('VocabTube was updated. Please reload this YouTube page.'));
+      return Promise.reject(new Error('LingoLens was updated. Please reload this YouTube page.'));
     }
     if (!sharedLoading) {
       const asset = (path) => chrome.runtime.getURL(path);
@@ -1056,7 +1056,7 @@
     if (usingCues()) {
       const lang = state.settings.meaningLang || 'en';
       if (!state.settings.dualSubtitles) return null;
-      if (lang === 'en') return { text: 'Choose your language in the VocabTube popup to see translations.' };
+      if (lang === 'en') return { text: 'Choose your language in the LingoLens popup to see translations.' };
       if (state.translation.status === 'loading') return { text: 'Translating the transcript' };
       if (state.translation.status === 'failed') return { text: 'Translations are not available for this video right now.' };
       return null;
@@ -1126,7 +1126,7 @@
     }
   }
 
-  /** After an extension reload this copy loses its connection to VocabTube. Remove everything it added. */
+  /** After an extension reload this copy loses its connection to LingoLens. Remove everything it added. */
   let tornDown = false;
   function teardown() {
     if (tornDown) return;

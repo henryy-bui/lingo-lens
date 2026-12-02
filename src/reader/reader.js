@@ -1,8 +1,8 @@
 /*
- * VocabTube Reader: a PDF.js based reader where any word can be saved to the vocabulary sheet.
+ * LingoLens Reader: a PDF.js based reader where any word can be saved to the vocabulary sheet.
  *
  * Double-click a word to open the save form straight away, or select a phrase and press the
- * "Save to VocabTube" bubble. The example is the full sentence around the selection, taken
+ * "Save to LingoLens" bubble. The example is the full sentence around the selection, taken
  * from the page's text layer. Words already in the sheet are highlighted on the page.
  */
 import '../shared/common.js';
@@ -128,6 +128,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowRight' && !event.altKey) viewer.nextPage();
 });
 
+/* Named before the extension became LingoLens. Kept, so the reader still opens each PDF at the page left last time. */
 function pageStorageKey() {
   return `vocabtube-reader-page:${doc.key}`;
 }
@@ -184,7 +185,7 @@ function showEmpty() {
   const input = h('input', { type: 'text', placeholder: 'Paste a link to a PDF', 'aria-label': 'PDF link', autocomplete: 'off' });
   input.addEventListener('keydown', (event) => event.key === 'Enter' && navigateTo(input.value));
   const card = showScreen(
-    h('h1', null, 'Read a PDF with VocabTube'),
+    h('h1', null, 'Read a PDF with LingoLens'),
     h('p', null, 'Open a PDF, then double-click any word, or select a phrase, to save it together with the sentence it came from.'),
     h('div', { class: 'url-row' }, input, h('button', { class: 'btn primary', type: 'button', onclick: () => navigateTo(input.value) }, 'Open')),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => els.fileInput.click() }, 'Choose a PDF on this computer')),
@@ -206,8 +207,8 @@ function showPermission(url, origins) {
     }
   };
   showScreen(
-    h('h1', null, 'Allow VocabTube to open this PDF'),
-    h('p', null, `Chrome needs your permission before VocabTube can read PDFs from ${where}. VocabTube only downloads the PDF you open and never changes the website.`),
+    h('h1', null, 'Allow LingoLens to open this PDF'),
+    h('p', null, `Chrome needs your permission before LingoLens can read PDFs from ${where}. LingoLens only downloads the PDF you open and never changes the website.`),
     h('div', { class: 'btn-row' },
       h('button', { class: 'btn primary', type: 'button', onclick: () => request(origins) }, isFile ? 'Allow local files' : `Allow for ${url.hostname}`),
       isFile ? null : h('button', { class: 'btn', type: 'button', onclick: () => request(['<all_urls>']) }, 'Allow for all websites')
@@ -219,7 +220,7 @@ function showPermission(url, origins) {
 function showFileAccess() {
   showScreen(
     h('h1', null, 'Turn on access to local files'),
-    h('p', null, 'To open PDFs saved on your computer by their file link, please switch on "Allow access to file URLs" on the VocabTube details page, then reload this tab.'),
+    h('p', null, 'To open PDFs saved on your computer by their file link, please switch on "Allow access to file URLs" on the LingoLens details page, then reload this tab.'),
     h('div', { class: 'btn-row' },
       h('button', { class: 'btn primary', type: 'button', onclick: () => chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }) }, 'Open extension settings'),
       h('button', { class: 'btn', type: 'button', onclick: () => els.fileInput.click() }, 'Choose the file instead')
@@ -233,7 +234,7 @@ function showLoadError(err) {
   if (err?.name === 'MissingPDFException' || status === 404) message = 'The PDF could not be found at this link.';
   else if (err?.name === 'InvalidPDFException') message = 'This file does not look like a valid PDF.';
   else if (err?.name === 'PasswordException') message = 'This PDF needs a password to open.';
-  else if (status === 401 || status === 403) message = 'The website did not allow VocabTube to download this PDF. It may require you to sign in. You can open it in the Chrome viewer, download it, and then open the file here.';
+  else if (status === 401 || status === 403) message = 'The website did not allow LingoLens to download this PDF. It may require you to sign in. You can open it in the Chrome viewer, download it, and then open the file here.';
   else if (err?.message) message = `The PDF could not be opened. ${err.message}`;
 
   showScreen(
@@ -268,7 +269,7 @@ async function openUrl(raw) {
   }
   if (!['http:', 'https:', 'file:'].includes(url.protocol)) {
     doc.url = null;
-    return showLoadError(new Error('VocabTube Reader can open http, https and file links.'));
+    return showLoadError(new Error('LingoLens Reader can open http, https and file links.'));
   }
   doc.url = url.href;
   els.openOriginal.href = url.href;
@@ -335,7 +336,7 @@ async function loadDocument(source, info) {
     const title = String(meta?.info?.Title || '').trim() || info.name;
     els.title.textContent = title;
     els.title.title = title;
-    document.title = `${title} | VocabTube Reader`;
+    document.title = `${title} | LingoLens Reader`;
     els.container.focus({ preventScroll: true });
   } catch (err) {
     if (doc.task === task) showLoadError(err);
@@ -410,7 +411,7 @@ function selectionRect(range) {
 
 function showBubble({ rect, term }) {
   const known = term && store.find(term);
-  els.bubble.textContent = !term ? 'Pick a word from this text' : known ? 'Add this example to your sheet' : 'Save to VocabTube';
+  els.bubble.textContent = !term ? 'Pick a word from this text' : known ? 'Add this example to your sheet' : 'Save to LingoLens';
   els.bubble.style.left = `${Math.min(Math.max(rect.left + rect.width / 2, 110), innerWidth - 110)}px`;
   els.bubble.style.top = `${rect.top - 44 < 60 ? rect.bottom + 8 : rect.top - 44}px`;
   els.bubble.hidden = false;

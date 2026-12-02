@@ -18,6 +18,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// The key keeps its folder from before the extension became LingoLens. A new key would change the
+// extension ID, and Google sign in only works for the ID the OAuth client was made for.
 const keyDir = process.env.VOCABTUBE_KEY_DIR || join(homedir(), '.config', 'vocabtube');
 const manifestPath = join(root, 'manifest.json');
 const configPath = join(root, 'src', 'config.js');

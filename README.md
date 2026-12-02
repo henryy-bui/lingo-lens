@@ -1,13 +1,13 @@
-# VocabTube
+# LingoLens
 
-VocabTube is a Chrome extension that helps you learn English while you watch YouTube and read PDFs. It adds a clickable subtitle bar inside the YouTube player and comes with its own PDF reader. When you click a word, or pick a collocation, a small form opens so you can save the word, its meaning, its type and the example sentence straight into your own Google Sheet.
+LingoLens is a Chrome extension that helps you learn English while you watch YouTube and read PDFs. It adds a clickable subtitle bar inside the YouTube player and comes with its own PDF reader. When you click a word, or pick a collocation, a small form opens so you can save the word, its meaning, its type and the example sentence straight into your own Google Sheet.
 
-Your Google Sheet is the vocabulary database. If you save a word that is already in the sheet, VocabTube does not create a second row. It simply adds the new example to the existing row, so each word keeps a growing list of real examples.
+Your Google Sheet is the vocabulary database. If you save a word that is already in the sheet, LingoLens does not create a second row. It simply adds the new example to the existing row, so each word keeps a growing list of real examples.
 
 ## Features
 
 * **Sign in with Google** using the Google account in Chrome.
-* **Paste any Google Sheets link** to use it as your vocabulary list, or let VocabTube create a new sheet for you.
+* **Paste any Google Sheets link** to use it as your vocabulary list, or let LingoLens create a new sheet for you.
 * **Subtitle bar inside the YouTube player** with words you can click, plus arrows to move between lines.
 * **Dual subtitles:** a translation in your language under each line, from YouTube's own auto translation (or Google Translate as a backup).
 * **Transcript panel** next to the video with every line, its time and translation. It follows the video, lets you jump to any line, pick words to save, and copy or download the transcript as .txt or .srt.
@@ -16,13 +16,13 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Pronunciation and sentence translation** in the save form, using your browser's built in voice, or online audio when the browser has no voice of its own.
 * **Pick single words or collocations.** Click one word, drag across several words, or Shift+click to extend the selection.
 * **Smart save form** that fills in the example sentence from the video, suggests meanings and the word type, and shows the pronunciation.
-* **Meanings that fit the sentence.** Words have many senses ("run" a company, "run" every morning). VocabTube reads the sentence where you found the word, works out whether it is used as a verb, noun or adverb, and puts the sense that fits first, in your language. No AI is involved, and the sentence never leaves your browser.
+* **Meanings that fit the sentence.** Words have many senses ("run" a company, "run" every morning). LingoLens reads the sentence where you found the word, works out whether it is used as a verb, noun or adverb, and puts the sense that fits first, in your language. No AI is involved, and the sentence never leaves your browser.
 * **Your own meanings, always.** Type any meaning you like. For a word that is already saved, choose **Edit** to change its meaning or type in the sheet.
 * **No duplicate rows.** Matching ignores letter case and punctuation, so "Give up", "give up" and "give up!" are the same entry. Saving an existing word only adds the example (and the video link) to that row. An example that is already saved is not added twice, and an existing meaning is never overwritten.
 * **Words you already saved are highlighted** in the subtitles. Hover over one to see its meaning.
 * **Comfortable learning:** the video pauses while you pick a word and resumes when you finish. Optional settings let you pause on hover, turn on subtitles automatically and hide YouTube's own subtitles.
-* **VocabTube Reader for PDFs.** Double-click any word, or select a phrase, and the save form opens with the whole sentence already filled in, even when the sentence runs across several lines. Saved words are highlighted on the page, and the source is saved as the PDF link with its page number.
-* **Save from any website.** Select a word and press **Alt+Shift+S**, or right click and choose **Save to VocabTube**. The save form opens right on the page with the sentence filled in. You can also turn on a small **Save to VocabTube** button that appears whenever you select a few words.
+* **LingoLens Reader for PDFs.** Double-click any word, or select a phrase, and the save form opens with the whole sentence already filled in, even when the sentence runs across several lines. Saved words are highlighted on the page, and the source is saved as the PDF link with its page number.
+* **Save from any website.** Select a word and press **Alt+Shift+S**, or right click and choose **Save to LingoLens**. The save form opens right on the page with the sentence filled in. You can also turn on a small **Save to LingoLens** button that appears whenever you select a few words.
 * **Links back to the sentence.** For web pages, the Source column holds a link that opens the page and scrolls to the exact sentence, using Chrome's text fragment links.
 * **Pronunciation saved with every word.** The save form shows the word's pronunciation in the International Phonetic Alphabet (IPA) and saves it in the IPA column of your sheet.
 * **Review with spaced repetition.** A flashcard page shows the words that are due today, each with its IPA so you can practise saying it, and the real sentences you saved. Answer Again, Hard, Good or Easy, and each word comes back just before you would forget it. The number of words to review is shown on the toolbar icon.
@@ -32,9 +32,9 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 
 ## Learning with YouTube
 
-Open any video with subtitles (VocabTube turns them on for you). You get three things:
+Open any video with subtitles (LingoLens turns them on for you). You get three things:
 
-1. **The subtitle bar** on the video shows the current **full sentence** and, under it, the translation in your language. YouTube's auto generated subtitles arrive in short pieces, so VocabTube joins them into complete sentences using the timing of each word (when a track has no punctuation at all, lines are cut at natural pauses instead). Click a word to save it, drag across several words (or Shift+click) for a collocation.
+1. **The subtitle bar** on the video shows the current **full sentence** and, under it, the translation in your language. YouTube's auto generated subtitles arrive in short pieces, so LingoLens joins them into complete sentences using the timing of each word (when a track has no punctuation at all, lines are cut at natural pauses instead). Click a word to save it, drag across several words (or Shift+click) for a collocation.
 2. **The transcript panel** on the right lists every line. Click a time or a line to jump there, click a word to save it, and use **Copy**, **.txt** or **.srt** to export.
 3. **Keyboard shortcuts** for focused practice:
 
@@ -51,21 +51,21 @@ A long sentence is shown over a few short lines (split after a comma where possi
 
 Choose **My language** in the popup to see translations. Pick **English only** if you prefer not to see them. Settings in the popup also let you hide the transcript panel and blur the subtitles until you hover (good for listening practice).
 
-**How it works:** when the YouTube player downloads its subtitle file, a tiny script in the page passes a copy to VocabTube. That gives the full timed transcript without any extra requests to YouTube. Translations come from YouTube's own auto translation of that track, and from Google's public translate service if that is not available. If the player's download is not seen, VocabTube asks the player for its list of subtitle tracks and loads the English one directly. If that also fails, the subtitle bar falls back to the subtitles shown on screen, still joining the pieces into full sentences, and the keys A and D move through the sentences you have already seen.
+**How it works:** when the YouTube player downloads its subtitle file, a tiny script in the page passes a copy to LingoLens. That gives the full timed transcript without any extra requests to YouTube. Translations come from YouTube's own auto translation of that track, and from Google's public translate service if that is not available. If the player's download is not seen, LingoLens asks the player for its list of subtitle tracks and loads the English one directly. If that also fails, the subtitle bar falls back to the subtitles shown on screen, still joining the pieces into full sentences, and the keys A and D move through the sentences you have already seen.
 
-All of this is free. VocabTube does not use paid translation services.
+All of this is free. LingoLens does not use paid translation services.
 
 ## Saving from any website
 
 You can save words from news sites, blogs, documentation, Wikipedia or any other page.
 
 * **Keyboard shortcut:** select a word or phrase and press **Alt+Shift+S**. You can change the shortcut at `chrome://extensions/shortcuts`.
-* **Right click menu:** select text, right click and choose **Save to VocabTube**.
+* **Right click menu:** select text, right click and choose **Save to LingoLens**.
 * **Save button (optional):** in the popup, switch on **Also show a Save button whenever I select a few words on a website**. A small button then appears above any selection of up to eight words. Use **Hide here** in the popup to turn it off on sites where you do not want it.
 
-The form opens on the page, next to your selection. VocabTube finds the full sentence around the word within the same paragraph, so headings, menus and neighbouring paragraphs are never mixed into the example. If you select a whole sentence or more, it becomes the example and you click the word you want inside the form.
+The form opens on the page, next to your selection. LingoLens finds the full sentence around the word within the same paragraph, so headings, menus and neighbouring paragraphs are never mixed into the example. If you select a whole sentence or more, it becomes the example and you click the word you want inside the form.
 
-The shortcut and the right click menu need no extra permission, because Chrome gives the extension access to the current tab only at the moment you use them. The optional Save button needs access to all websites, so Chrome asks for that permission only when you switch the button on. VocabTube never reads pages in the background. It only looks at the text around your selection when you choose to save a word.
+The shortcut and the right click menu need no extra permission, because Chrome gives the extension access to the current tab only at the moment you use them. The optional Save button needs access to all websites, so Chrome asks for that permission only when you switch the button on. LingoLens never reads pages in the background. It only looks at the text around your selection when you choose to save a word.
 
 The extension cannot run on Chrome's own pages (such as `chrome://` pages and the Chrome Web Store). There the right click menu falls back to the side panel.
 
@@ -94,53 +94,53 @@ Each day you get every word that is due, plus a few new words in the order you s
 
 **Known words.** When a word is marked as known, it leaves your reviews, and its highlight in subtitles, transcripts and PDFs becomes a faint dotted line, so it no longer draws your eye. You can also mark a word as known in the save form: click a highlighted word, then **Mark as known**. The same button brings a word back into your reviews.
 
-**Offline and signed out.** Every save and every review answer is stored on your computer first. If Google cannot be reached, or your sign in has expired, VocabTube says so, keeps the change, and tries again every minute (and as soon as you are back online or sign in again). Saved words are highlighted straight away, even before they reach the sheet. The popup shows how many changes are waiting and has a **Sync now** button. Problems that waiting cannot fix, such as a sheet you no longer have edit access to, are shown to you right away instead.
+**Offline and signed out.** Every save and every review answer is stored on your computer first. If Google cannot be reached, or your sign in has expired, LingoLens says so, keeps the change, and tries again every minute (and as soon as you are back online or sign in again). Saved words are highlighted straight away, even before they reach the sheet. The popup shows how many changes are waiting and has a **Sync now** button. Problems that waiting cannot fix, such as a sheet you no longer have edit access to, are shown to you right away instead.
 
 ## Exporting to Anki or CSV
 
 Open the popup, choose a format under **Export**, and press **Download**. By default, words you marked as known are left out; untick the box to include them.
 
-**Anki cards** (`vocabtube-anki-<date>.txt`, for Anki 2.1.55 or newer). In Anki, choose **File**, then **Import**, and pick the file. Anki reads the settings from the file, so there is nothing to map:
+**Anki cards** (`lingolens-anki-<date>.txt`, for Anki 2.1.55 or newer). In Anki, choose **File**, then **Import**, and pick the file. Anki reads the settings from the file, so there is nothing to map:
 
-* Each word becomes a Basic card in a deck called **VocabTube**.
+* Each word becomes a Basic card in a deck called **LingoLens**.
 * The front shows the word, its IPA and its type. The back shows the meaning, every example with the word in bold, and links back to the videos and pages.
-* Cards are tagged `vocabtube`, with the word type (for example `phrasal_verb`) and `known` for known words.
+* Cards are tagged `lingolens`, with the word type (for example `phrasal_verb`) and `known` for known words.
 * Every word has a fixed ID, so when you import a newer export, Anki updates the cards you already have (new examples, edited meanings) and adds only the new words. Your Anki review history is kept.
 
-**CSV spreadsheet** (`vocabtube-<date>.csv`). One row per word with Word, IPA, Meaning, Type, Examples, Sources, Date Added, Status and Next Review. It opens directly in Excel, Numbers, LibreOffice and Google Sheets, with accents and Asian scripts intact. Examples and sources sit on separate lines inside their cells.
+**CSV spreadsheet** (`lingolens-<date>.csv`). One row per word with Word, IPA, Meaning, Type, Examples, Sources, Date Added, Status and Next Review. It opens directly in Excel, Numbers, LibreOffice and Google Sheets, with accents and Asian scripts intact. Examples and sources sit on separate lines inside their cells.
 
-Exports are read fresh from your Google Sheet, so they include every example. If Google cannot be reached, VocabTube exports the words saved on this computer instead and tells you that each word then has only its last few examples.
+Exports are read fresh from your Google Sheet, so they include every example. If Google cannot be reached, LingoLens exports the words saved on this computer instead and tells you that each word then has only its last few examples.
 
 ## Reading PDFs
 
-Chrome does not let extensions add buttons or forms inside its built-in PDF viewer, so VocabTube offers two ways to work with PDFs.
+Chrome does not let extensions add buttons or forms inside its built-in PDF viewer, so LingoLens offers two ways to work with PDFs.
 
-### Option 1: VocabTube Reader (recommended)
+### Option 1: LingoLens Reader (recommended)
 
 The reader is built on [PDF.js](https://github.com/mozilla/pdf.js), the same engine Firefox uses to show PDFs. You can open a PDF in the reader in several ways:
 
-* Click the VocabTube icon while a PDF is open and choose **Open this PDF in the reader**.
-* Right click a link to a PDF and choose **Open PDF in VocabTube Reader**.
-* Right click on an open PDF and choose **Open this PDF in VocabTube Reader** (when Chrome shows the menu for that page).
+* Click the LingoLens icon while a PDF is open and choose **Open this PDF in the reader**.
+* Right click a link to a PDF and choose **Open PDF in LingoLens Reader**.
+* Right click on an open PDF and choose **Open this PDF in LingoLens Reader** (when Chrome shows the menu for that page).
 * Click **Open a PDF** in the popup, then paste a link, choose a file on your computer, or drop a file onto the page.
 
 Inside the reader:
 
 * **Double-click a word** to open the save form straight away. The example is the full sentence around the word.
-* **Select a phrase** (up to eight words) and click the **Save to VocabTube** button that appears.
+* **Select a phrase** (up to eight words) and click the **Save to LingoLens** button that appears.
 * **Select a longer passage** to use it as the example, then click the word you want inside the form.
 * In the form, click or drag across words in the example to change what you save, or click **Edit** to change the sentence.
 * Hover over a highlighted word to see the meaning you saved. The reader also remembers the last page you read in each PDF.
 
-The first time you open a PDF from a website, Chrome asks for permission to read files from that site. Choose **Allow for all websites** if you read PDFs from many places, so you are not asked again. To open PDFs from your computer by their file link, switch on **Allow access to file URLs** on the VocabTube details page in `chrome://extensions`, or simply use **Choose a PDF on this computer**.
+The first time you open a PDF from a website, Chrome asks for permission to read files from that site. Choose **Allow for all websites** if you read PDFs from many places, so you are not asked again. To open PDFs from your computer by their file link, switch on **Allow access to file URLs** on the LingoLens details page in `chrome://extensions`, or simply use **Choose a PDF on this computer**.
 
 ### Option 2: Right click in Chrome's own PDF viewer
 
-If you prefer to stay in Chrome's viewer, select text, right click and choose **Save to VocabTube**. The side panel opens with the save form. Chrome only passes the selected text to extensions, so for the best result select the whole sentence and then click the word you want inside the form. A short selection is saved as the word itself, and you can type or paste the example.
+If you prefer to stay in Chrome's viewer, select text, right click and choose **Save to LingoLens**. The side panel opens with the save form. Chrome only passes the selected text to extensions, so for the best result select the whole sentence and then click the word you want inside the form. A short selection is saved as the word itself, and you can type or paste the example.
 
 ## Sheet format
 
-VocabTube reads the headers in row 1 of the tab you connect. One row is one word or phrase.
+LingoLens reads the headers in row 1 of the tab you connect. One row is one word or phrase.
 
 | Word | IPA | Meaning | Type | Example | Source | Date Added |
 |------|-----|---------|------|---------|--------|------------|
@@ -148,20 +148,20 @@ VocabTube reads the headers in row 1 of the tab you connect. One row is one word
 
 * Each example sits on its own line inside the Example cell, and the matching video links sit in the Source cell.
 * Column order does not matter, and common header names are recognised in English, Vietnamese, Japanese and Korean (for example English, Phiên âm, Nghĩa, Loại từ, Ví dụ, 単語, 発音, 뜻).
-* If the tab is empty, VocabTube writes the headers for you. If some columns are missing, they are added at the end of row 1. Only a Word column is required.
+* If the tab is empty, LingoLens writes the headers for you. If some columns are missing, they are added at the end of row 1. Only a Word column is required.
 * If your link includes `#gid=...`, that tab is used. Otherwise the first tab is used.
 
 ### IPA column
 
-The IPA column holds each word's pronunciation in the International Phonetic Alphabet, written between slashes, for example `/rɪˈzɪliənt/`. VocabTube finds it in the Free Dictionary API, or in Datamuse when the dictionary has none.
+The IPA column holds each word's pronunciation in the International Phonetic Alphabet, written between slashes, for example `/rɪˈzɪliənt/`. LingoLens finds it in the Free Dictionary API, or in Datamuse when the dictionary has none.
 
 * A new sheet has the IPA column next to Word. A sheet you made before this column existed gets it at the end of row 1 the first time a word is saved with its IPA.
-* VocabTube only fills an empty IPA cell. A pronunciation you type yourself is never replaced.
-* Words saved before VocabTube kept the IPA get it the first time they appear on a review card.
+* LingoLens only fills an empty IPA cell. A pronunciation you type yourself is never replaced.
+* Words saved before LingoLens kept the IPA get it the first time they appear on a review card.
 
 ### Review columns
 
-The first time you review a word or mark one as known, VocabTube adds four more columns at the end of row 1:
+The first time you review a word or mark one as known, LingoLens adds four more columns at the end of row 1:
 
 | Status | Next Review | Interval (days) | Ease |
 |--------|-------------|-----------------|------|
@@ -198,11 +198,11 @@ The matching private key is stored outside the project, in `~/.config/vocabtube/
    * While the app is in **Testing** mode, add every Google account that will use the extension under **Test users** (or **Audience**).
 4. Go to **Google Auth Platform > Clients > Create client** (or **APIs & Services > Credentials > Create credentials > OAuth client ID**):
    * Application type: **Web application**.
-   * Name: VocabTube.
+   * Name: LingoLens.
    * Under **Authorized redirect URIs**, add exactly `https://hcadbhcoenancfokdegmepbocbjocife.chromiumapp.org/` (with the slash at the end). Leave **Authorized JavaScript origins** empty.
 5. Click **Create** and copy the client ID, which ends with `.apps.googleusercontent.com`. You do not need the client secret.
 
-Please use the **Web application** type, not **Chrome Extension**. VocabTube signs in through a normal Google sign in window (`chrome.identity.launchWebAuthFlow`), which works whether or not Chrome itself is signed in, and also works in Edge and Brave. A Chrome Extension client fails with "Custom URI scheme is not supported on Chrome apps".
+Please use the **Web application** type, not **Chrome Extension**. LingoLens signs in through a normal Google sign in window (`chrome.identity.launchWebAuthFlow`), which works whether or not Chrome itself is signed in, and also works in Edge and Brave. A Chrome Extension client fails with "Custom URI scheme is not supported on Chrome apps".
 
 ### 3. Add the client ID to the extension
 
@@ -225,19 +225,19 @@ This writes the ID into `src/config.js`. You can also edit that file by hand.
 
 1. Open `chrome://extensions` and switch on **Developer mode**.
 2. Click **Load unpacked** and choose this `vocabtube-extension` folder.
-3. Pin VocabTube to the toolbar, open the popup and click **Sign in with Google**.
+3. Pin LingoLens to the toolbar, open the popup and click **Sign in with Google**.
 4. Paste your Google Sheets link and click **Connect**, or click **Create a new sheet**.
 5. Open any YouTube video (or reload tabs that were already open) and start picking words.
 
 ## How to use it
 
-1. Play a YouTube video. VocabTube turns on subtitles and shows them in its own bar.
+1. Play a YouTube video. LingoLens turns on subtitles and shows them in its own bar.
 2. Click a word, or drag across several words for a collocation. The video pauses and the save form opens.
 3. Check the word, choose a type, pick or type a meaning, and edit the example if you like.
 4. Press **Save word** (or Enter in the word box, or Ctrl+Enter anywhere in the form). Press Esc to close the form.
 5. If the word is already in your sheet, the form tells you so, keeps the saved meaning and type, and the button changes to **Add example**. Choose **Edit** next to "Already in your sheet" if you want to change them.
 
-The VocabTube button in the player controls (next to the settings icon) shows or hides the bar.
+The LingoLens button in the player controls (next to the settings icon) shows or hides the bar.
 
 ## Project structure
 
@@ -256,13 +256,13 @@ src/offscreen/              Hidden page that plays the online pronunciation
 src/content/youtube.js      Subtitle bar and save form inside the YouTube player
 src/content/overlay-styles.js  Styles for the overlay (inside a shadow root)
 src/content/youtube.css     Positions the overlay and hides YouTube's own subtitles
-src/content/yt-page-hook.js Runs in the YouTube page and passes the player's subtitle file to VocabTube
+src/content/yt-page-hook.js Runs in the YouTube page and passes the player's subtitle file to LingoLens
 src/content/yt-transcript.js Transcript panel next to the video
 src/shared/captions.js      Subtitle parsing, line timing, translation alignment, .srt and .txt export
 src/content/web.js          Save button and in-page save form for any website
 src/ui/dom-text.js          Maps a selection on a page to the text of its paragraph
-src/reader/                 VocabTube Reader for PDFs (PDF.js viewer, word picking, highlights)
-src/sidepanel/              Side panel opened by the "Save to VocabTube" right click menu
+src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picking, highlights)
+src/sidepanel/              Side panel opened by the "Save to LingoLens" right click menu
 src/ui/save-form.js         Save form shared by the reader and the side panel
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
 src/popup/                  Sign in, sheet connection, review summary, sync status, PDF shortcuts and settings
@@ -284,27 +284,27 @@ There is no build step and there are no npm dependencies. Node 20 or newer is en
 ```
 npm test          Runs the vocabulary, review, sync and export tests with a fake Google backend
 npm run icons     Redraws the icons
-npm run package   Creates vocabtube.zip for the Chrome Web Store
+npm run package   Creates lingolens.zip for the Chrome Web Store
 ```
 
-After you change any file, click the reload icon on the VocabTube card in `chrome://extensions` and reload the YouTube tab.
+After you change any file, click the reload icon on the LingoLens card in `chrome://extensions` and reload the YouTube tab.
 
 ## Good to know
 
-* **Sign in** opens a normal Google sign in window, so you can use any Google account, whether or not Chrome itself is signed in. Google access tokens last about an hour. VocabTube renews them quietly in the background while you are still signed in to Google in the browser, and asks you to sign in again only if that is no longer possible. It works in Chrome, Edge and Brave (each browser has the same redirect address because the extension ID is fixed).
+* **Sign in** opens a normal Google sign in window, so you can use any Google account, whether or not Chrome itself is signed in. Google access tokens last about an hour. LingoLens renews them quietly in the background while you are still signed in to Google in the browser, and asks you to sign in again only if that is no longer possible. It works in Chrome, Edge and Brave (each browser has the same redirect address because the extension ID is fixed).
 * **Subtitles come from YouTube's player.** If a video has no subtitles, there are no words to pick. Auto generated subtitles work, although they have little punctuation, so you may want to tidy the example before saving.
-* **Meaning suggestions are hints.** English definitions come from Google's dictionary data and the free [Dictionary API](https://dictionaryapi.dev/). VocabTube ranks them for your sentence with simple rules: the words just before the term show whether it is a verb or a noun ("to run", "your address"), and senses that share words with the sentence move up. This picks the right sense most of the time, but not always, so the other senses stay one click away under **more**. The meaning in your language is a machine translation of the chosen definition. Google's translate endpoint is unofficial and may stop working. You can always type your own meaning.
+* **Meaning suggestions are hints.** English definitions come from Google's dictionary data and the free [Dictionary API](https://dictionaryapi.dev/). LingoLens ranks them for your sentence with simple rules: the words just before the term show whether it is a verb or a noun ("to run", "your address"), and senses that share words with the sentence move up. This picks the right sense most of the time, but not always, so the other senses stay one click away under **more**. The meaning in your language is a machine translation of the chosen definition. Google's translate endpoint is unofficial and may stop working. You can always type your own meaning.
 * **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions, and the dictionary definition it chose, to translate it into your language. The sentence is used only inside your browser to choose that definition. When you choose Translate, the example goes to the translation service. When you choose to listen in a browser without a voice of its own, the word or example goes to Google's speech service.
-* **Pronunciation in Brave and other browsers without voices.** Chrome includes Google's voices, so pronunciation works offline. Brave on Linux has no voice unless it is started with `--enable-speech-dispatcher`, so VocabTube plays online audio from Google's public speech endpoint instead, which is unofficial and may stop working. To use the voices on your computer, start Brave with `brave-browser --enable-speech-dispatcher` (or add the flag to the `Exec=` line of its launcher).
+* **Pronunciation in Brave and other browsers without voices.** Chrome includes Google's voices, so pronunciation works offline. Brave on Linux has no voice unless it is started with `--enable-speech-dispatcher`, so LingoLens plays online audio from Google's public speech endpoint instead, which is unofficial and may stop working. To use the voices on your computer, start Brave with `brave-browser --enable-speech-dispatcher` (or add the flag to the `Exec=` line of its launcher).
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
 * **Phrases split across two lines** are saved correctly, but they are not highlighted on the page afterwards.
-* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets VocabTube retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. Chrome does not show a warning for either.
+* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets LingoLens retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. Chrome does not show a warning for either.
 * **Scope:** the `spreadsheets` scope is needed to edit a sheet you paste by link. Google treats it as a sensitive scope, so publishing the extension publicly requires Google's OAuth verification. For personal or team use, Testing mode with test users works well.
 
 ## Ideas for next steps
 
 * Support more video sites (Netflix, Udemy, Coursera) by adding a subtitle reader per site.
 * Colour words by how common they are, using a free word frequency list.
-* An option to open PDF links in the VocabTube Reader automatically.
+* An option to open PDF links in the LingoLens Reader automatically.
 * Highlight saved words on any website, as the PDF reader already does.
 * Recognise word forms such as "running" and "ran" as the word "run".

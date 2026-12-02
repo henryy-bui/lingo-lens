@@ -27,7 +27,7 @@ export function resultMessage(result, fallbackWord) {
       return [`"${word}" already has this example, so nothing changed.`, 'info'];
     case 'queued':
       return result.reason === 'auth'
-        ? [`"${word}" is saved on this computer. Please sign in again from the VocabTube popup, and it will be added to your sheet.`, 'info']
+        ? [`"${word}" is saved on this computer. Please sign in again from the LingoLens popup, and it will be added to your sheet.`, 'info']
         : [`You seem to be offline, so "${word}" is saved on this computer. It will be added to your sheet automatically.`, 'info'];
     default:
       return [`"${word}" is already in your sheet.`, 'info'];
@@ -319,7 +319,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     editMeaning.hidden = !(existing && (existing.meaning || existing.type));
     editMeaning.textContent = s.unlocked ? 'Cancel' : 'Edit';
     if (!store.configured) {
-      setStatus('warn', 'Sign in and connect your sheet in the VocabTube popup first.');
+      setStatus('warn', 'Sign in and connect your sheet in the LingoLens popup first.');
     } else if (existing && s.unlocked) {
       setStatus('exists', 'Editing the saved meaning and type');
       addStatusLinks(editMeaning);

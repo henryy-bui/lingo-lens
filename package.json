@@ -1,5 +1,5 @@
 {
-  "name": "vocabtube-extension",
+  "name": "lingolens-extension",
   "version": "0.1.0",
   "private": true,
   "description": "Chrome extension that saves English vocabulary from YouTube subtitles to your Google Sheet.",
@@ -8,6 +8,6 @@
     "test": "node --test tests/",
     "icons": "node scripts/make-icons.mjs",
     "setup": "node scripts/setup.mjs",
-    "package": "rm -f vocabtube.zip && zip -r vocabtube.zip manifest.json icons src vendor -x '*.DS_Store'"
+    "package": "rm -f lingolens.zip && zip -r lingolens.zip manifest.json icons src vendor -x '*.DS_Store'"
   }
 }

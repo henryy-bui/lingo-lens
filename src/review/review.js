@@ -19,7 +19,7 @@ const store = createVocabStore();
 const AGAIN_GAP = 3;
 /* How many extra new words "Learn more" adds after the daily limit is reached. */
 const EXTRA_NEW = 10;
-/* Words saved before VocabTube kept the IPA, whose IPA was already looked up in this session. */
+/* Words saved before LingoLens kept the IPA, whose IPA was already looked up in this session. */
 const ipaTried = new Set();
 
 const session = {
@@ -165,7 +165,7 @@ function showIpa(ipa) {
 }
 
 /**
- * Words saved before VocabTube kept the IPA have none. It is looked up once and saved to the
+ * Words saved before LingoLens kept the IPA have none. It is looked up once and saved to the
  * sheet in the background, then shown if the same card is still on screen.
  */
 async function fillIpa(key) {
@@ -192,7 +192,7 @@ function reveal() {
 function renderFinished() {
   $('progress').hidden = true;
   if (!store.configured) {
-    notice('Connect your vocabulary sheet', 'Open the VocabTube popup, sign in with Google and connect your Google Sheet. Your saved words will then appear here for review.');
+    notice('Connect your vocabulary sheet', 'Open the LingoLens popup, sign in with Google and connect your Google Sheet. Your saved words will then appear here for review.');
     return;
   }
   if (store.byKey.size === 0) {

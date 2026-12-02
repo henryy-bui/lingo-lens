@@ -347,7 +347,7 @@ export async function connectSheet(input) {
 
 export async function createVocabularySheet() {
   const created = await api.createSpreadsheet({
-    title: 'VocabTube Vocabulary',
+    title: 'LingoLens Vocabulary',
     tabTitle: 'Vocabulary',
     headers: NEW_SHEET_FIELDS.map((f) => DEFAULT_HEADERS[f]),
     columnWidths: COLUMN_WIDTHS,
@@ -391,10 +391,10 @@ export function isTemporaryFailure(err) {
 
 /** A short, friendly reason for the popup, stored with the outbox. */
 export function describeFailure(err) {
-  if (err instanceof AuthError) return { code: 'AUTH', message: 'Please sign in with Google again from the VocabTube popup.' };
-  if (err instanceof TypeError) return { code: 'OFFLINE', message: 'VocabTube could not reach Google. Please check your internet connection.' };
+  if (err instanceof AuthError) return { code: 'AUTH', message: 'Please sign in with Google again from the LingoLens popup.' };
+  if (err instanceof TypeError) return { code: 'OFFLINE', message: 'LingoLens could not reach Google. Please check your internet connection.' };
   if (err instanceof ApiError && (err.status === 429 || err.status >= 500 || err.status === 408)) {
-    return { code: 'BUSY', message: 'Google Sheets is busy right now. VocabTube will try again shortly.' };
+    return { code: 'BUSY', message: 'Google Sheets is busy right now. LingoLens will try again shortly.' };
   }
   if (err instanceof ApiError && err.status === 403) {
     return { code: 'FORBIDDEN', message: 'Your Google account does not have edit access to this spreadsheet.' };
@@ -418,7 +418,7 @@ function cleanInput(input) {
 export function saveEntry(input) {
   return inSheetQueue(async () => {
     const config = await getConfig();
-    if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the VocabTube popup first.');
+    if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the LingoLens popup first.');
     const entry = cleanInput(input);
     if (!normalizeTerm(entry.word)) throw new VocabError('EMPTY', 'Please enter a word or phrase.');
 
@@ -529,7 +529,7 @@ async function doSaveEntry(config, { word, ipa = '', meaning, type, example, sou
  */
 export async function queueReviewUpdate(key, fields) {
   const config = await getConfig();
-  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the VocabTube popup first.');
+  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the LingoLens popup first.');
   const clean = {};
   for (const field of REVIEW_FIELDS) if (field in fields) clean[field] = fields[field] ?? (field === 'interval' || field === 'ease' ? null : '');
   await addToOutbox({ sheetKey: sheetKey(config), kind: 'update', key, fields: clean });
@@ -537,13 +537,13 @@ export async function queueReviewUpdate(key, fields) {
 }
 
 /**
- * Fills in the IPA of a saved word that has none, for words saved before VocabTube kept it.
+ * Fills in the IPA of a saved word that has none, for words saved before LingoLens kept it.
  * Like review answers, the cache changes at once and the sheet is updated by syncOutbox.
  * Returns the cached entry, or null when there was nothing to fill in.
  */
 export async function queueIpaUpdate(key, ipa) {
   const config = await getConfig();
-  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the VocabTube popup first.');
+  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the LingoLens popup first.');
   const clean = formatIpa(ipa);
   if (!clean) return null;
   await addToOutbox({ sheetKey: sheetKey(config), kind: 'update', key, fields: { ipa: clean } });
@@ -640,7 +640,7 @@ export function syncOutbox() {
  */
 export async function readAllEntries() {
   const config = await getConfig();
-  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the VocabTube popup first.');
+  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the LingoLens popup first.');
   const key = sheetKey(config);
   const { items } = await readOutbox();
   try {

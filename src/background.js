@@ -37,13 +37,13 @@ const readerUrl = (file) => chrome.runtime.getURL(READER_PAGE) + (file ? `?file=
 function setupContextMenus() {
   chrome.contextMenus.removeAll(() => {
     const ignoreErrors = () => void chrome.runtime.lastError;
-    chrome.contextMenus.create({ id: 'lv-save-selection', title: 'Save "%s" to VocabTube', contexts: ['selection'] }, ignoreErrors);
+    chrome.contextMenus.create({ id: 'lv-save-selection', title: 'Save "%s" to LingoLens', contexts: ['selection'] }, ignoreErrors);
     chrome.contextMenus.create(
-      { id: 'lv-open-pdf-link', title: 'Open PDF in VocabTube Reader', contexts: ['link'], targetUrlPatterns: PDF_URL_PATTERNS },
+      { id: 'lv-open-pdf-link', title: 'Open PDF in LingoLens Reader', contexts: ['link'], targetUrlPatterns: PDF_URL_PATTERNS },
       ignoreErrors
     );
     chrome.contextMenus.create(
-      { id: 'lv-open-pdf-page', title: 'Open this PDF in VocabTube Reader', contexts: ['page', 'frame'], documentUrlPatterns: PDF_URL_PATTERNS },
+      { id: 'lv-open-pdf-page', title: 'Open this PDF in LingoLens Reader', contexts: ['page', 'frame'], documentUrlPatterns: PDF_URL_PATTERNS },
       ignoreErrors
     );
   });
@@ -51,6 +51,7 @@ function setupContextMenus() {
 
 /* ---------- saving from any website ---------- */
 
+// Named before the extension became LingoLens. Chrome keeps this registration, so a new id would add the script twice.
 const WEB_SCRIPT_ID = 'vocabtube-web';
 const WEB_SCRIPT_FILES = ['src/shared/common.js', 'src/content/web.js'];
 const ALL_SITES = ['<all_urls>'];
@@ -70,7 +71,7 @@ async function syncWebScript() {
       await chrome.scripting.unregisterContentScripts({ ids: [WEB_SCRIPT_ID] });
     }
   } catch (err) {
-    console.warn('[VocabTube] Could not update the website script:', err);
+    console.warn('[LingoLens] Could not update the website script:', err);
   }
 }
 
@@ -99,6 +100,7 @@ function openSidePanel(tab, selectionText, pageUrl) {
 
 /* ---------- review: daily log, toolbar badge and background sync ---------- */
 
+// Named before the extension became LingoLens. Chrome keeps alarms, so new names would leave the old ones running.
 const SYNC_ALARM = 'vocabtube-sync';
 const DAILY_ALARM = 'vocabtube-daily';
 
@@ -132,9 +134,9 @@ async function updateBadge() {
     }
     await chrome.action.setBadgeBackgroundColor({ color: '#4f46e5' });
     await chrome.action.setBadgeText({ text });
-    await chrome.action.setTitle({ title: text ? `VocabTube: ${text} words to review today` : 'VocabTube' });
+    await chrome.action.setTitle({ title: text ? `LingoLens: ${text} words to review today` : 'LingoLens' });
   } catch (err) {
-    console.warn('[VocabTube] Could not update the badge:', err);
+    console.warn('[LingoLens] Could not update the badge:', err);
   }
 }
 
@@ -197,7 +199,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
     openSidePanel(tab, '', tab.url);
     return;
   }
-  openFormInPage(tab.id).catch((err) => console.warn('[VocabTube] Shortcut could not open the form:', err));
+  openFormInPage(tab.id).catch((err) => console.warn('[LingoLens] Shortcut could not open the form:', err));
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -384,7 +386,7 @@ async function speakOnline(text) {
   if (!urls.length) return {};
   await ensureOffscreen();
   const res = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'OFFSCREEN_PLAY', urls }).catch(() => null);
-  if (!res?.ok) throw new Error('VocabTube could not play the pronunciation. Please check your internet connection and try again.');
+  if (!res?.ok) throw new Error('LingoLens could not play the pronunciation. Please check your internet connection and try again.');
   return {};
 }
 
@@ -418,7 +420,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     .then(
       (data) => sendResponse({ ok: true, data }),
       (err) => {
-        console.warn(`[VocabTube] ${message.type} failed:`, err);
+        console.warn(`[LingoLens] ${message.type} failed:`, err);
         sendResponse({ ok: false, ...toResponseError(err) });
       }
     );

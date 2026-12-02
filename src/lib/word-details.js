@@ -282,7 +282,7 @@ export async function describeTerm({ term, context = [], type = '', lang = 'en',
     fetchDictionaryEntries(clean).catch(() => null),
     fetchDatamuse({ sp: clean, md: 'dpr', max: '1' }).catch(() => []),
   ]);
-  if (!google && !dictionary && !datamuseWord) throw new Error('VocabTube could not load the details for this word. Please check your internet connection and try again.');
+  if (!google && !dictionary && !datamuseWord) throw new Error('LingoLens could not load the details for this word. Please check your internet connection and try again.');
 
   let senses = [...googleSenses(google), ...dictionarySenses(dictionary)];
   if (!senses.length) senses = datamuseSenses(datamuseWord);

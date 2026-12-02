@@ -22,7 +22,7 @@ const ACCOUNT_KEY = 'authAccount'; // chrome.storage.local: { email, name, pictu
 const EXPIRY_MARGIN_MS = 60_000;
 const SILENT_TIMEOUT_MS = 10_000;
 
-const SIGN_IN_AGAIN = 'Please sign in with Google from the VocabTube popup.';
+const SIGN_IN_AGAIN = 'Please sign in with Google from the LingoLens popup.';
 
 export class AuthError extends Error {
   constructor(message, detail = '') {
@@ -75,7 +75,7 @@ export function parseRedirect(responseUrl, expectedState, now = Date.now()) {
   if (!accessToken) throw new AuthError('Google did not return an access token. Please try again.', 'no_token');
   const granted = params.get('scope');
   if (granted && !granted.split(' ').includes(SHEETS_SCOPE)) {
-    throw new AuthError('VocabTube needs permission to see and edit your Google Sheets. Please sign in again and tick the Google Sheets box.', 'missing_scope');
+    throw new AuthError('LingoLens needs permission to see and edit your Google Sheets. Please sign in again and tick the Google Sheets box.', 'missing_scope');
   }
   return { accessToken, expiresAt: now + (Number(params.get('expires_in')) || 3600) * 1000 };
 }

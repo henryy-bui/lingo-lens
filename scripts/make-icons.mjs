@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Draws the VocabTube icon (a play button above a subtitle line with one highlighted word)
+ * Draws the LingoLens icon (a play button above a subtitle line with one highlighted word)
  * and writes PNG files at 16, 32, 48 and 128 pixels. No dependencies needed.
  */
 import { deflateSync } from 'node:zlib';

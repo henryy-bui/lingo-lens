@@ -1,5 +1,5 @@
 /*
- * Side panel opened by the "Save to VocabTube" right click menu.
+ * Side panel opened by the "Save to LingoLens" right click menu.
  * Works on any website and in Chrome's built-in PDF viewer, where the extension cannot add its own UI.
  */
 import '../shared/common.js';

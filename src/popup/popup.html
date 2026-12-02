@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VocabTube</title>
+  <title>LingoLens</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header class="top">
     <img src="../../icons/icon-48.png" width="38" height="38" alt="">
     <div>
-      <h1>VocabTube</h1>
+      <h1>LingoLens</h1>
       <p class="sub">Save English words from YouTube to your Google Sheet</p>
     </div>
   </header>
@@ -22,7 +22,7 @@
 
     <section id="signed-out" class="card" hidden>
       <h2>Welcome</h2>
-      <p>Please sign in with your Google account so VocabTube can read and update the Google Sheet you use as your vocabulary list.</p>
+      <p>Please sign in with your Google account so LingoLens can read and update the Google Sheet you use as your vocabulary list.</p>
       <button id="sign-in" class="btn primary block" type="button">Sign in with Google</button>
       <p class="hint">A Google sign in window will open. Choose the account that owns your vocabulary sheet, or that the sheet is shared with as an editor.</p>
     </section>
@@ -80,7 +80,7 @@
             <button id="create-sheet" class="btn small" type="button">Create a new sheet</button>
             <button id="cancel-change" class="btn ghost small" type="button" hidden>Cancel</button>
           </div>
-          <p class="hint">Row 1 should hold the headers. VocabTube looks for Word, Meaning, Type, Example, Source and Date Added, and adds any of these columns that are missing. If your link points to a specific tab, that tab is used.</p>
+          <p class="hint">Row 1 should hold the headers. LingoLens looks for Word, Meaning, Type, Example, Source and Date Added, and adds any of these columns that are missing. If your link points to a specific tab, that tab is used.</p>
         </form>
       </div>
 
@@ -109,7 +109,7 @@
 
     <section class="card">
       <h2>Any website</h2>
-      <p class="small">Select a word on any page, then press <kbd id="shortcut">Alt+Shift+S</kbd> or right click and choose <strong>Save to VocabTube</strong>. The save form opens right on the page.</p>
+      <p class="small">Select a word on any page, then press <kbd id="shortcut">Alt+Shift+S</kbd> or right click and choose <strong>Save to LingoLens</strong>. The save form opens right on the page.</p>
       <label class="toggle"><input type="checkbox" id="web-button"><span>Also show a Save button whenever I select a few words on a website</span></label>
       <div id="site-row" class="site-row" hidden>
         <span id="site-text" class="muted small"></span>
@@ -120,7 +120,7 @@
 
     <section class="card">
       <h2>Reading PDFs</h2>
-      <p class="small">Open a PDF in the VocabTube Reader, then double-click any word to save it together with its sentence.</p>
+      <p class="small">Open a PDF in the LingoLens Reader, then double-click any word to save it together with its sentence.</p>
       <div class="actions">
         <button id="open-current-pdf" class="btn primary small" type="button" hidden>Open this PDF in the reader</button>
         <button id="open-reader" class="btn small" type="button">Open a PDF</button>

@@ -101,13 +101,13 @@ export function ankiBack(entry) {
 }
 
 export function ankiTags(entry) {
-  const tags = ['vocabtube'];
+  const tags = ['lingolens'];
   if (entry.type) tags.push(entry.type.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '_'));
   if (entry.status === 'known') tags.push('known');
   return tags.join(' ');
 }
 
-export function toAnki(entries, { deck = 'VocabTube' } = {}) {
+export function toAnki(entries, { deck = 'LingoLens' } = {}) {
   const header = ['#separator:tab', '#html:true', '#notetype:Basic', `#deck:${deck.replace(/[\r\n]/g, ' ')}`, '#guid column:1', '#tags column:4'];
   const lines = entries.map((e) => [stableGuid(e.key), ankiFront(e), ankiBack(e), ankiTags(e)].map(ankiField).join('\t'));
   return `${[...header, ...lines].join('\n')}\n`;
@@ -122,5 +122,5 @@ export function selectForExport(entries, { skipKnown = false } = {}) {
 export function exportFileName(format, date = new Date()) {
   const pad = (n) => String(n).padStart(2, '0');
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  return format === 'anki' ? `vocabtube-anki-${day}.txt` : `vocabtube-${day}.csv`;
+  return format === 'anki' ? `lingolens-anki-${day}.txt` : `lingolens-${day}.csv`;
 }

@@ -37,7 +37,7 @@
   const MAX_IPA_LENGTH = 120;
 
   /**
-   * The International Phonetic Alphabet as VocabTube saves it: one line between slashes, such as
+   * The International Phonetic Alphabet as LingoLens saves it: one line between slashes, such as
    * "/həˈləʊ/". Accepts it with or without slashes or brackets. Returns '' for empty input.
    */
   function formatIpa(text) {

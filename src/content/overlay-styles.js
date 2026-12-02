@@ -1,5 +1,5 @@
 /*
- * Styles for the VocabTube overlay inside the YouTube player. They live inside a shadow root
+ * Styles for the LingoLens overlay inside the YouTube player. They live inside a shadow root
  * so YouTube's CSS cannot affect them. The save form's own styles (src/ui/save-form.css) are
  * added to the same shadow root when the form is first opened.
  */

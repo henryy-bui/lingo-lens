@@ -2,8 +2,8 @@
  * Runs in YouTube's own page context (manifest "world": "MAIN") at document_start.
  *
  * When the YouTube player downloads a subtitle file (/api/timedtext), this hands a copy of the
- * response to the VocabTube content script with window.postMessage. Reusing the player's own
- * request means VocabTube gets the full timed transcript without building its own signed request.
+ * response to the LingoLens content script with window.postMessage. Reusing the player's own
+ * request means LingoLens gets the full timed transcript without building its own signed request.
  * Nothing is changed: every request and response passes through untouched.
  */
 (() => {
@@ -14,15 +14,15 @@
 
   const post = (url, body) => {
     try {
-      window.postMessage({ source: 'vocabtube-hook', type: 'timedtext', url: new URL(url, location.href).href, body }, location.origin);
+      window.postMessage({ source: 'lingolens-hook', type: 'timedtext', url: new URL(url, location.href).href, body }, location.origin);
     } catch {
       /* never break the page */
     }
   };
 
-  // On request from VocabTube, share the list of subtitle tracks the player knows about.
+  // On request from LingoLens, share the list of subtitle tracks the player knows about.
   window.addEventListener('message', (event) => {
-    if (event.source !== window || event.data?.source !== 'vocabtube-content' || event.data.type !== 'get-tracks') return;
+    if (event.source !== window || event.data?.source !== 'lingolens-content' || event.data.type !== 'get-tracks') return;
     let videoId = null;
     let tracks = [];
     try {
@@ -36,7 +36,7 @@
     } catch {
       /* never break the page */
     }
-    window.postMessage({ source: 'vocabtube-hook', type: 'tracks', videoId, tracks }, location.origin);
+    window.postMessage({ source: 'lingolens-hook', type: 'tracks', videoId, tracks }, location.origin);
   });
 
   const originalFetch = window.fetch;

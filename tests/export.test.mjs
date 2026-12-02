@@ -34,14 +34,14 @@ test('CSV cells that look like formulas are neutralised', () => {
 test('Anki file has import headers, one line per note and tab free fields', () => {
   const text = toAnki([giveUp, known]);
   const lines = text.trimEnd().split('\n');
-  assert.deepEqual(lines.slice(0, 6), ['#separator:tab', '#html:true', '#notetype:Basic', '#deck:VocabTube', '#guid column:1', '#tags column:4']);
+  assert.deepEqual(lines.slice(0, 6), ['#separator:tab', '#html:true', '#notetype:Basic', '#deck:LingoLens', '#guid column:1', '#tags column:4']);
   assert.equal(lines.length, 8);
   const fields = lines[6].split('\t');
   assert.equal(fields.length, 4);
   assert.equal(fields[0], stableGuid('give up'));
   assert.equal(fields[1], 'give up<br>/ɡɪv ʌp/<br><small><i>phrasal verb</i></small>');
-  assert.equal(fields[3], 'vocabtube phrasal_verb');
-  assert.equal(lines[7].split('\t')[3], 'vocabtube noun known');
+  assert.equal(fields[3], 'lingolens phrasal_verb');
+  assert.equal(lines[7].split('\t')[3], 'lingolens noun known');
 });
 
 test('Anki back shows the meaning, bold examples and source links, safely escaped', () => {
@@ -62,6 +62,6 @@ test('GUIDs are stable per word and differ between words', () => {
 test('known words can be left out, and words keep the sheet order', () => {
   assert.deepEqual(selectForExport([giveUp, known]).map((e) => e.word), ['apple', 'give up']);
   assert.deepEqual(selectForExport([giveUp, known], { skipKnown: true }).map((e) => e.word), ['give up']);
-  assert.equal(exportFileName('anki', new Date(2026, 10, 27)), 'vocabtube-anki-2026-11-27.txt');
-  assert.equal(exportFileName('csv', new Date(2026, 10, 27)), 'vocabtube-2026-11-27.csv');
+  assert.equal(exportFileName('anki', new Date(2026, 10, 27)), 'lingolens-anki-2026-11-27.txt');
+  assert.equal(exportFileName('csv', new Date(2026, 10, 27)), 'lingolens-2026-11-27.csv');
 });

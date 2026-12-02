@@ -7,7 +7,7 @@ node_modules/
 *.crx
 
 # Build output
-vocabtube.zip
+lingolens.zip
 *.zip
 dist/
 

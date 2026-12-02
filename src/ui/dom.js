@@ -38,9 +38,9 @@ export async function send(type, payload = {}) {
   try {
     res = await chrome.runtime.sendMessage({ type, ...payload });
   } catch {
-    throw Object.assign(new Error('VocabTube was updated. Please reload this page.'), { code: 'CONTEXT' });
+    throw Object.assign(new Error('LingoLens was updated. Please reload this page.'), { code: 'CONTEXT' });
   }
-  if (!res) throw new Error('No response from VocabTube. Please reload this page.');
+  if (!res) throw new Error('No response from LingoLens. Please reload this page.');
   if (!res.ok) throw Object.assign(new Error(res.error || 'Something went wrong.'), { code: res.code });
   return res.data;
 }

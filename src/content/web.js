@@ -1,5 +1,5 @@
 /*
- * VocabTube on any website.
+ * LingoLens on any website.
  *
  * This script is injected in two ways:
  *  1. On demand, when the learner uses the right click menu or the keyboard shortcut. Chrome's
@@ -106,7 +106,7 @@
       if (!ui.host.isConnected) document.documentElement.append(ui.host);
       return ui;
     }
-    const host = document.createElement('vocabtube-root');
+    const host = document.createElement('lingolens-root');
     host.style.cssText =
       'all: initial !important; position: fixed !important; top: 0 !important; left: 0 !important; width: 0 !important; height: 0 !important; z-index: 2147483647 !important; display: block !important;';
     // Keep clicks inside our UI away from the page's own handlers (menus that close, focus traps).
@@ -121,7 +121,7 @@
     bubble.type = 'button';
     bubble.className = 'bubble';
     bubble.hidden = true;
-    bubble.append(logoIcon(), document.createTextNode('Save to VocabTube'));
+    bubble.append(logoIcon(), document.createTextNode('Save to LingoLens'));
     bubble.addEventListener('mousedown', (event) => event.preventDefault());
     bubble.addEventListener('click', () => {
       if (!isAlive()) return retire(true);
@@ -287,7 +287,7 @@
   window.addEventListener('scroll', hideBubble, { capture: true, passive: true });
 
   /* ---------- clean up after an extension reload or update ----------
-   * When VocabTube is reloaded, this copy of the script stays in open tabs but loses its
+   * When LingoLens is reloaded, this copy of the script stays in open tabs but loses its
    * connection to the extension (it can no longer load files or save words). It then removes
    * itself, so it never shows a button that cannot work. A fresh copy takes over next time. */
 
@@ -315,7 +315,7 @@
     }
     // Plain text only: the extension's files cannot be loaded any more.
     ui.bubble.hidden = true;
-    ui.toast.textContent = 'VocabTube was updated. Please reload this page to keep saving words here.';
+    ui.toast.textContent = 'LingoLens was updated. Please reload this page to keep saving words here.';
     ui.toast.className = 'toast info';
     ui.toast.hidden = false;
     setTimeout(() => ui.host.remove(), 5000);

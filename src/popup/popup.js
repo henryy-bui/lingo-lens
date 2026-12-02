@@ -158,7 +158,7 @@ async function renderSync() {
   if (card.hidden) return;
 
   $('sync-text').textContent = mine
-    ? `${plural(mine, 'change')} saved on this computer ${mine === 1 ? 'is' : 'are'} waiting to be added to your sheet. VocabTube keeps trying in the background.`
+    ? `${plural(mine, 'change')} saved on this computer ${mine === 1 ? 'is' : 'are'} waiting to be added to your sheet. LingoLens keeps trying in the background.`
     : '';
   $('sync-text').hidden = !mine;
   $('sync-now').parentElement.hidden = !mine;
@@ -173,7 +173,7 @@ async function renderSync() {
 /* ---------- export ---------- */
 
 const EXPORT_HINTS = {
-  anki: 'In Anki, choose File, then Import, and pick the downloaded file. The cards go into a deck called VocabTube. Importing a newer export later updates the same cards instead of adding copies.',
+  anki: 'In Anki, choose File, then Import, and pick the downloaded file. The cards go into a deck called LingoLens. Importing a newer export later updates the same cards instead of adding copies.',
   csv: 'Each word is one row. Examples and sources are kept on separate lines inside their cells.',
 };
 
@@ -248,7 +248,7 @@ function bindEvents() {
         const { profile, reset } = await send('SIGN_IN');
         showMessage(
           reset
-            ? `Signed in as ${profile.email}. The sheet and words from the previous account were cleared from VocabTube. They are still in that account's Google Sheet.`
+            ? `Signed in as ${profile.email}. The sheet and words from the previous account were cleared from LingoLens. They are still in that account's Google Sheet.`
             : ''
         );
         await renderAll();
@@ -395,7 +395,7 @@ async function setupWebControls(tab) {
       hasAccessNow = await chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
       if (!hasAccessNow) {
         toggle.checked = false;
-        showMessage('VocabTube needs access to websites to show the Save button. You can still use the shortcut or the right click menu without it.', 'info');
+        showMessage('LingoLens needs access to websites to show the Save button. You can still use the shortcut or the right click menu without it.', 'info');
         return;
       }
       showMessage('Done. Reload any open tabs to see the Save button there.', 'success');
