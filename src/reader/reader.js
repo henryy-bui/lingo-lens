@@ -721,6 +721,13 @@ async function openFile(file, { stored = false } = {}) {
   if (opened) history.replaceState(null, '', stored || opened.stored ? `${location.pathname}?local=${encodeURIComponent(key)}` : location.pathname);
 }
 
+/** The sample article from the welcome page, opened like a file from this computer. */
+async function openSample() {
+  const res = await fetch(chrome.runtime.getURL('src/welcome/sample.pdf'));
+  const blob = await res.blob();
+  await openFile(new File([blob], 'LingoLens sample.pdf', { type: 'application/pdf' }));
+}
+
 async function openLocal(id) {
   const file = await loadLocalFile(id);
   if (file) return openFile(file, { stored: true });
@@ -1171,4 +1178,5 @@ await store.ready;
 const params = new URLSearchParams(location.search);
 if (fileParam()) openUrl(fileParam());
 else if (params.get('local')) openLocal(params.get('local'));
+else if (params.get('sample')) openSample();
 else showEmpty();

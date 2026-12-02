@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to LingoLens</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="welcome.css">
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <img src="../../icons/icon-128.png" width="64" height="64" alt="">
+      <div>
+        <h1>Welcome to LingoLens</h1>
+        <p>Save the English words you meet on YouTube, in PDFs and on any website, each with the sentence it came from, into your own Google Sheet. Then review them for a few minutes a day.</p>
+      </div>
+    </header>
+
+    <div id="message" class="message" role="status" hidden></div>
+
+    <ol class="steps">
+      <li class="step" id="step-sign-in">
+        <div class="step-head"><span class="num" aria-hidden="true">1</span><h2>Sign in with Google</h2><span class="done-mark" hidden>Done</span></div>
+        <div class="step-body">
+          <p>LingoLens keeps your words in a Google Sheet that belongs to you. It can only open the sheets it creates and the ones you choose for it, never the rest of your Google Drive.</p>
+          <div class="actions"><button id="sign-in" class="btn primary" type="button">Sign in with Google</button></div>
+          <p id="signed-in-as" class="status" hidden></p>
+        </div>
+      </li>
+
+      <li class="step" id="step-sheet">
+        <div class="step-head"><span class="num" aria-hidden="true">2</span><h2>Choose where to keep your words</h2><span class="done-mark" hidden>Done</span></div>
+        <div class="step-body">
+          <p>Most people start with a new sheet. If you already keep a word list in Google Sheets, LingoLens can use that one and keeps its columns as they are.</p>
+          <div class="actions">
+            <button id="create-sheet" class="btn primary" type="button" disabled>Create a new sheet for me</button>
+            <button id="pick-sheet" class="btn" type="button" disabled>Use a sheet I already have</button>
+          </div>
+          <p id="sheet-status" class="status" hidden></p>
+        </div>
+      </li>
+
+      <li class="step" id="step-language">
+        <div class="step-head"><span class="num" aria-hidden="true">3</span><h2>Choose your language</h2></div>
+        <div class="step-body">
+          <p>LingoLens suggests meanings in this language and can show a translation under YouTube subtitles. You can change it later in the popup.</p>
+          <select id="language" class="input" aria-label="My language">
+            <option value="en">English only (no translations)</option>
+            <option value="vi">Vietnamese</option>
+            <option value="ja">Japanese</option>
+            <option value="ko">Korean</option>
+            <option value="zh-CN">Chinese (Simplified)</option>
+            <option value="th">Thai</option>
+            <option value="id">Indonesian</option>
+            <option value="es">Spanish</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+            <option value="pt">Portuguese</option>
+          </select>
+        </div>
+      </li>
+
+      <li class="step" id="step-try">
+        <div class="step-head"><span class="num" aria-hidden="true">4</span><h2>Try it</h2></div>
+        <div class="step-body">
+          <div class="tries">
+            <div class="try">
+              <h3>A PDF</h3>
+              <p>Open a short sample article and double-click any word to save it with its sentence.</p>
+              <button id="open-sample" class="btn" type="button">Open the sample PDF</button>
+            </div>
+            <div class="try">
+              <h3>A YouTube video</h3>
+              <p>Pick any video with subtitles. Click a word in the LingoLens bar under the video to save it.</p>
+              <a class="btn" href="https://www.youtube.com/results?search_query=ted+talk&amp;sp=EgIoAQ%253D%253D" target="_blank" rel="noopener">Find a video with subtitles</a>
+            </div>
+            <div class="try">
+              <h3>Any website</h3>
+              <p>Select a word on a page, then press <kbd id="shortcut">Alt+Shift+S</kbd> or right click and choose Save to LingoLens.</p>
+            </div>
+          </div>
+          <p class="tip">Tip: pin LingoLens to the toolbar so it is always one click away. Click the puzzle piece at the top right of Chrome, then the pin next to LingoLens.</p>
+        </div>
+      </li>
+    </ol>
+
+    <footer class="foot">
+      <a href="../help/help.html">Help and backup</a>
+      <a href="../progress/progress.html">My progress</a>
+    </footer>
+  </main>
+
+  <script type="module" src="welcome.js"></script>
+</body>
+</html>

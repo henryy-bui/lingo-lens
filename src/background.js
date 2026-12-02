@@ -278,8 +278,10 @@ async function startup() {
   syncSoon(1000);
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   setupContextMenus();
+  // The welcome page opens once, on a new install, not after updates.
+  if (details?.reason === 'install') chrome.tabs.create({ url: chrome.runtime.getURL('src/welcome/welcome.html') }).catch(() => {});
   const { settings } = await chrome.storage.sync.get('settings');
   await chrome.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...(settings || {}) } });
   // Meanings from Claude in Amazon Bedrock were removed. Delete any API key an earlier version stored.
