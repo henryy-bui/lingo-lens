@@ -1,5 +1,7 @@
 /*
  * Review page: flashcards for the words in the learner's sheet, scheduled with spaced repetition.
+ * With mixed cards on, words the learner has seen before also come as cards that ask for the word
+ * itself: type it from its meaning, fill the gap in a saved example, or type what you hear.
  *
  * The page reads the cached vocabulary (kept up to date by the background worker), shows today's
  * due words and a few new ones, and sends each answer to the background worker. Answers are saved
@@ -14,6 +16,9 @@ import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
 import { buildQueue, describeInterval, isNew, previewIntervals, todayStr } from '../shared/srs.js';
 import { judgeAttempt } from '../shared/speaking.js';
 import { latestClip } from '../shared/clip.js';
+import { SUGGESTED_RATING, checkAnswer, gapExample, letterHint, maskWord, pickKind } from '../shared/practice.js';
+
+const { DEFAULT_SETTINGS } = globalThis.LV;
 
 const $ = (id) => document.getElementById(id);
 const store = createVocabStore();
@@ -48,6 +53,11 @@ const session = {
   revealed: false,
   busy: false,
   clip: null, // the YouTube moment of the card on screen, see latestClip
+  kind: null, // the kind of card on screen: 'meaning', 'spell', 'gap' or 'listen', see practice.js
+  kindKey: null, // the word the kind was picked for
+  gap: null, // for a gap card: { before, answer, after }
+  hinted: false, // the learner asked for a hint on this card
+  shown: new Map(), // how many times each word was drawn in this session
   history: [], // for undo: { key, previous, wasNew, counted, requeued }
   done: 0,
   fresh: 0,
@@ -122,6 +132,8 @@ function next() {
     const entry = store.byKey.get(key);
     if (entry && entry.status !== 'known') {
       session.current = key;
+      session.shown.set(key, (session.shown.get(key) || 0) + 1);
+      session.kind = null;
       break;
     }
   }
@@ -136,16 +148,27 @@ function renderCard() {
   session.revealed = false;
   showError('');
 
+  if (!session.kind || session.kindKey !== entry.key) {
+    session.kind = pickKind(entry, { mixed: $('card-style').value !== 'flashcards', seed: session.shown.get(entry.key) || 0 });
+    session.kindKey = entry.key;
+  }
+  const asks = session.kind !== 'meaning';
+
   const fresh = isNew(entry);
   $('card-kind').textContent = fresh ? 'New word' : 'Review';
   $('card-kind').className = `chip${fresh ? ' new' : ''}`;
   $('card-type').textContent = entry.type || '';
   $('card-word').textContent = entry.word;
+  $('card-word').hidden = asks;
   stopSpeaking();
   showSpeakResult('', '');
-  showIpa(entry.ipa);
+  showIpa(asks ? '' : entry.ipa);
   if (!entry.ipa) fillIpa(entry.key);
+  $('card-prompt').textContent = PROMPTS[session.kind];
   $('card-prompt').hidden = false;
+  $('listen-word').hidden = asks;
+  $('speak-word').hidden = asks || !Recognition;
+  renderQuestion(entry);
 
   const meaning = $('card-meaning');
   meaning.textContent = entry.meaning || 'No meaning saved yet. You can add one in your sheet.';
@@ -165,15 +188,15 @@ function renderCard() {
   $('card-source').hidden = !source;
   if (source) $('card-source').href = source;
 
-  const preview = previewIntervals(entry);
+  showRatingLabels(entry);
   for (const rate of document.querySelectorAll('.rate')) {
-    rate.querySelector('small').textContent = describeInterval(preview[rate.dataset.rating]);
     rate.disabled = false;
+    rate.classList.remove('suggested');
   }
 
   $('answer').hidden = true;
   $('ratings').hidden = true;
-  $('show').hidden = false;
+  $('show').hidden = asks;
   $('undo').disabled = session.history.length === 0;
   $('known').disabled = false;
 
@@ -181,7 +204,111 @@ function renderCard() {
   $('progress').textContent = `${left} ${left === 1 ? 'word' : 'words'} left`;
   $('progress').hidden = false;
   showOnly('card');
-  $('show').focus();
+  if (asks) $('answer-input').focus();
+  else $('show').focus();
+  if (session.kind === 'listen') playQuestion({ quiet: true });
+}
+
+/** How long until each answer brings the word back, on the rating buttons. */
+function showRatingLabels(entry) {
+  const preview = previewIntervals(entry);
+  for (const rate of document.querySelectorAll('.rate')) rate.querySelector('small').textContent = describeInterval(preview[rate.dataset.rating]);
+}
+
+/* ---------- cards that ask for the word ---------- */
+
+const PROMPTS = {
+  meaning: 'Do you remember what it means? Think of the meaning, then show the answer.',
+  spell: 'Which word has this meaning? Type it.',
+  gap: 'Which word is missing from your sentence? Type it.',
+  listen: 'Listen, then type the word you hear.',
+};
+
+/** The question and the answer box of a card that asks for the word. */
+function renderQuestion(entry) {
+  const kind = session.kind;
+  const asks = kind !== 'meaning';
+  session.gap = kind === 'gap' ? gapExample(entry) : null;
+  session.hinted = false;
+  const text = $('question-text');
+  text.className = 'question-text';
+  if (kind === 'spell') text.textContent = maskWord(entry.meaning, entry);
+  else if (kind === 'gap') {
+    text.classList.add('sentence');
+    text.replaceChildren(session.gap.before, h('span', { class: 'gap', 'aria-label': 'missing word' }, ''), session.gap.after);
+  } else text.replaceChildren();
+  $('question').hidden = !asks;
+  $('question-play').hidden = kind !== 'listen';
+
+  const input = $('answer-input');
+  input.value = '';
+  input.disabled = false;
+  $('answer-form').hidden = !asks;
+  for (const btn of $('answer-form').querySelectorAll('button')) btn.disabled = false;
+  $('hint').hidden = false;
+  $('hint-text').hidden = true;
+  $('check-result').hidden = true;
+}
+
+/** What the card asks for: the form in the sentence for a gap card, the saved word otherwise. */
+function expectedAnswer(entry) {
+  return session.kind === 'gap' && session.gap ? session.gap.answer : entry.word;
+}
+
+function playQuestion({ quiet = false } = {}) {
+  const entry = session.current && store.byKey.get(session.current);
+  if (!entry) return;
+  // Chrome may not play sound before the learner has clicked on the page. The button is there then.
+  speak(entry.word).catch((err) => !quiet && showError(err.message));
+}
+
+function showHint() {
+  const entry = session.current && store.byKey.get(session.current);
+  if (!entry || session.revealed) return;
+  session.hinted = true;
+  $('hint-text').textContent = letterHint(expectedAnswer(entry));
+  $('hint-text').hidden = false;
+  $('hint').hidden = true;
+  $('answer-input').focus();
+}
+
+function checkTyped(event) {
+  event.preventDefault();
+  const entry = session.current && store.byKey.get(session.current);
+  if (!entry || session.revealed || session.kind === 'meaning') return;
+  const typed = $('answer-input').value;
+  const verdict =
+    session.kind === 'gap'
+      ? checkAnswer(typed, expectedAnswer(entry), { otherForms: [entry.word, entry.key] })
+      : checkAnswer(typed, entry.word, { alsoRight: [entry.key] });
+  if (verdict === 'empty') {
+    $('answer-input').focus();
+    return;
+  }
+  finishTyped(entry, verdict);
+}
+
+/** Shows how the typed answer went, then the whole card, with the fitting rating ready to press. */
+function finishTyped(entry, verdict) {
+  const answer = expectedAnswer(entry);
+  const messages = {
+    right: session.hinted ? 'Correct, with a hint.' : 'Correct, well done.',
+    form: `Right word. This sentence uses "${answer}".`,
+    close: `Almost. It is spelled "${answer}".`,
+    wrong: `Not quite. The answer is "${answer}".`,
+    skipped: `The answer is "${answer}".`,
+  };
+  const result = $('check-result');
+  result.className = `check-result ${verdict}`;
+  result.textContent = messages[verdict];
+  result.hidden = false;
+  $('answer-input').disabled = true;
+  for (const btn of $('answer-form').querySelectorAll('button')) btn.disabled = true;
+  if (session.kind === 'gap' && session.gap) {
+    $('question-text').replaceChildren(session.gap.before, h('mark', null, session.gap.answer), session.gap.after);
+  }
+  const suggested = verdict === 'right' && session.hinted ? 'hard' : SUGGESTED_RATING[verdict];
+  reveal(suggested);
 }
 
 /** The pronunciation under the word, so the learner can practise saying it. */
@@ -315,14 +442,24 @@ function practiseSpeaking() {
   showSpeakResult('listening', `Listening. Say "${entry.word}".`);
 }
 
-function reveal() {
+/** Shows the answer side. `suggested` is the rating a typed answer points to, ready to press. */
+function reveal(suggested = null) {
   if (!session.current || session.revealed) return;
+  const entry = store.byKey.get(session.current);
   session.revealed = true;
   $('answer').hidden = false;
   $('ratings').hidden = false;
   $('show').hidden = true;
   $('card-prompt').hidden = true;
-  document.querySelector('.rate.good').focus();
+  if (session.kind !== 'meaning' && entry) {
+    $('card-word').hidden = false;
+    showIpa(entry.ipa);
+    $('listen-word').hidden = false;
+    $('speak-word').hidden = !Recognition;
+    $('question-play').hidden = true;
+  }
+  for (const rate of document.querySelectorAll('.rate')) rate.classList.toggle('suggested', rate.dataset.rating === suggested);
+  document.querySelector(`.rate.${suggested || 'good'}`).focus();
 }
 
 function renderFinished() {
@@ -490,12 +627,40 @@ async function syncNow(event) {
 
 /* ---------- events ---------- */
 
-$('show').addEventListener('click', reveal);
+$('show').addEventListener('click', () => reveal());
+$('answer-form').addEventListener('submit', checkTyped);
+$('hint').addEventListener('click', showHint);
+$('give-up').addEventListener('click', () => {
+  const entry = session.current && store.byKey.get(session.current);
+  if (entry && !session.revealed) finishTyped(entry, 'skipped');
+});
+$('question-play').addEventListener('click', () => {
+  playQuestion();
+  $('answer-input').focus();
+});
+$('card-style').addEventListener('change', async () => {
+  const reviewCards = $('card-style').value;
+  const { settings } = await chrome.storage.sync.get('settings');
+  await chrome.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...(settings || {}), reviewCards } });
+  // Draw the card on screen again in the chosen style, unless it was already answered.
+  if (session.current && !session.revealed) {
+    session.kind = null;
+    renderCard();
+  }
+});
 $('known').addEventListener('click', markKnown);
 $('undo').addEventListener('click', undo);
+/** Reading the word aloud would give away the answer of a card that asks for it. */
+const answerHidden = () => !session.revealed && session.kind !== 'meaning';
+
 function listenToWord() {
   const entry = session.current && store.byKey.get(session.current);
-  if (entry) say(entry.word);
+  if (!entry) return;
+  if (answerHidden()) {
+    if (session.kind === 'listen') playQuestion();
+    return;
+  }
+  say(entry.word);
 }
 $('listen-word').addEventListener('click', listenToWord);
 $('card-ipa').addEventListener('click', listenToWord);
@@ -509,7 +674,8 @@ document.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   if ((key === ' ' || key === 'enter') && session.current && !session.revealed) {
     event.preventDefault();
-    reveal();
+    if (session.kind === 'meaning') reveal();
+    else $('answer-input').focus();
   } else if (['1', '2', '3', '4'].includes(key) && session.revealed) {
     event.preventDefault();
     rate(['again', 'hard', 'good', 'easy'][Number(key) - 1]);
@@ -518,8 +684,8 @@ document.addEventListener('keydown', (event) => {
   } else if (key === 'z') {
     undo();
   } else if (key === 'l' && session.current) {
-    say(store.byKey.get(session.current)?.word);
-  } else if (key === 's' && session.current && Recognition) {
+    listenToWord();
+  } else if (key === 's' && session.current && Recognition && !answerHidden()) {
     practiseSpeaking();
   } else if (key === 'c' && session.revealed && session.clip) {
     playClip();
@@ -530,18 +696,29 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.outbox) renderSync();
 });
 
+/** The Cards menu follows the setting. Registered first, so the first card is drawn in that style. */
+function showCardStyle() {
+  $('card-style').value = store.settings.reviewCards === 'flashcards' ? 'flashcards' : 'mixed';
+}
+store.onChange(showCardStyle);
+
 store.onChange(() => {
   renderSync();
   // The first load, or the sheet was connected while this page was open.
   if (!session.started || (!session.current && session.done === 0)) buildSession();
   // Keep the labels right when a card that was just answered comes straight back.
   else if (session.current && !session.revealed && !session.busy) {
-    if (store.byKey.has(session.current)) renderCard();
-    else next();
+    const entry = store.byKey.get(session.current);
+    if (!entry) next();
+    // A card that asks for the word keeps what the learner is typing. Only the labels change.
+    else if (session.kind !== 'meaning') showRatingLabels(entry);
+    else renderCard();
   }
 });
 
+
 store.ready.then(() => {
+  showCardStyle();
   renderSync();
   if (!session.started) buildSession();
   // Pick up words saved or edited in the sheet since the cache was last loaded.

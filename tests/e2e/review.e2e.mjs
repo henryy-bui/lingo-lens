@@ -1,6 +1,16 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seedWords, skipReason, startBrowser } from './setup.mjs';
+import { SAMPLE_WORDS, seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
+import { pickKind } from '../../src/shared/practice.js';
+
+/** A due word whose first card in a session is of the given kind. The kind depends on the due date. */
+function dueWord(kind, fields) {
+  for (let day = 1; day <= 28; day++) {
+    const entry = { status: 'learning', interval: 3, row: 2, added: '2026-11-20', sources: [], ...fields, due: `2000-01-${String(day).padStart(2, '0')}` };
+    if (pickKind(entry, { seed: 1 }) === kind) return entry;
+  }
+  throw new Error(`No due date gives a ${kind} card`);
+}
 
 describe('Review page', { skip: skipReason }, () => {
   let session;
@@ -10,6 +20,7 @@ describe('Review page', { skip: skipReason }, () => {
     const setup = await session.page('src/review/review.html');
     await setup.waitFor('document.readyState === "complete"');
     await seedWords(setup);
+    await setSettings(setup, { reviewCards: 'flashcards' });
     await setup.close();
   });
   after(() => session?.close());
@@ -36,6 +47,74 @@ describe('Review page', { skip: skipReason }, () => {
     assert.equal(await page.eval(`document.querySelector('#focus-from').textContent`), 'Words from Sample');
     assert.equal(await page.eval(`document.querySelector('#card-word').textContent`), 'take into account', 'the known word "context" is left out');
     assert.equal(await page.eval(`document.querySelector('#progress').textContent`), '1 word left');
+    await page.close();
+  });
+
+  /** Opens the review page with only this word saved and mixed cards on. */
+  async function reviewOnly(entry) {
+    const setup = await session.page('src/review/review.html');
+    await setup.waitFor('document.readyState === "complete"');
+    await seedWords(setup, [entry]);
+    await setSettings(setup, { reviewCards: 'mixed' });
+    await setup.close();
+    const page = await session.page('src/review/review.html');
+    await page.waitFor(`!document.querySelector('#card').hidden && !document.querySelector('#answer-form').hidden`);
+    return page;
+  }
+  const typeAnswer = async (page, text) => {
+    await page.eval(`(() => { const input = document.querySelector('#answer-input'); input.value = ${JSON.stringify(text)}; return true; })()`);
+    await page.key('Enter', { code: 'Enter', text: '\r' });
+    await page.waitFor(`!document.querySelector('#check-result').hidden`);
+  };
+  const focusedRating = (page) => page.eval(`document.activeElement.dataset.rating || ''`);
+
+  test('asks for the word from its meaning, checks the typed answer and suggests a rating', async () => {
+    const page = await reviewOnly(dueWord('spell', SAMPLE_WORDS[0]));
+    assert.equal(await page.eval(`document.querySelector('#question-text').textContent`), 'the words a person knows');
+    assert.equal(await page.eval(`document.querySelector('#card-word').hidden`), true, 'the word is hidden until the answer is checked');
+    assert.equal(await page.eval(`document.activeElement.id`), 'answer-input');
+
+    await typeAnswer(page, 'Vocabulary');
+    assert.equal(await page.eval(`document.querySelector('#check-result').textContent`), 'Correct, well done.');
+    assert.equal(await page.eval(`document.querySelector('#card-word').hidden`), false);
+    assert.equal(await focusedRating(page), 'good');
+    await page.key('3', { code: 'Digit3', text: '3' });
+    await page.waitFor(`!document.querySelector('#notice').hidden`);
+    assert.deepEqual(page.errors(), []);
+    await page.close();
+  });
+
+  test('leaves the word out of a saved example and accepts another form of it as nearly right', async () => {
+    const page = await reviewOnly(dueWord('gap', { ...SAMPLE_WORDS[1], examplesText: ['She remembered the name of the street.'] }));
+    assert.equal(await page.eval(`document.querySelector('#question-text').textContent`), 'She  the name of the street.');
+    await page.eval(`document.querySelector('#hint').click()`);
+    assert.equal(await page.eval(`document.querySelector('#hint-text').textContent`), 'r _ _ _ _ _ _ _ _ _');
+
+    await typeAnswer(page, 'remember');
+    assert.equal(await page.eval(`document.querySelector('#check-result').textContent`), 'Right word. This sentence uses "remembered".');
+    assert.equal(await page.eval(`document.querySelector('#question-text mark').textContent`), 'remembered');
+    assert.equal(await focusedRating(page), 'hard');
+    assert.deepEqual(page.errors(), []);
+    await page.close();
+  });
+
+  test('a listening card shows the answer when the learner does not know it', async () => {
+    const page = await reviewOnly(dueWord('listen', SAMPLE_WORDS[0]));
+    assert.equal(await page.eval(`document.querySelector('#question-play').hidden`), false);
+    assert.equal(await page.eval(`document.querySelector('#card-ipa').hidden`), true, 'the pronunciation would give the word away');
+    await page.eval(`document.querySelector('#give-up').click()`);
+    await page.waitFor(`!document.querySelector('#answer').hidden`);
+    assert.equal(await page.eval(`document.querySelector('#check-result').textContent`), 'The answer is "vocabulary".');
+    assert.equal(await focusedRating(page), 'again');
+    await page.close();
+  });
+
+  test('flashcards only shows every word as a classic card', async () => {
+    const page = await reviewOnly(dueWord('spell', SAMPLE_WORDS[0]));
+    await page.eval(`(() => { const select = document.querySelector('#card-style'); select.value = 'flashcards'; select.dispatchEvent(new Event('change')); return true; })()`);
+    await page.waitFor(`document.querySelector('#answer-form').hidden && !document.querySelector('#show').hidden`);
+    assert.equal(await page.eval(`document.querySelector('#card-word').textContent`), 'vocabulary');
+    await page.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.reviewCards === 'flashcards')`);
     await page.close();
   });
 });

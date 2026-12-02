@@ -313,6 +313,8 @@
     udemy: false,
     disabledSites: [],
     newPerDay: 15,
+    // Review cards: 'mixed' also asks for the word itself (type it, fill a gap, type what you hear), 'flashcards' only shows the word.
+    reviewCards: 'mixed',
     reviewBadge: true,
     // Harder words the learner has not saved get a coloured underline: '' (off), or 'B1', 'B2', 'C1', 'C2' and harder.
     levelMarks: '',

@@ -215,6 +215,34 @@ kbd {
 .speak-result.wrong, .speak-result.problem { background: #fee2e2; }
 .speak-result.listening { background: #eef2ff; }
 
+/* Cards that ask for the word */
+.card-style { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13.5px; }
+.card-style select { padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: #ffffff; color: var(--text); font: inherit; }
+.question { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.question-text { font-size: 20px; line-height: 1.5; text-align: center; white-space: pre-line; overflow-wrap: anywhere; }
+.question-text.sentence { font-size: 19px; font-weight: 400; }
+.question-text .gap { display: inline-block; min-width: 4.5em; border-bottom: 2px solid var(--text); }
+.answer-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.answer-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid #9ca3af;
+  border-radius: 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 18px;
+}
+.answer-input:focus { border-color: var(--accent); outline: 2px solid #c7d2fe; }
+.answer-input:disabled { background: #f9fafb; color: var(--text); }
+.answer-help { display: flex; flex-basis: 100%; align-items: center; gap: 10px; }
+.hint-text { color: var(--text); font: 15px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.05em; }
+.check-result { align-self: center; margin: 0; padding: 6px 14px; border-radius: 8px; font-size: 15px; text-align: center; color: var(--text); }
+.check-result.right { background: #dcfce7; }
+.check-result.form, .check-result.close { background: #fef3c7; }
+.check-result.wrong, .check-result.skipped { background: #fee2e2; }
+.rate.suggested { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .actions.center { justify-content: center; }
 
@@ -236,4 +264,5 @@ kbd {
   .word { font-size: 30px; }
   .ratings { grid-template-columns: repeat(2, 1fr); }
   .rate kbd, .btn kbd, .link kbd, .keys { display: none; }
+  .card-style span { display: none; }
 }

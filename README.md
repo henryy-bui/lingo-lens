@@ -29,6 +29,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Links back to the sentence.** For web pages, the Source column holds a link that opens the page and scrolls to the exact sentence, using Chrome's text fragment links.
 * **Pronunciation saved with every word.** The save form shows the word's pronunciation in the International Phonetic Alphabet (IPA) and saves it in the IPA column of your sheet.
 * **Review with spaced repetition.** A flashcard page shows the words that are due today, each with its IPA so you can practise saying it, and the real sentences you saved. Answer Again, Hard, Good or Easy, and each word comes back just before you would forget it. The number of words to review is shown on the toolbar icon.
+* **Cards that ask for the word.** Words you have seen before also come as cards where you type the word from its meaning, fill the gap in your own saved sentence, or type what you hear.
 * **Hear the word where you met it.** For words saved from YouTube, the review card can play the ten seconds of the video where you found the word, with subtitles on.
 * **Practise saying each word.** On a review card, press **S** or the microphone button and say the word. LingoLens tells you whether it came through clearly, was close, or sounded like another word.
 * **Mark words as known.** Words you already know leave your reviews and get a softer highlight, so the subtitles point you to the words you are still learning.
@@ -104,7 +105,7 @@ For a word that is already in your sheet, the saved meaning and type are locked 
 
 Click **Start review** in the popup (the toolbar icon shows how many words are waiting). The review page shows one word at a time:
 
-1. Try to remember what the word means, then press **Show answer** (or Space).
+1. Try to remember what the word means, then press **Show answer** (or Space). With mixed cards, a word you have reviewed before may instead ask you to type it (see below).
 2. The meaning appears, together with up to three sentences you saved the word from, and a link back to the video or page. For a word saved from YouTube, **Watch the clip** (or **C**) plays the ten seconds of the video where you found it, right on the card.
 3. Rate how well you remembered it. Each button shows when you will see the word again.
 
@@ -118,6 +119,14 @@ Click **Start review** in the popup (the toolbar icon shows how many words are w
 Press **K** (or **I already know this word**) to stop reviewing a word, and **Z** to undo your last answer. **L** reads the word aloud.
 
 **Saying the word.** The word's IPA sits under it so you can practise the pronunciation. Press **S** (or the microphone button) and say the word. LingoLens shows **Well said** when it hears the word, **Close** when it hears something very similar, and otherwise the word it heard, so you can listen with **L** and try again. The first time, the browser asks for permission to use the microphone. This uses the speech recognition built into Chrome and Edge, which needs an internet connection. Brave does not offer it. Speaking practice does not change when a word comes back; that still depends only on your answer.
+
+**Mixed cards.** With **Cards: Mixed** at the top of the review page (the default), words you have seen before also come as cards that ask for the word itself:
+
+* **Type the word** from its meaning. The word is hidden in the meaning, so it does not give the answer away.
+* **Fill the gap** in one of your own saved sentences. The form in the sentence counts ("remembered", not "remember").
+* **Type what you hear.** The word is read aloud, and **Play again** repeats it.
+
+Press Enter to check. LingoLens says whether the answer is right, nearly right (a small typing slip, or another form of the word) or wrong, shows the whole card, and puts the focus on the fitting rating (Good, Hard or Again), so pressing Enter accepts it. You can still choose any rating. **Show a hint** gives the first letter and the length, and **I don't know** shows the answer. New words always start as a classic flashcard. Choose **Flashcards only** at the top of the review page, or in the popup, to turn the typed cards off.
 
 Each day you get every word that is due, plus a few new words in the order you saved them. Choose how many new words you want each day in the popup settings (15 by default). When you finish, you can learn ten more new words if you are in the mood.
 
@@ -324,6 +333,7 @@ src/help/                   Help page: backup and restore, common questions and 
 src/welcome/                Welcome page opened after install, and the sample PDF
 src/ui/report-errors.js     Notes unexpected errors on LingoLens's pages for the diagnostics
 src/shared/srs.js           Spaced repetition scheduling (a simplified SM-2)
+src/shared/practice.js      Review cards that ask for the word: choosing the kind, gaps, hints and checking typed answers
 src/shared/export.js        Anki and CSV export files
 src/shared/common.js        Text normalisation and default settings shared by all parts
 src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word matching

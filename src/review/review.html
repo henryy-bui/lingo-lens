@@ -14,6 +14,13 @@
     <span id="focus-from" class="focus-from" hidden></span>
     <span id="progress" class="progress" hidden></span>
     <span class="spacer"></span>
+    <label class="card-style" title="Mixed cards also ask you to type the word from its meaning, fill the gap in your own sentence, or type what you hear">
+      <span>Cards</span>
+      <select id="card-style">
+        <option value="mixed">Mixed</option>
+        <option value="flashcards">Flashcards only</option>
+      </select>
+    </label>
     <a class="top-link" href="../progress/progress.html">My progress</a>
     <span id="sync" class="sync" role="status"></span>
   </header>
@@ -47,6 +54,23 @@
       <p id="speak-result" class="speak-result" role="status" hidden></p>
       <p id="card-prompt" class="prompt muted">Do you remember what it means? Think of the meaning, then show the answer.</p>
 
+      <!-- Cards that ask for the word: its meaning, a gap in an example, or its sound -->
+      <div id="question" class="question" hidden>
+        <div id="question-text" class="question-text"></div>
+        <button id="question-play" class="btn" type="button" title="Play the word again" hidden>Play again</button>
+      </div>
+      <form id="answer-form" class="answer-form" autocomplete="off" hidden>
+        <input id="answer-input" class="answer-input" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your answer" placeholder="Type the word">
+        <button class="btn primary" type="submit">Check <kbd>Enter</kbd></button>
+        <div class="answer-help">
+          <button id="hint" class="link" type="button">Show a hint</button>
+          <span id="hint-text" class="hint-text" hidden></span>
+          <span class="spacer"></span>
+          <button id="give-up" class="link" type="button">I don't know</button>
+        </div>
+      </form>
+      <p id="check-result" class="check-result" role="status" hidden></p>
+
       <div id="answer" hidden>
         <div id="card-meaning" class="meaning"></div>
         <ul id="card-examples" class="examples"></ul>
@@ -75,7 +99,7 @@
 
     <div id="error" class="error" role="alert" hidden></div>
 
-    <p class="keys muted small">Keys: Space shows the answer, 1 to 4 rate it, K marks the word as known, Z undoes, L reads the word aloud, S lets you say it and checks your pronunciation, C plays the video clip.</p>
+    <p class="keys muted small">Keys: Space shows the answer (Enter checks a typed answer), 1 to 4 rate it, K marks the word as known, Z undoes, L reads the word aloud, S lets you say it and checks your pronunciation, C plays the video clip.</p>
   </main>
 
   <script type="module" src="review.js"></script>
