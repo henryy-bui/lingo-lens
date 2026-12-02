@@ -211,6 +211,39 @@ test('a save made while offline is kept on this computer and sent later', async 
   assert.ok(!cached('resilient').pending);
 });
 
+test('many words saved while offline are sent with one read of the sheet', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  globalThis.fetch = offline;
+  for (const word of ['one', 'two', 'three', 'four']) await saveEntry({ word, ipa: word === 'three' ? 'θriː' : '', example: `The word ${word}.` });
+  await saveEntry({ word: 'two', example: 'Two again.' });
+
+  // The third new row fails once, as if the connection dropped half way.
+  let appends = 0;
+  globalThis.fetch = async (url, options) => {
+    if (options?.method === 'POST' && String(url).includes(':append') && ++appends === 3) throw new TypeError('Failed to fetch');
+    return fake.fetch(url, options);
+  };
+  fake.calls.length = 0;
+  const first = await syncOutbox();
+  assert.equal(first.sent, 2, 'one and two were sent before the failure');
+  assert.equal(first.failed.name, 'TypeError');
+  assert.equal(fake.calls.filter((c) => c.method === 'GET').length, 1, 'one read of the sheet for every waiting word');
+  assert.equal(storage.local.outbox.items.length, 3);
+  assert.ok(!cached('one').pending, 'words that reached the sheet are shown as saved');
+  assert.equal(cached('three').pending, true, 'words still waiting keep showing');
+
+  globalThis.fetch = fake.fetch;
+  const second = await syncOutbox();
+  assert.deepEqual(second, { sent: 3, left: 0, failed: null });
+  const grid = fake.tab('Vocab');
+  assert.deepEqual(grid.slice(1).map((r) => r[0]), ['one', 'two', 'three', 'four']);
+  assert.equal(grid[2][4], 'The word two.\nTwo again.');
+  assert.equal(grid.find((r) => r[0] === 'three')[grid[0].indexOf('IPA')], '/θriː/');
+  assert.deepEqual(storage.local.vocab.entries.map((e) => [e.key, !!e.pending]), [['one', false], ['two', false], ['three', false], ['four', false]]);
+});
+
 test('the next save also sends what was waiting, in order', async () => {
   const fake = createFakeSheets({ tabs: { Vocab: [] } });
   globalThis.fetch = fake.fetch;

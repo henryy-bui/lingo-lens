@@ -103,9 +103,15 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (!isAlive()) return;
     if (area === 'local' && changes.vocab) {
+      const before = highlighter.index?.phraseIndex;
       highlighter.vocab = changes.vocab.newValue;
       highlighter.index = null;
-      if (highlighter.on) rescanSoon();
+      if (highlighter.on) {
+        // A review answer changes no word, only its colour (learning or known), so the marks found
+        // on the page stay right and are only drawn again. New or removed words need a new scan.
+        if (before && currentIndex().phraseIndex === before) drawSoon();
+        else rescanSoon();
+      }
     }
     if (area !== 'sync' || !changes.settings) return;
     const before = settings;

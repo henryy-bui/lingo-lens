@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Long article</title>
+  <style>body { font: 16px/1.5 Georgia, serif; max-width: 760px; margin: 24px auto; padding: 0 16px; }</style>
+</head>
+<body>
+  <h1>A long read</h1>
+  <div id="text"></div>
+  <script>
+    // About 400 paragraphs (some 150 KB of text), to check that highlighting stays quick on long pages.
+    const sentences = [
+      'A rich vocabulary grows slowly, and learners who remember new words usually meet them many times.',
+      'They take into account the context in which each word appears, and they review what they saved.',
+      'Scientists still apply some scrutiny to the most profound claims about memory and attention.',
+      'Most agree that reading widely and meticulous review are indispensable for steady progress.',
+    ];
+    const box = document.getElementById('text');
+    for (let i = 0; i < 400; i++) {
+      const p = document.createElement('p');
+      p.textContent = `${i + 1}. ${sentences[i % 4]} ${sentences[(i + 1) % 4]}`;
+      box.append(p);
+    }
+  </script>
+</body>
+</html>

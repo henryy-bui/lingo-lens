@@ -70,10 +70,13 @@ export function wordsPerWeek(entries, today = todayStr(), weeks = 12) {
   const out = [];
   for (let i = weeks - 1; i >= 0; i--) out.push({ week: addDays(thisWeek, -7 * i), count: 0 });
   const index = new Map(out.map((row, i) => [row.week, i]));
+  // Many words share a day, so each day's week is worked out once.
+  const weekOf = new Map();
   for (const entry of entries || []) {
     const day = normalizeDate(entry?.added);
     if (!day) continue;
-    const i = index.get(weekStart(day));
+    if (!weekOf.has(day)) weekOf.set(day, weekStart(day));
+    const i = index.get(weekOf.get(day));
     if (i != null) out[i].count += 1;
   }
   return out;

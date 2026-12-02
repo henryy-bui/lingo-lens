@@ -194,21 +194,35 @@
     return [...out];
   }
 
+  /* Lists this long keep their forms for the next call. Short lists (one word on a review card) are quick to build. */
+  const REUSE_FORMS_FROM = 200;
+  let lastForms = null; // { signature, forms, phraseIndex }
+
   /**
    * Index of saved words and every form of them, for finding them in text. A saved word always
    * wins over a form of another word ("saw" saved as a noun stays "saw", not a form of "see").
    *   byKey:       key -> entry
    *   forms:       normalised text -> { words, key }
    *   phraseIndex: first word -> [{ words, key }], longest first
+   * The forms and phraseIndex of a long list may be shared with the previous call, so callers
+   * must not change them.
    */
   function buildTermIndex(entries) {
     const byKey = new Map();
-    const forms = new Map();
     for (const entry of entries || []) {
-      if (!entry?.key || byKey.has(entry.key)) continue;
-      byKey.set(entry.key, entry);
-      forms.set(entry.key, { words: entry.key.split(' '), key: entry.key });
+      if (entry?.key && !byKey.has(entry.key)) byKey.set(entry.key, entry);
     }
+    // The forms depend only on the saved words and their types, in order. A review answer or a new
+    // meaning changes neither, so the forms of a long list are reused instead of built again.
+    let signature = '';
+    if (byKey.size >= REUSE_FORMS_FROM) {
+      const parts = [];
+      for (const entry of byKey.values()) parts.push(`${entry.key}\u0001${entry.type || ''}`);
+      signature = parts.join('\u0002');
+      if (lastForms?.signature === signature) return { byKey, forms: lastForms.forms, phraseIndex: lastForms.phraseIndex };
+    }
+    const forms = new Map();
+    for (const key of byKey.keys()) forms.set(key, { words: key.split(' '), key });
     for (const entry of byKey.values()) {
       for (const form of termForms(entry.key, entry.type)) if (!forms.has(form)) forms.set(form, { words: form.split(' '), key: entry.key });
     }
@@ -219,6 +233,7 @@
       phraseIndex.set(item.words[0], list);
     }
     for (const list of phraseIndex.values()) list.sort((a, b) => b.words.length - a.words.length);
+    if (signature) lastForms = { signature, forms, phraseIndex };
     return { byKey, forms, phraseIndex };
   }
 

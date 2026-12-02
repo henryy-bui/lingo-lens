@@ -468,11 +468,15 @@ export function saveEntry(input) {
   });
 }
 
-async function doSaveEntry(config, { word, ipa = '', meaning, type, example, source, overwrite = false }) {
+/**
+ * Writes one word to the sheet. sheet: rows and columns read just before, so several waiting words
+ * can share one read. With cache: false the cached words are left for the caller to update.
+ */
+async function doSaveEntry(config, { word, ipa = '', meaning, type, example, source, overwrite = false }, { sheet = null, cache = true } = {}) {
   const key = normalizeTerm(word);
 
   // Always read the live sheet so edits made directly in Google Sheets are respected.
-  const { rows, columns } = await readSheet(config, ipa ? [...FIELDS, IPA_FIELD] : FIELDS);
+  const { rows, columns } = sheet || (await readSheet(config, ipa ? [...FIELDS, IPA_FIELD] : FIELDS));
   const tab = api.quoteSheet(config.sheetTitle);
   const at = (col, rowNumber) => `${tab}!${api.colLetter(col)}${rowNumber}`;
   const index = rows.findIndex((row) => normalizeTerm(cell(row, columns.word)) === key);
@@ -548,7 +552,7 @@ async function doSaveEntry(config, { word, ipa = '', meaning, type, example, sou
     result = { status: 'created', row: rowNumber, word, ipa, meaning, type, exampleCount: example ? 1 : 0 };
   }
 
-  await cacheVocabulary(config, rows, columns);
+  if (cache) await cacheVocabulary(config, rows, columns);
   return result;
 }
 
@@ -635,23 +639,35 @@ async function flushUnlocked() {
   if (!mine.length) return { sent: 0, left: 0, failed: null };
 
   let sent = 0;
+  // Words saved while offline share one read of the sheet, and the cached words are written once at
+  // the end instead of after every word, which matters when the list is long.
+  let sheet = null;
   try {
     // New words first, so a word saved and reviewed while offline has a row before its review is written.
-    for (const item of mine.filter((i) => i.kind === 'save')) {
-      await doSaveEntry(config, item.entry);
+    const saves = mine.filter((i) => i.kind === 'save');
+    if (saves.length) sheet = await readSheet(config, saves.some((i) => i.entry?.ipa) ? [...FIELDS, IPA_FIELD] : FIELDS);
+    for (const item of saves) {
+      await doSaveEntry(config, item.entry, { sheet, cache: false });
       await removeFromOutbox([item.id]);
       sent += 1;
     }
     const updates = mine.filter((i) => i.kind === 'update');
     if (updates.length) {
       const { rows, columns } = await writeUpdates(config, updates);
+      sheet = null; // read again with the review columns, so these rows are the newest
       await removeFromOutbox(updates.map((i) => i.id));
       sent += updates.length;
+      await cacheVocabulary(config, rows, columns);
+    } else if (sheet) {
+      const { rows, columns } = sheet;
+      sheet = null;
       await cacheVocabulary(config, rows, columns);
     }
     await setOutboxError(null);
     return { sent, left: 0, failed: null };
   } catch (err) {
+    // Words that reached the sheet before the failure are shown as saved.
+    if (sheet && sent) await cacheVocabulary(config, sheet.rows, sheet.columns).catch(() => {});
     await setOutboxError(describeFailure(err));
     return { sent, left: mine.length - sent, failed: err };
   }

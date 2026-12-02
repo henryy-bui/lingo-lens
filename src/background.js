@@ -250,6 +250,16 @@ async function updateBadge() {
   }
 }
 
+/*
+ * A review answer changes the words and the review count one after the other. The badge is counted
+ * once for both, because each count reads every saved word.
+ */
+let badgeTimer = 0;
+function updateBadgeSoon(delayMs = 150) {
+  clearTimeout(badgeTimer);
+  badgeTimer = setTimeout(updateBadge, delayMs);
+}
+
 /** Keeps a one minute retry alarm while changes are waiting. Waits for sign in when that is the problem. */
 async function updateSyncAlarm() {
   const { items, error } = await readOutbox();
@@ -300,10 +310,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
     syncWebScript();
     syncPdfRule();
     syncUdemyScripts();
-    updateBadge();
+    updateBadgeSoon();
   }
   if (area === 'sync' && changes.sheetConfig) updateSyncAlarm();
-  if (area === 'local' && (changes.vocab || changes.reviewLog)) updateBadge();
+  if (area === 'local' && (changes.vocab || changes.reviewLog)) updateBadgeSoon();
   if (area === 'local' && changes.outbox) updateSyncAlarm();
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
