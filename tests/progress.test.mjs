@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { activeDays, addToHistory, forecast, pruneHistory, reviewsPerDay, sourceLabel, statusCounts, streaks, topSources, weekStart, wordsByLevel, wordsPerWeek } from '../src/shared/progress.js';
+
+const TODAY = '2026-12-02'; // a Wednesday
+
+test('the streak counts days in a row up to today, or up to yesterday before practising today', () => {
+  const days = new Set(['2026-11-25', '2026-11-26', '2026-11-27', '2026-11-30', '2026-12-01']);
+  assert.deepEqual(streaks(days, TODAY), { current: 2, best: 3, practisedToday: false });
+  days.add(TODAY);
+  assert.deepEqual(streaks(days, TODAY), { current: 3, best: 3, practisedToday: true });
+  assert.deepEqual(streaks(new Set(['2026-11-29']), TODAY), { current: 0, best: 1, practisedToday: false });
+  assert.deepEqual(streaks(new Set(), TODAY), { current: 0, best: 0, practisedToday: false });
+});
+
+test('practice days come from reviews and from saved words', () => {
+  const days = activeDays([{ key: 'a', added: '2026/11/30' }, { key: 'b', added: '' }], { '2026-12-01': { reviewed: 4 }, '2026-11-29': { reviewed: 0 } });
+  assert.deepEqual([...days].sort(), ['2026-11-30', '2026-12-01']);
+});
+
+test('the review history adds counts per day and keeps about 400 days', () => {
+  let history = addToHistory({}, TODAY, { reviewed: 1, fresh: 1 });
+  history = addToHistory(history, TODAY, { reviewed: 1 });
+  history = addToHistory(history, TODAY, { reviewed: -5 });
+  assert.deepEqual(history, { [TODAY]: { reviewed: 0, fresh: 1 } });
+  const pruned = pruneHistory({ '2025-10-01': { reviewed: 1 }, '2025-11-15': { reviewed: 2 }, [TODAY]: { reviewed: 3 } }, TODAY);
+  assert.deepEqual(Object.keys(pruned), ['2025-11-15', TODAY]);
+});
+
+test('weeks start on Monday and words are counted per week', () => {
+  assert.equal(weekStart(TODAY), '2026-11-30');
+  assert.equal(weekStart('2026-11-29'), '2026-11-23'); // Sunday
+  const weeks = wordsPerWeek([{ added: '2026-12-01' }, { added: '2026-11-30' }, { added: '2026-11-24' }, { added: '2020-01-01' }, {}], TODAY, 3);
+  assert.deepEqual(weeks, [
+    { week: '2026-11-16', count: 0 },
+    { week: '2026-11-23', count: 1 },
+    { week: '2026-11-30', count: 2 },
+  ]);
+});
+
+test('reviews per day fill the days without reviews with zero', () => {
+  const days = reviewsPerDay({ [TODAY]: { reviewed: 5, fresh: 2 }, '2026-11-30': { reviewed: 1 } }, TODAY, 3);
+  assert.deepEqual(days, [
+    { day: '2026-11-30', reviewed: 1, fresh: 0 },
+    { day: '2026-12-01', reviewed: 0, fresh: 0 },
+    { day: TODAY, reviewed: 5, fresh: 2 },
+  ]);
+});
+
+test('the forecast puts overdue words on today and leaves out new and known words', () => {
+  const entries = [
+    { key: 'a', status: 'learning', due: '2026-11-20' },
+    { key: 'b', status: 'learning', due: TODAY },
+    { key: 'c', status: 'learning', due: '2026-12-04' },
+    { key: 'd', status: 'learning', due: '2026-12-30' },
+    { key: 'e', status: '' },
+    { key: 'f', status: 'known', due: TODAY },
+  ];
+  const rows = forecast(entries, TODAY, 3);
+  assert.deepEqual(rows, [
+    { day: TODAY, count: 2 },
+    { day: '2026-12-03', count: 0 },
+    { day: '2026-12-04', count: 1 },
+  ]);
+  assert.deepEqual(statusCounts(entries), { total: 6, fresh: 1, learning: 4, known: 1 });
+});
+
+test('words are grouped by CEFR level, with phrases and unlisted words as other', () => {
+  const levels = { run: 'A1', abandon: 'B2', scrutiny: 'C1' };
+  const counts = wordsByLevel([{ key: 'run' }, { key: 'abandon' }, { key: 'scrutiny' }, { key: 'take into account' }, { key: 'zyzzyva' }], (w) => levels[w] || '');
+  assert.deepEqual(counts, { A1: 1, A2: 0, B1: 0, B2: 1, C1: 1, C2: 0, other: 2 });
+});
+
+test('sources are named by site, with YouTube, Udemy and PDFs grouped by name', () => {
+  assert.equal(sourceLabel('https://www.youtube.com/watch?v=abc&t=30s'), 'YouTube');
+  assert.equal(sourceLabel('https://youtu.be/abc'), 'YouTube');
+  assert.equal(sourceLabel('https://business.udemy.com/course/x/learn/lecture/1?start=60'), 'Udemy');
+  assert.equal(sourceLabel('https://arxiv.org/files/Deep%20Learning.pdf#page=3'), 'Deep Learning.pdf');
+  assert.equal(sourceLabel('notes.pdf (local file), page 2'), 'notes.pdf');
+  assert.equal(sourceLabel('https://www.bbc.co.uk/news/article#:~:text=word'), 'bbc.co.uk');
+  assert.equal(sourceLabel('not a link'), '');
+
+  const top = topSources([
+    { sources: ['https://www.youtube.com/watch?v=1', 'https://www.youtube.com/watch?v=2'] },
+    { sources: ['https://www.youtube.com/watch?v=3'] },
+    { sources: ['https://example.com/a'] },
+    { sources: [] },
+  ]);
+  assert.deepEqual(top, [
+    { label: 'YouTube', count: 2 },
+    { label: 'example.com', count: 1 },
+  ]);
+});

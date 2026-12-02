@@ -27,6 +27,7 @@ import { lookupInContext } from './lib/context-meaning.js';
 import { speechUrls } from './lib/speech.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
+import { addToHistory, pruneHistory } from './shared/progress.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
@@ -198,7 +199,10 @@ async function bumpReviewLog({ fresh = 0, reviewed = 0 }) {
   const log = await getReviewLog();
   log.fresh = Math.max(0, log.fresh + fresh);
   log.reviewed = Math.max(0, log.reviewed + reviewed);
-  await chrome.storage.local.set({ reviewLog: log });
+  // The progress page shows reviews per day and the streak from this history.
+  const { reviewHistory } = await chrome.storage.local.get('reviewHistory');
+  const history = pruneHistory(addToHistory(reviewHistory, log.date, { fresh, reviewed }), log.date);
+  await chrome.storage.local.set({ reviewLog: log, reviewHistory: history });
 }
 
 async function updateBadge() {
@@ -310,6 +314,23 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     chrome.tabs.update(tab.id, { url: readerUrl(pageUrl) });
   }
 });
+
+const EXTENSION_PAGES = { review: 'src/review/review.html', progress: 'src/progress/progress.html', help: 'src/help/help.html', welcome: 'src/welcome/welcome.html' };
+
+async function openExtensionPage(page) {
+  const path = EXTENSION_PAGES[page];
+  if (!path) throw new Error('This page does not exist.');
+  const url = chrome.runtime.getURL(path);
+  // getContexts finds our own pages without the "tabs" permission.
+  const [existing] = (await chrome.runtime.getContexts?.({ contextTypes: ['TAB'], documentUrls: [url] }).catch(() => [])) || [];
+  if (existing?.tabId >= 0) {
+    await chrome.tabs.update(existing.tabId, { active: true });
+    if (existing.windowId >= 0) await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
+  } else {
+    await chrome.tabs.create({ url });
+  }
+  return {};
+}
 
 const handlers = {
   async GET_STATE() {
@@ -425,18 +446,11 @@ const handlers = {
     return getReviewLog();
   },
 
-  async OPEN_REVIEW() {
-    const url = chrome.runtime.getURL('src/review/review.html');
-    // getContexts finds our own pages without the "tabs" permission.
-    const [existing] = (await chrome.runtime.getContexts?.({ contextTypes: ['TAB'], documentUrls: [url] }).catch(() => [])) || [];
-    if (existing?.tabId >= 0) {
-      await chrome.tabs.update(existing.tabId, { active: true });
-      if (existing.windowId >= 0) await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
-    } else {
-      await chrome.tabs.create({ url });
-    }
-    return {};
-  },
+  OPEN_REVIEW: () => openExtensionPage('review'),
+
+  /** Opens one of LingoLens's own pages, or brings it to the front when it is already open. */
+  OPEN_PAGE: ({ page }) => openExtensionPage(page),
+
   TRANSLATE: ({ texts, lang }) => translateTexts(texts, lang),
 
   async OPEN_READER({ file, tabId }) {

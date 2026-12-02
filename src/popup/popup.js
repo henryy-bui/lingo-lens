@@ -324,6 +324,17 @@ function bindEvents() {
   $('export').addEventListener('click', (event) => exportWords(event.currentTarget));
   renderExportHint();
 
+  for (const button of document.querySelectorAll('[data-page]')) {
+    button.addEventListener('click', async () => {
+      try {
+        await send('OPEN_PAGE', { page: button.dataset.page });
+        window.close();
+      } catch (err) {
+        handleError(err);
+      }
+    });
+  }
+
   $('start-review').addEventListener('click', async () => {
     try {
       await send('OPEN_REVIEW');

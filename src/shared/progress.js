@@ -1,0 +1,171 @@
+/*
+ * Numbers for the progress page: the daily streak, words saved per week, reviews per day, the
+ * reviews coming up, words by CEFR level and where the words came from.
+ *
+ * Pure functions only, so they run on the progress page and in Node tests. Dates are YYYY-MM-DD in
+ * the learner's own time zone, as everywhere else in LingoLens.
+ */
+import { addDays, isKnown, isNew, normalizeDate, todayStr } from './srs.js';
+
+/** How many days of review history the background keeps. */
+export const HISTORY_DAYS = 400;
+
+/** Removes days older than HISTORY_DAYS from the review history ({ 'YYYY-MM-DD': { reviewed, fresh } }). */
+export function pruneHistory(history, today = todayStr()) {
+  const oldest = addDays(today, -HISTORY_DAYS);
+  return Object.fromEntries(Object.entries(history || {}).filter(([day]) => day > oldest));
+}
+
+/** Adds review counts to a day of the history and returns the new history. */
+export function addToHistory(history, day, { reviewed = 0, fresh = 0 } = {}) {
+  const next = { ...(history || {}) };
+  const current = next[day] || { reviewed: 0, fresh: 0 };
+  next[day] = { reviewed: Math.max(0, current.reviewed + reviewed), fresh: Math.max(0, current.fresh + fresh) };
+  return next;
+}
+
+/** Days on which the learner reviewed or saved at least one word. */
+export function activeDays(entries, history) {
+  const days = new Set();
+  for (const [day, counts] of Object.entries(history || {})) if (counts?.reviewed > 0) days.add(day);
+  for (const entry of entries || []) {
+    const day = normalizeDate(entry?.added);
+    if (day) days.add(day);
+  }
+  return days;
+}
+
+/**
+ * The current streak (days in a row with some practice, ending today, or yesterday when today has
+ * no practice yet, so the streak does not look broken in the morning) and the best streak.
+ */
+export function streaks(days, today = todayStr()) {
+  let current = 0;
+  let day = days.has(today) ? today : addDays(today, -1);
+  while (days.has(day)) {
+    current += 1;
+    day = addDays(day, -1);
+  }
+  let best = 0;
+  let run = 0;
+  let previous = null;
+  for (const d of [...days].sort()) {
+    run = previous && addDays(previous, 1) === d ? run + 1 : 1;
+    best = Math.max(best, run);
+    previous = d;
+  }
+  return { current, best: Math.max(best, current), practisedToday: days.has(today) };
+}
+
+/** Monday of the week that contains the day. */
+export function weekStart(day) {
+  const [y, m, d] = day.split('-').map(Number);
+  const weekday = (new Date(y, m - 1, d).getDay() + 6) % 7; // Monday 0 ... Sunday 6
+  return addDays(day, -weekday);
+}
+
+/** Words saved in each of the last `weeks` weeks, oldest first: [{ week, count }]. */
+export function wordsPerWeek(entries, today = todayStr(), weeks = 12) {
+  const thisWeek = weekStart(today);
+  const out = [];
+  for (let i = weeks - 1; i >= 0; i--) out.push({ week: addDays(thisWeek, -7 * i), count: 0 });
+  const index = new Map(out.map((row, i) => [row.week, i]));
+  for (const entry of entries || []) {
+    const day = normalizeDate(entry?.added);
+    if (!day) continue;
+    const i = index.get(weekStart(day));
+    if (i != null) out[i].count += 1;
+  }
+  return out;
+}
+
+/** Reviews on each of the last `days` days, oldest first: [{ day, reviewed, fresh }]. */
+export function reviewsPerDay(history, today = todayStr(), days = 30) {
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const day = addDays(today, -i);
+    const counts = history?.[day] || {};
+    out.push({ day, reviewed: counts.reviewed || 0, fresh: counts.fresh || 0 });
+  }
+  return out;
+}
+
+/** Words due on each of the next `days` days, starting today (today includes words that are overdue). */
+export function forecast(entries, today = todayStr(), days = 7) {
+  const out = [];
+  for (let i = 0; i < days; i++) out.push({ day: addDays(today, i), count: 0 });
+  const last = out[out.length - 1].day;
+  for (const entry of entries || []) {
+    if (!entry || isKnown(entry) || isNew(entry)) continue;
+    const due = normalizeDate(entry.due) || today;
+    if (due > last) continue;
+    const i = due <= today ? 0 : out.findIndex((row) => row.day === due);
+    if (i >= 0) out[i].count += 1;
+  }
+  return out;
+}
+
+/** How many words are new, being learned and known. */
+export function statusCounts(entries) {
+  const counts = { total: 0, fresh: 0, learning: 0, known: 0 };
+  for (const entry of entries || []) {
+    if (!entry?.key) continue;
+    counts.total += 1;
+    if (isKnown(entry)) counts.known += 1;
+    else if (isNew(entry)) counts.fresh += 1;
+    else counts.learning += 1;
+  }
+  return counts;
+}
+
+export const LEVEL_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+/** Saved single words by CEFR level, plus phrases and words that are not in the CEFR lists. */
+export function wordsByLevel(entries, levelOf) {
+  const counts = Object.fromEntries([...LEVEL_ORDER, 'other'].map((level) => [level, 0]));
+  for (const entry of entries || []) {
+    if (!entry?.key) continue;
+    const level = entry.key.includes(' ') ? '' : levelOf(entry.key);
+    counts[LEVEL_ORDER.includes(level) ? level : 'other'] += 1;
+  }
+  return counts;
+}
+
+/** A short name for where a word came from: YouTube, Udemy, a PDF's name or a website. */
+export function sourceLabel(source) {
+  const text = String(source || '').trim();
+  if (!text) return '';
+  const local = text.match(/^(.+?\.pdf) \(local file\)/i);
+  if (local) return local[1];
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    return '';
+  }
+  const host = url.hostname.replace(/^www\./, '');
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') return 'YouTube';
+  if (host === 'udemy.com' || host.endsWith('.udemy.com')) return 'Udemy';
+  if (/\.pdf$/i.test(url.pathname)) {
+    const name = url.pathname.split('/').filter(Boolean).pop() || host;
+    try {
+      return decodeURIComponent(name);
+    } catch {
+      return name;
+    }
+  }
+  return host;
+}
+
+/** The places most words came from: [{ label, count }], most first. A word counts once per place. */
+export function topSources(entries, limit = 8) {
+  const counts = new Map();
+  for (const entry of entries || []) {
+    const labels = new Set((entry?.sources || []).map(sourceLabel).filter(Boolean));
+    for (const label of labels) counts.set(label, (counts.get(label) || 0) + 1);
+  }
+  return [...counts]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .slice(0, limit);
+}

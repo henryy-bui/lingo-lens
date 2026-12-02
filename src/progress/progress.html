@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My progress | LingoLens</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="progress.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-32.png" width="26" height="26" alt="">
+    <h1>My progress</h1>
+    <span class="spacer"></span>
+    <button id="start-review" class="btn primary" type="button">Start review</button>
+  </header>
+
+  <main>
+    <p id="notice" class="notice" hidden></p>
+
+    <section class="tiles" aria-label="Summary">
+      <div class="tile">
+        <div class="tile-label">Day streak</div>
+        <div id="streak" class="tile-value">0</div>
+        <div id="streak-note" class="tile-note"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Words saved</div>
+        <div id="total" class="tile-value">0</div>
+        <div id="total-note" class="tile-note"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Reviews in the last 7 days</div>
+        <div id="week-reviews" class="tile-value">0</div>
+        <div id="week-note" class="tile-note"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Due today</div>
+        <div id="due-today" class="tile-value">0</div>
+        <div id="due-note" class="tile-note"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Words saved per week</h2>
+      <p class="panel-sub">The last 12 weeks. Weeks start on Monday.</p>
+      <div id="chart-weeks" class="chart-slot"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Reviews per day</h2>
+      <p class="panel-sub">Every answer on a review card, over the last 30 days.</p>
+      <div id="chart-reviews" class="chart-slot"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Reviews coming up</h2>
+      <p id="forecast-sub" class="panel-sub">Words due over the next 7 days. Today includes any words you have not reviewed yet.</p>
+      <div id="chart-forecast" class="chart-slot"></div>
+    </section>
+
+    <div class="two-col">
+      <section class="panel">
+        <h2>Words by level</h2>
+        <p class="panel-sub">Single words by CEFR level. Phrases and words outside the CEFR lists are under Other.</p>
+        <div id="chart-levels" class="chart-slot"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Where your words come from</h2>
+        <p class="panel-sub">The places you saved the most words from.</p>
+        <div id="chart-sources" class="chart-slot"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script type="module" src="progress.js"></script>
+</body>
+</html>
