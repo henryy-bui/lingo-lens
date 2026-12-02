@@ -92,6 +92,39 @@ async function openFormInPage(tabId, frameId = 0, selectionText = '') {
   if (!res?.ok) throw new Error(res?.error || 'Could not open the form on this page.');
 }
 
+/* ---------- Udemy ---------- */
+
+// Udemy for Business uses company.udemy.com, so every subdomain is included.
+const UDEMY_MATCHES = ['https://*.udemy.com/*'];
+const UDEMY_SCRIPTS = [
+  { id: 'lingolens-udemy-hook', matches: UDEMY_MATCHES, js: ['src/content/udemy-hook.js'], runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true },
+  {
+    id: 'lingolens-udemy',
+    matches: UDEMY_MATCHES,
+    js: ['src/shared/common.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/udemy.js'],
+    runAt: 'document_idle',
+    persistAcrossSessions: true,
+  },
+];
+
+/** Registers the Udemy scripts while the setting is on and access to udemy.com was granted. */
+async function syncUdemyScripts() {
+  try {
+    const { settings } = await chrome.storage.sync.get('settings');
+    const wanted = !!settings?.udemy && (await chrome.permissions.contains({ origins: UDEMY_MATCHES }));
+    const ids = UDEMY_SCRIPTS.map((script) => script.id);
+    const registered = await chrome.scripting.getRegisteredContentScripts({ ids });
+    if (wanted && registered.length !== ids.length) {
+      if (registered.length) await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
+      await chrome.scripting.registerContentScripts(UDEMY_SCRIPTS);
+    } else if (!wanted && registered.length) {
+      await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
+    }
+  } catch (err) {
+    console.warn('[LingoLens] Could not update the Udemy scripts:', err);
+  }
+}
+
 /* ---------- opening PDF links in the reader ---------- */
 
 const PDF_RULE_ID = 1;
@@ -211,6 +244,7 @@ function syncSoon(delayMs = 4000) {
 async function startup() {
   await syncWebScript();
   await syncPdfRule();
+  await syncUdemyScripts();
   chrome.alarms.create(DAILY_ALARM, { periodInMinutes: 60 });
   await updateSyncAlarm();
   await updateBadge();
@@ -230,10 +264,13 @@ chrome.permissions.onAdded.addListener(syncWebScript);
 chrome.permissions.onRemoved.addListener(syncWebScript);
 chrome.permissions.onAdded.addListener(syncPdfRule);
 chrome.permissions.onRemoved.addListener(syncPdfRule);
+chrome.permissions.onAdded.addListener(syncUdemyScripts);
+chrome.permissions.onRemoved.addListener(syncUdemyScripts);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && changes.settings) {
     syncWebScript();
     syncPdfRule();
+    syncUdemyScripts();
     updateBadge();
   }
   if (area === 'sync' && changes.sheetConfig) updateSyncAlarm();

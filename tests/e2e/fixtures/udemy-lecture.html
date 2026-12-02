@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mock Udemy lecture</title>
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    [data-purpose="video-player"] { width: 960px; height: 540px; background: #000000; }
+    video { width: 100%; height: 100%; }
+    .captions-display--captions-container { position: absolute; bottom: 60px; width: 100%; text-align: center; color: #ffffff; }
+  </style>
+</head>
+<body>
+  <!-- Shaped like Udemy's player: a video, Udemy's own subtitle text, lecture data and a WebVTT file. -->
+  <div data-purpose="video-player">
+    <video muted playsinline></video>
+    <div class="captions-display--captions-container"><span data-purpose="captions-cue-text">In this lecture we will remember the most profound</span></div>
+  </div>
+  <script>
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d');
+    let frame = 0;
+    setInterval(() => {
+      ctx.fillStyle = frame++ % 2 ? '#1e293b' : '#334155';
+      ctx.fillRect(0, 0, 320, 180);
+    }, 100);
+    const video = document.querySelector('video');
+    video.srcObject = canvas.captureStream(10);
+    video.play();
+
+    // Udemy first loads the lecture data, which lists the subtitle files, then the player downloads one.
+    fetch('/api-2.0/lecture.json').then((res) => res.json()).then((lecture) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', lecture.asset.captions[0].url);
+      xhr.send();
+    });
+  </script>
+</body>
+</html>

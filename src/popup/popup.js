@@ -369,9 +369,15 @@ async function updateSettings(patch) {
 }
 
 async function setupWebControls(tab) {
-  // All three need access to websites, which Chrome asks for the first time one is turned on.
-  const toggles = { webButton: $('web-button'), webHighlight: $('web-highlight'), openPdfInReader: $('pdf-auto') };
-  let hasAccessNow = await chrome.permissions.contains({ origins: ['<all_urls>'] });
+  // Each needs access to websites, which Chrome asks for the first time one is turned on.
+  const toggles = { webButton: $('web-button'), webHighlight: $('web-highlight'), openPdfInReader: $('pdf-auto'), udemy: $('udemy-bar') };
+  const ALL = ['<all_urls>'];
+  const UDEMY = ['https://*.udemy.com/*'];
+  const originsFor = (key) => (key === 'udemy' ? UDEMY : ALL);
+  const access = {
+    [ALL[0]]: await chrome.permissions.contains({ origins: ALL }),
+    [UDEMY[0]]: await chrome.permissions.contains({ origins: UDEMY }),
+  };
   let host = null;
   try {
     const url = new URL(tab?.url || '');
@@ -382,7 +388,7 @@ async function setupWebControls(tab) {
 
   async function render() {
     const settings = await getSettings();
-    for (const [key, toggle] of Object.entries(toggles)) toggle.checked = !!settings[key] && hasAccessNow;
+    for (const [key, toggle] of Object.entries(toggles)) toggle.checked = !!settings[key] && access[originsFor(key)[0]];
     const disabled = (settings.disabledSites || []).includes(host);
     $('site-row').hidden = !(toggles.webButton.checked || toggles.webHighlight.checked) || !host;
     $('site-text').textContent = disabled ? `Turned off on ${host}` : `Working on ${host}`;
@@ -393,13 +399,15 @@ async function setupWebControls(tab) {
     webButton: ['LingoLens needs access to websites to show the Save button. You can still use the shortcut or the right click menu without it.', 'Done. Reload any open tabs to see the Save button there.'],
     webHighlight: ['LingoLens needs access to websites to highlight your words there.', 'Done. Reload any open tabs to see your words highlighted there.'],
     openPdfInReader: ['LingoLens needs access to websites to open their PDFs in the reader.', 'Done. PDF links now open in the LingoLens Reader. The reader menu can still open a PDF in the Chrome viewer.'],
+    udemy: ['LingoLens needs access to udemy.com to show subtitles there.', 'Done. Reload any open Udemy lectures to see the LingoLens subtitles. Turn on subtitles in the Udemy player so LingoLens can read them.'],
   };
   for (const [key, toggle] of Object.entries(toggles)) {
     toggle.addEventListener('change', async () => {
       if (toggle.checked) {
         // permissions.request must be the first await so Chrome still sees the click.
-        hasAccessNow = await chrome.permissions.request({ origins: ['<all_urls>'] }).catch(() => false);
-        if (!hasAccessNow) {
+        const origins = originsFor(key);
+        access[origins[0]] = await chrome.permissions.request({ origins }).catch(() => false);
+        if (!access[origins[0]]) {
           toggle.checked = false;
           showMessage(messages[key][0], 'info');
           return;

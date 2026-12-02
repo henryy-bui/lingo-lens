@@ -1,5 +1,5 @@
 /*
- * Timed subtitle helpers: parse YouTube caption files, find the line for a moment in the video,
+ * Timed subtitle helpers: parse YouTube caption files and WebVTT (Udemy), find the line for a moment in the video,
  * line up a translated track with the original, and export to .srt or plain text.
  * Works as a classic content script (sets globalThis.LVCaptions) and as an ES module import.
  */
@@ -66,9 +66,33 @@
     return finalize(cues);
   }
 
+  const vttTime = (text) => {
+    const parts = String(text).trim().replace(',', '.').split(':').map(Number);
+    if (parts.some((n) => !Number.isFinite(n))) return NaN;
+    return parts.reduce((total, n) => total * 60 + n, 0);
+  };
+
+  /** WebVTT, used by Udemy and many other video sites. Tags such as <c> and <v Speaker> are removed. */
+  function parseVtt(text) {
+    const cues = [];
+    const blocks = String(text ?? '').replace(/\r\n?/g, '\n').split(/\n{2,}/);
+    for (const block of blocks) {
+      const lines = block.split('\n');
+      const at = lines.findIndex((line) => line.includes('-->'));
+      if (at < 0) continue;
+      const [from, rest = ''] = lines[at].split('-->');
+      const start = vttTime(from);
+      const end = vttTime(rest.trim().split(/\s+/)[0]);
+      const body = clean(decodeEntities(lines.slice(at + 1).join(' ').replace(/<[^>]+>/g, '')));
+      if (body && Number.isFinite(start)) cues.push({ start, end: Number.isFinite(end) ? end : start, text: body });
+    }
+    return finalize(cues);
+  }
+
   function parseCaptions(text) {
-    const body = String(text ?? '').trimStart();
+    const body = String(text ?? '').replace(/^\uFEFF/, '').trimStart();
     if (!body) return [];
+    if (body.startsWith('WEBVTT')) return parseVtt(body);
     return body.startsWith('{') ? parseJson3(body) : parseXml(body);
   }
 
@@ -259,6 +283,7 @@
     parseCaptions,
     parseJson3,
     parseXml,
+    parseVtt,
     parseChunks,
     buildSentences,
     endsSentence,

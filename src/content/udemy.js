@@ -1,0 +1,493 @@
+/*
+ * LingoLens on Udemy: a subtitle bar under each lecture video with clickable words.
+ *
+ * Runs only after the learner turns on Udemy in the popup and allows access to udemy.com (the
+ * background registers this script then). The subtitles come from, in this order:
+ *  1. The lecture's WebVTT file, passed on by udemy-hook.js when Udemy's player downloads it.
+ *     This gives the whole timed transcript, so a saved example can be a full sentence.
+ *  2. The video's text tracks, when the player uses them.
+ *  3. The subtitle text Udemy shows on the video.
+ * Click a word to save it, or drag across several words for a phrase. Saved words and, when level
+ * marks are on, harder words are marked the same way as on YouTube.
+ */
+(() => {
+  'use strict';
+
+  if (globalThis.__lingolensUdemy) return;
+  globalThis.__lingolensUdemy = true;
+
+  const LV = globalThis.LV;
+  const Captions = globalThis.LVCaptions;
+  const { DEFAULT_SETTINGS, cleanToken } = LV;
+  const FONT = 'Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+  const NATIVE_CAPTIONS = '[data-purpose="captions-cue-text"], [class*="captions-display--captions-container"]';
+  const PLAYER = '[data-purpose="video-player"], [class*="video-player--container"], [class*="video-player--video-player"]';
+
+  const CSS = `
+:host { all: initial; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.wrap { position: absolute; left: 0; right: 0; bottom: 12%; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; font-family: ${FONT}; }
+.bar { max-width: min(92%, 980px); padding: 8px 16px; border-radius: 10px; background: rgba(17, 24, 39, 0.86); color: #ffffff; font-size: 22px; line-height: 1.45; text-align: center; pointer-events: auto; user-select: none; }
+.bar.empty { display: none; }
+.w { display: inline; padding: 0 1px; border-radius: 4px; cursor: pointer; }
+.w:hover { background: rgba(255, 255, 255, 0.18); }
+.w.sel { background: #4f46e5; color: #ffffff; }
+.w.known { background: rgba(250, 204, 21, 0.3); box-shadow: inset 0 -2px 0 #facc15; }
+.w.known.mastered { background: transparent; box-shadow: inset 0 -2px 0 rgba(250, 204, 21, 0.55); }
+.w.lvl { text-decoration: underline 2px; text-underline-offset: 4px; }
+.w.lvl-b1 { text-decoration-color: #4ade80; }
+.w.lvl-b2 { text-decoration-color: #60a5fa; }
+.w.lvl-c1 { text-decoration-color: #fb923c; }
+.w.lvl-c2 { text-decoration-color: #f87171; }
+.form-slot { pointer-events: auto; }
+.form-slot .sf-card { position: relative; max-height: 60vh; overflow: auto; text-align: left; }
+.toast { padding: 8px 14px; border-radius: 10px; background: #14532d; color: #ffffff; font-size: 14px; pointer-events: none; }
+.toast.info { background: #1f2937; }
+.toast.error { background: #991b1b; }
+`;
+
+  let settings = { ...DEFAULT_SETTINGS };
+  const state = {
+    video: null,
+    container: null,
+    tracks: [], // [{ url, text, cues, path, at }]
+    captionList: [], // [{ url, locale, label }]
+    track: null,
+    cues: [],
+    cueIndex: -1,
+    line: null, // { text, tokens, start }
+    lineKey: '',
+    selection: null, // { start, end }
+    dragging: false,
+    pausedByUs: false,
+    pausedByHover: false,
+    vocab: [],
+    byKey: new Map(),
+    phraseIndex: new Map(),
+    formOpen: false,
+  };
+  const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null };
+  let shared = null;
+  let toastTimer = 0;
+
+  const isAlive = () => {
+    try {
+      return !!chrome.runtime?.id;
+    } catch {
+      return false;
+    }
+  };
+
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (value == null || value === false) continue;
+      if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+      else el.setAttribute(key, value === true ? '' : String(value));
+    }
+    el.append(...children.filter((c) => c != null));
+    return el;
+  }
+
+  const tokenize = (text) =>
+    text
+      .split(' ')
+      .filter(Boolean)
+      .map((raw) => ({ raw, norm: cleanToken(raw).toLowerCase() }));
+
+  /* ---------- settings and saved words ---------- */
+
+  chrome.storage.sync.get('settings').then(({ settings: saved }) => {
+    settings = { ...DEFAULT_SETTINGS, ...(saved || {}) };
+    applySettings();
+  });
+  chrome.storage.local.get('vocab').then(({ vocab }) => setVocab(vocab));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (!isAlive()) return;
+    if (area === 'sync' && changes.settings) {
+      settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
+      applySettings();
+    }
+    if (area === 'local' && changes.vocab) setVocab(changes.vocab.newValue);
+  });
+
+  function setVocab(vocab) {
+    state.vocab = vocab?.entries || [];
+    const { byKey, phraseIndex } = LV.buildTermIndex(state.vocab);
+    state.byKey = byKey;
+    state.phraseIndex = phraseIndex;
+    state.lineKey = '';
+    renderLine();
+  }
+
+  function applySettings() {
+    if (!settings.udemy) {
+      ui.host?.remove();
+      setNativeHidden(false);
+      return;
+    }
+    state.lineKey = '';
+    updateLine();
+  }
+
+  /* ---------- subtitles from Udemy's player ---------- */
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || event.data?.source !== 'lingolens-udemy-hook') return;
+    if (!isAlive()) return;
+    const data = event.data;
+    if (data.type === 'vtt' && typeof data.text === 'string') addTrack(String(data.url || ''), data.text);
+    if (data.type === 'caption-list' && Array.isArray(data.captions)) {
+      state.captionList = data.captions.filter((c) => c && typeof c.url === 'string').slice(0, 60);
+      preferEnglish();
+    }
+  });
+
+  window.postMessage({ source: 'lingolens-udemy', type: 'replay' }, location.origin);
+
+  function addTrack(url, text) {
+    const cues = Captions.parseCaptions(text);
+    if (!cues.length) return;
+    state.tracks = [...state.tracks.filter((t) => t.url !== url), { url, cues, path: location.pathname, at: Date.now() }].slice(-12);
+    chooseTrack();
+    preferEnglish();
+  }
+
+  const localeOf = (url) => state.captionList.find((c) => c.url === url)?.locale || '';
+  const isEnglish = (url) => /^en/i.test(localeOf(url));
+
+  /** Uses the English subtitles of this lecture when there are some, or else the ones the player loaded last. */
+  function chooseTrack() {
+    const here = state.tracks.filter((t) => t.path === location.pathname);
+    const pick = here.filter((t) => isEnglish(t.url)).pop() || here.pop() || null;
+    if (pick !== state.track) {
+      state.track = pick;
+      state.cues = (pick?.cues || []).map((cue) => ({ ...cue, tokens: tokenize(cue.text) }));
+      state.cueIndex = -1;
+      state.lineKey = '';
+      updateLine();
+    }
+  }
+
+  /** When the player shows another language, load this lecture's English subtitles as well. */
+  async function preferEnglish() {
+    const here = state.tracks.filter((t) => t.path === location.pathname);
+    if (!here.length || here.some((t) => isEnglish(t.url))) return;
+    const english = state.captionList.find((c) => /^en/i.test(c.locale) && !c.auto) || state.captionList.find((c) => /^en/i.test(c.locale));
+    if (!english || state.tracks.some((t) => t.url === english.url)) return;
+    try {
+      const res = await fetch(english.url, { credentials: 'omit' });
+      if (res.ok) addTrack(english.url, await res.text());
+    } catch {
+      /* keep the subtitles the player loaded */
+    }
+  }
+
+  /** The line to show now: from the subtitle file, the video's text tracks, or Udemy's own subtitle text. */
+  function currentLine() {
+    const video = state.video;
+    if (!video) return null;
+    if (state.cues.length) {
+      const i = Captions.findCueIndex(state.cues, video.currentTime);
+      const cue = state.cues[i];
+      state.cueIndex = i;
+      if (!cue || video.currentTime > cue.end + 0.4) return null;
+      return { text: cue.text, tokens: cue.tokens, start: cue.start, index: i };
+    }
+    for (const track of video.textTracks || []) {
+      if (track.mode === 'disabled' || !track.activeCues?.length) continue;
+      const text = [...track.activeCues].map((cue) => cue.text || '').join(' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+      if (text) return { text, tokens: tokenize(text), start: track.activeCues[0].startTime, index: -1 };
+    }
+    const native = state.container?.querySelector('[data-purpose="captions-cue-text"]') || document.querySelector('[data-purpose="captions-cue-text"]');
+    const text = native?.textContent.replace(/\s+/g, ' ').trim();
+    if (text) return { text, tokens: tokenize(text), start: video.currentTime, index: -1 };
+    return null;
+  }
+
+  /* ---------- the bar ---------- */
+
+  function findVideo() {
+    const videos = [...document.querySelectorAll('video')].filter((v) => v.offsetWidth > 120);
+    return videos.find((v) => v.closest(PLAYER)) || videos.sort((a, b) => b.offsetWidth - a.offsetWidth)[0] || null;
+  }
+
+  function mount() {
+    if (!settings.udemy) return;
+    const video = findVideo();
+    if (!video) return;
+    const container = video.closest(PLAYER) || video.parentElement;
+    if (video === state.video && ui.host?.isConnected && ui.host.parentElement === container) return;
+    if (video !== state.video) {
+      state.video?.removeEventListener('timeupdate', updateLine);
+      state.video = video;
+      for (const type of ['timeupdate', 'seeked', 'play', 'pause']) video.addEventListener(type, updateLine);
+    }
+    state.container = container;
+    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+
+    if (!ui.host) build();
+    container.append(ui.host);
+    state.lineKey = '';
+    updateLine();
+  }
+
+  function build() {
+    const host = h('lingolens-udemy', { style: 'all: initial; position: absolute; inset: 0; z-index: 40; pointer-events: none; display: block;' });
+    // Keep clicks inside our UI away from the player (play, pause, seek).
+    for (const type of ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'contextmenu', 'touchstart']) {
+      host.addEventListener(type, (event) => event.stopPropagation());
+    }
+    const root = host.attachShadow({ mode: 'open' });
+    ui.bar = h('div', { class: 'bar empty', role: 'region', 'aria-label': 'LingoLens subtitles' });
+    ui.formSlot = h('div', { class: 'form-slot' });
+    ui.toast = h('div', { class: 'toast', role: 'status', hidden: true });
+    root.append(h('style', null, CSS), h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.bar));
+    if (shared) {
+      root.prepend(h('style', null, shared.css));
+      ui.formSlot.append(shared.form.el);
+    }
+    Object.assign(ui, { host, root });
+
+    ui.bar.addEventListener('pointerdown', onWordDown);
+    ui.bar.addEventListener('pointerover', onWordOver);
+    window.addEventListener('pointerup', onWordUp, true);
+    ui.bar.addEventListener('pointerenter', () => {
+      if (settings.pauseOnHover && state.video && !state.video.paused) {
+        state.video.pause();
+        state.pausedByHover = true;
+      }
+    });
+    ui.bar.addEventListener('pointerleave', () => {
+      if (state.pausedByHover && !state.formOpen && !state.dragging) {
+        state.pausedByHover = false;
+        state.video?.play().catch(() => {});
+      }
+    });
+  }
+
+  function setNativeHidden(hidden) {
+    if (hidden && !ui.nativeStyle) {
+      ui.nativeStyle = h('style', null, `${NATIVE_CAPTIONS} { visibility: hidden !important; }`);
+      (document.head || document.documentElement).append(ui.nativeStyle);
+    } else if (!hidden && ui.nativeStyle) {
+      ui.nativeStyle.remove();
+      ui.nativeStyle = null;
+    }
+  }
+
+  function updateLine() {
+    if (!ui.host || !settings.udemy) return;
+    // Keep the line (and the selection) still while the learner is saving a word.
+    if (state.formOpen || state.dragging) return;
+    const line = currentLine();
+    const key = line ? `${line.index}|${line.text}` : '';
+    if (key === state.lineKey) return;
+    state.lineKey = key;
+    state.line = line;
+    state.selection = null;
+    renderLine();
+    // Udemy's own subtitles are hidden only while LingoLens has its own line to show.
+    setNativeHidden(!!settings.hideNativeCaptions && state.cues.length > 0);
+  }
+
+  function knownMarks(tokens) {
+    const norms = tokens.map((t) => t.norm);
+    const marks = new Array(tokens.length).fill(null);
+    for (let i = 0; i < tokens.length; i++) {
+      const match = LV.matchTermAt(norms, i, state.phraseIndex);
+      if (!match) continue;
+      for (let k = 0; k < match.length; k++) marks[i + k] = { key: match.key };
+      i += match.length - 1;
+    }
+    return marks;
+  }
+
+  function levelFor(tokens, i) {
+    const from = settings.levelMarks;
+    const levels = globalThis.LVLevels;
+    if (!from || !levels) return '';
+    const raw = tokens[i].raw;
+    if (raw.length < 3) return '';
+    const startsSentence = i === 0 || /[.!?]["”’)]?$/.test(tokens[i - 1].raw);
+    if (!startsSentence && /^\p{Lu}/u.test(raw)) return '';
+    const level = levels.levelOf(tokens[i].norm);
+    return level && levels.LEVELS.indexOf(level) >= levels.LEVELS.indexOf(from) ? level : '';
+  }
+
+  function renderLine() {
+    if (!ui.bar) return;
+    const line = state.line;
+    ui.bar.classList.toggle('empty', !line);
+    if (!line) return ui.bar.replaceChildren();
+    const marks = knownMarks(line.tokens);
+    const sel = state.selection;
+    const fragment = document.createDocumentFragment();
+    line.tokens.forEach((token, i) => {
+      if (i) fragment.append(' ');
+      const mark = marks[i];
+      const classes = ['w'];
+      if (mark) classes.push('known');
+      if (mark && state.byKey.get(mark.key)?.status === 'known') classes.push('mastered');
+      const level = mark ? '' : levelFor(line.tokens, i);
+      if (level) classes.push('lvl', `lvl-${level.toLowerCase()}`);
+      if (sel && i >= Math.min(sel.start, sel.end) && i <= Math.max(sel.start, sel.end)) classes.push('sel');
+      const entry = mark && state.byKey.get(mark.key);
+      const title = entry ? `${entry.word}: ${entry.meaning || 'saved'}` : level ? globalThis.LVLevels.describeLevel(level) : null;
+      fragment.append(h('span', { class: classes.join(' '), 'data-i': i, title }, token.raw));
+    });
+    ui.bar.replaceChildren(fragment);
+  }
+
+  /* ---------- choosing words and saving ---------- */
+
+  const wordIndex = (event) => {
+    const el = event.composedPath().find((node) => node instanceof Element && node.classList?.contains('w'));
+    return el ? Number(el.dataset.i) : -1;
+  };
+
+  function onWordDown(event) {
+    if (event.button !== 0 || !state.line) return;
+    const i = wordIndex(event);
+    if (i < 0) return;
+    event.preventDefault();
+    if (state.formOpen) closeForm();
+    state.dragging = true;
+    state.selection = { start: i, end: i };
+    renderLine();
+  }
+
+  function onWordOver(event) {
+    if (!state.dragging) return;
+    const i = wordIndex(event);
+    if (i < 0 || i === state.selection.end) return;
+    state.selection.end = i;
+    renderLine();
+  }
+
+  function onWordUp() {
+    if (!state.dragging) return;
+    state.dragging = false;
+    openForm().catch((err) => toast(err.message, 'error'));
+  }
+
+  function loadShared() {
+    if (shared) return Promise.resolve(shared);
+    if (!isAlive()) return Promise.reject(new Error('LingoLens was updated. Please reload this page.'));
+    const asset = (path) => chrome.runtime.getURL(path);
+    return Promise.all([
+      import(asset('src/ui/save-form.js')),
+      import(asset('src/ui/vocab-store.js')),
+      import(asset('src/shared/text-tools.js')),
+      fetch(asset('src/ui/save-form.css')).then((res) => res.text()),
+    ]).then(async ([formModule, storeModule, textTools, css]) => {
+      if (shared) return shared;
+      const store = storeModule.createVocabStore();
+      await store.ready;
+      const form = formModule.createSaveForm({ store, exampleLabel: 'Example from the lecture', onClose: onFormClosed, onSaved: (_result, message, kind) => toast(message, kind) });
+      shared = { form, textTools, css };
+      ui.root?.prepend(h('style', null, css));
+      ui.formSlot?.append(form.el);
+      return shared;
+    });
+  }
+
+  /** The example: the line itself, or the full sentence across neighbouring lines of the subtitle file. */
+  function exampleFor(line, sel, textTools) {
+    const clean = (text) => text.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (line.index < 0) return clean(line.text);
+    const before = [state.cues[line.index - 2]?.text, state.cues[line.index - 1]?.text].filter(Boolean);
+    const after = [state.cues[line.index + 1]?.text, state.cues[line.index + 2]?.text].filter(Boolean);
+    const offset = before.reduce((n, text) => n + text.length + 1, 0);
+    const from = Math.min(sel.start, sel.end);
+    const to = Math.max(sel.start, sel.end);
+    const startInLine = line.tokens.slice(0, from).reduce((n, t) => n + t.raw.length + 1, 0);
+    const endInLine = startInLine + line.tokens.slice(from, to + 1).map((t) => t.raw).join(' ').length;
+    const joined = [...before, line.text, ...after].join(' ');
+    return clean(textTools.extractSentence(joined, offset + startInLine, offset + endInLine, 220)) || clean(line.text);
+  }
+
+  function sourceUrl(seconds) {
+    const url = new URL(location.href);
+    url.hash = '';
+    url.searchParams.set('start', String(Math.max(0, Math.floor(seconds))));
+    return url.href;
+  }
+
+  async function openForm() {
+    const line = state.line;
+    const sel = state.selection;
+    if (!line || !sel) return;
+    state.formOpen = true;
+    if (state.video && !state.video.paused) {
+      state.video.pause();
+      state.pausedByUs = true;
+    } else if (state.pausedByHover) {
+      state.pausedByUs = true;
+      state.pausedByHover = false;
+    }
+    const api = await loadShared();
+    if (!state.formOpen || state.selection !== sel) return;
+    const from = Math.min(sel.start, sel.end);
+    const to = Math.max(sel.start, sel.end);
+    const term = api.textTools.tidyTerm(line.tokens.slice(from, to + 1).map((t) => t.raw).join(' '));
+    if (!term) return closeForm();
+    api.form.open({ term, example: exampleFor(line, sel, api.textTools), source: sourceUrl(line.start) });
+  }
+
+  function closeForm() {
+    if (shared?.form.isOpen()) shared.form.close();
+    else onFormClosed();
+  }
+
+  function onFormClosed() {
+    state.formOpen = false;
+    state.selection = null;
+    renderLine();
+    if (state.pausedByUs) {
+      state.pausedByUs = false;
+      state.video?.play().catch(() => {});
+    }
+    state.lineKey = '';
+    updateLine();
+  }
+
+  function toast(message, kind = 'ok') {
+    if (!ui.toast) return;
+    ui.toast.textContent = message;
+    ui.toast.className = `toast ${kind}`;
+    ui.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (ui.toast.hidden = true), 4000);
+  }
+
+  /* While the learner types in the form, Udemy's own keys (space to play, arrows to seek) must not react. */
+  function guardKeys(event) {
+    if (!ui.host || !event.composedPath().includes(ui.host)) {
+      if (event.type === 'keydown' && event.key === 'Escape' && state.formOpen) closeForm();
+      return;
+    }
+    event.stopImmediatePropagation();
+    if (event.type === 'keydown') shared?.form.handleKey(event);
+  }
+  for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, guardKeys, true);
+
+  /* ---------- follow Udemy's page changes (each lecture is loaded without a page reload) ---------- */
+
+  let lastPath = location.pathname;
+  const timer = setInterval(() => {
+    if (!isAlive()) {
+      clearInterval(timer);
+      ui.host?.remove();
+      setNativeHidden(false);
+      return;
+    }
+    if (location.pathname !== lastPath) {
+      lastPath = location.pathname;
+      chooseTrack();
+    }
+    mount();
+    if (state.video && !state.video.paused) updateLine();
+  }, 250);
+})();

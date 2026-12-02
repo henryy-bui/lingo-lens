@@ -1,0 +1,1 @@
+{ "id": 1, "title": "Mock lecture", "asset": { "captions": [ { "locale_id": "en_US", "video_label": "English", "source": "manual", "url": "/captions-en.vtt" } ] } }

@@ -134,3 +134,30 @@ test('export to srt and text', () => {
   assert.equal(C.toPlainText(cues), '[0:01] Hello\n[1:01:01] Bye');
   assert.equal(C.formatTime(65), '1:05');
 });
+
+test('WebVTT files from Udemy are parsed, with hours, settings, tags and notes', () => {
+  const vtt = [
+    '﻿WEBVTT',
+    'Kind: captions',
+    '',
+    'NOTE written by a person',
+    '',
+    '1',
+    '00:00:01.000 --> 00:00:04.500 align:start position:10%',
+    'Welcome to the <c.yellow>course</c>.',
+    '',
+    '00:00:04.500 --> 00:00:09.000',
+    '<v Anna>In this lecture we &amp; you',
+    'build a small app.</v>',
+    '',
+    '01:02:03.250 --> 01:02:05.000',
+    'Thanks for watching!',
+  ].join('\r\n');
+  const cues = C.parseCaptions(vtt);
+  assert.deepEqual(cues, [
+    { start: 1, end: 4.5, text: 'Welcome to the course.' },
+    { start: 4.5, end: 9, text: 'In this lecture we & you build a small app.' },
+    { start: 3723.25, end: 3725, text: 'Thanks for watching!' },
+  ]);
+  assert.deepEqual(C.parseVtt('WEBVTT\n\n00:05.000 --> 00:07.000\nShort times work too'), [{ start: 5, end: 7, text: 'Short times work too' }]);
+});

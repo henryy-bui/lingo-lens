@@ -294,6 +294,8 @@
     webHighlight: false,
     // Open links to PDFs in the LingoLens Reader instead of Chrome's own viewer.
     openPdfInReader: false,
+    // The subtitle bar on Udemy lectures (needs access to udemy.com, asked for in the popup).
+    udemy: false,
     disabledSites: [],
     newPerDay: 15,
     reviewBadge: true,
