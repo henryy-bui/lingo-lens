@@ -5,6 +5,7 @@
  * due words and a few new ones, and sends each answer to the background worker. Answers are saved
  * on this device at once and reach the Google Sheet a few seconds later, even after being offline.
  */
+import '../ui/report-errors.js';
 import '../shared/common.js';
 import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';

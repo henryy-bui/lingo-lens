@@ -1,9 +1,11 @@
 /*
  * The Help page: back up and restore, common questions and, for problem reports, diagnostics.
  */
+import '../ui/report-errors.js';
 import '../shared/common.js';
 import { send } from '../ui/dom.js';
 import { backupFileName, describeBackup, parseBackup } from '../shared/backup.js';
+import { formatDiagnostics } from '../shared/diagnostics.js';
 
 const { normalizeTerm } = globalThis.LV;
 const $ = (id) => document.getElementById(id);
@@ -120,4 +122,45 @@ $('restore-now').addEventListener('click', (event) => {
       showMessage(err.message, 'error');
     }
   });
+});
+
+/* ---------- diagnostics ---------- */
+
+async function diagnosticsText() {
+  const info = await send('GET_DIAGNOSTICS');
+  const brand = navigator.userAgentData?.brands?.find((b) => /Chrome|Edge|Brave|Opera/.test(b.brand));
+  const chromeVersion = navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1];
+  return formatDiagnostics({
+    ...info,
+    browser: brand ? `${brand.brand} ${brand.version}` : chromeVersion ? `Chrome ${chromeVersion}` : navigator.userAgent,
+    platform: navigator.userAgentData?.platform || navigator.platform,
+    language: navigator.language,
+  });
+}
+
+$('show-diagnostics').addEventListener('click', async () => {
+  try {
+    $('diagnostics-text').textContent = await diagnosticsText();
+    $('diagnostics-text').hidden = false;
+  } catch (err) {
+    showMessage(err.message, 'error');
+  }
+});
+
+$('copy-diagnostics').addEventListener('click', async () => {
+  try {
+    const text = await diagnosticsText();
+    $('diagnostics-text').textContent = text;
+    $('diagnostics-text').hidden = false;
+    await navigator.clipboard.writeText(text);
+    showMessage('The diagnostics were copied. Paste them into your message with a few words about what happened.', 'success');
+  } catch (err) {
+    showMessage(`The diagnostics could not be copied (${err.message}). You can select the text below and copy it instead.`, 'error');
+  }
+});
+
+$('clear-errors').addEventListener('click', async () => {
+  await send('CLEAR_ERROR_LOG');
+  if (!$('diagnostics-text').hidden) $('diagnostics-text').textContent = await diagnosticsText();
+  showMessage('The problem list was cleared.', 'success');
 });

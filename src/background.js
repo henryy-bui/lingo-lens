@@ -30,8 +30,29 @@ import { looksLikePdfUrl } from './shared/text-tools.js';
 import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
 import { addToHistory, pruneHistory } from './shared/progress.js';
 import { buildBackup, mergeHistory, parseBackup, restorableSettings } from './shared/backup.js';
+import { addToErrorLog, errorEntry } from './shared/diagnostics.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
+
+/* ---------- error log, for the diagnostics on the Help page ---------- */
+
+let errorLogWrite = Promise.resolve();
+
+/** Keeps a short note of a problem (without personal details) and writes it to the console as before. */
+function logError(where, err) {
+  console.warn(`[LingoLens] ${where}:`, err);
+  const entry = errorEntry({ where, code: err?.code || (err?.status ? `HTTP ${err.status}` : ''), message: err?.message || String(err) });
+  errorLogWrite = errorLogWrite
+    .then(async () => {
+      const { errorLog } = await chrome.storage.local.get('errorLog');
+      await chrome.storage.local.set({ errorLog: addToErrorLog(errorLog, entry) });
+    })
+    .catch(() => {});
+  return errorLogWrite;
+}
+
+self.addEventListener('error', (event) => logError('background', event.error || event.message));
+self.addEventListener('unhandledrejection', (event) => logError('background', event.reason));
 
 const READER_PAGE = 'src/reader/reader.html';
 const PDF_URL_PATTERNS = ['*://*/*.pdf', '*://*/*.pdf?*', '*://*/*.PDF', '*://*/*.PDF?*', 'file:///*.pdf', 'file:///*.PDF'];
@@ -75,7 +96,7 @@ async function syncWebScript() {
       await chrome.scripting.unregisterContentScripts({ ids: [WEB_SCRIPT_ID] });
     }
   } catch (err) {
-    console.warn('[LingoLens] Could not update the website script:', err);
+    logError('website script', err);
   }
 }
 
@@ -124,7 +145,7 @@ async function syncUdemyScripts() {
       await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
     }
   } catch (err) {
-    console.warn('[LingoLens] Could not update the Udemy scripts:', err);
+    logError('Udemy scripts', err);
   }
 }
 
@@ -151,7 +172,7 @@ async function syncPdfRule() {
       : [];
     await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [PDF_RULE_ID], addRules });
   } catch (err) {
-    console.warn('[LingoLens] Could not update the PDF link rule:', err);
+    logError('PDF link rule', err);
   }
 }
 
@@ -225,7 +246,7 @@ async function updateBadge() {
     await chrome.action.setBadgeText({ text });
     await chrome.action.setTitle({ title: text ? `LingoLens: ${text} words to review today` : 'LingoLens' });
   } catch (err) {
-    console.warn('[LingoLens] Could not update the badge:', err);
+    logError('badge', err);
   }
 }
 
@@ -296,7 +317,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
     openSidePanel(tab, '', tab.url);
     return;
   }
-  openFormInPage(tab.id).catch((err) => console.warn('[LingoLens] Shortcut could not open the form:', err));
+  openFormInPage(tab.id).catch((err) => logError('shortcut', err));
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
@@ -450,6 +471,42 @@ const handlers = {
 
   OPEN_REVIEW: () => openExtensionPage('review'),
 
+  /** A problem on one of LingoLens's own pages (reader, review, popup and others). */
+  async LOG_ERROR({ where, message }, sender) {
+    const page = (sender?.url && sender.url.startsWith(chrome.runtime.getURL(''))) ? new URL(sender.url).pathname.split('/').slice(-1)[0] : 'page';
+    await logError(String(where || page).slice(0, 60), { message: String(message || '') });
+    return {};
+  },
+
+  /** What the Help page needs for "Copy diagnostics". The page removes personal details before showing it. */
+  async GET_DIAGNOSTICS() {
+    const [{ errorLog, vocab }, { settings }, account, config, outbox, allSites, udemy] = await Promise.all([
+      chrome.storage.local.get(['errorLog', 'vocab']),
+      chrome.storage.sync.get('settings'),
+      getAccount(),
+      getConfig(),
+      readOutbox(),
+      chrome.permissions.contains({ origins: ALL_SITES }),
+      chrome.permissions.contains({ origins: UDEMY_MATCHES }),
+    ]);
+    return {
+      version: chrome.runtime.getManifest().version,
+      signedIn: !!account,
+      sheetConnected: !!config,
+      words: vocab?.entries?.length || 0,
+      waiting: outbox.items.length,
+      waitingError: outbox.error?.message || (typeof outbox.error === 'string' ? outbox.error : ''),
+      settings: { ...DEFAULT_SETTINGS, ...(settings || {}) },
+      permissions: { allSites, udemy },
+      errors: errorLog || [],
+    };
+  },
+
+  async CLEAR_ERROR_LOG() {
+    await chrome.storage.local.remove('errorLog');
+    return {};
+  },
+
   /** Everything needed to rebuild LingoLens elsewhere: every word from the sheet, the settings and the review history. */
   async MAKE_BACKUP() {
     let words;
@@ -574,6 +631,8 @@ function toResponseError(err) {
   return { code: 'UNKNOWN', error: err?.message || String(err) };
 }
 
+const QUIET_CODES = new Set(['EMPTY', 'NO_SHEET', 'BAD_BACKUP']);
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message?.type];
   if (!handler) return false;
@@ -582,7 +641,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     .then(
       (data) => sendResponse({ ok: true, data }),
       (err) => {
-        console.warn(`[LingoLens] ${message.type} failed:`, err);
+        // Expected answers, such as "please sign in" or an empty word, are not problems to report.
+        if (!QUIET_CODES.has(err?.code)) logError(message.type, err);
+        else console.warn(`[LingoLens] ${message.type} failed:`, err);
         sendResponse({ ok: false, ...toResponseError(err) });
       }
     );

@@ -2,6 +2,7 @@
  * Side panel opened by the "Save to LingoLens" right click menu.
  * Works on any website and in Chrome's built-in PDF viewer, where the extension cannot add its own UI.
  */
+import '../ui/report-errors.js';
 import '../shared/common.js';
 import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';

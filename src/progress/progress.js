@@ -3,6 +3,7 @@
  * by CEFR level and where the words came from. Everything is read from the copy of the sheet and
  * the review history that LingoLens keeps in this browser, so the page works offline.
  */
+import '../ui/report-errors.js';
 import '../shared/common.js';
 import '../shared/cefr-data.js';
 import '../shared/levels.js';

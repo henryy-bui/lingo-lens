@@ -7,7 +7,7 @@ import { seedWords, skipReason, startBrowser } from './setup.mjs';
  * on this computer, and a restore adds settings and review history. Adding words to a sheet is
  * covered by the unit tests with a fake Google Sheets API.
  */
-describe('Help page: backup and restore', { skip: skipReason }, () => {
+describe('Help page: backup, restore and diagnostics', { skip: skipReason }, () => {
   let session;
   let page;
 
@@ -75,6 +75,27 @@ describe('Help page: backup and restore', { skip: skipReason }, () => {
     })()`);
     await page.waitFor(`document.querySelector('#message').classList.contains('error')`);
     assert.match(await page.eval(`document.querySelector('#message').textContent`), /could not be read/);
+  });
+
+  test('diagnostics list recent problems without personal details, and can be copied', async () => {
+    await page.eval(`chrome.runtime.sendMessage({ type: 'OPEN_PAGE', page: 'nowhere' }).then(() => true)`);
+    await page.eval(`chrome.runtime.sendMessage({ type: 'LOG_ERROR', where: 'reader.html', message: 'Could not open https://example.com/a.pdf?token=1 for anna@example.com' }).then(() => true)`);
+    await page.eval(`document.querySelector('#show-diagnostics').click(), true`);
+    const text = await page.waitFor(`!document.querySelector('#diagnostics-text').hidden && document.querySelector('#diagnostics-text').textContent`);
+    assert.match(text, /^LingoLens diagnostics\nVersion: \d+\.\d+\.\d+\nBrowser: /);
+    assert.match(text, /Sheet connected: yes\nWords on this computer: 4/);
+    assert.match(text, /OPEN_PAGE: This page does not exist\./);
+    assert.match(text, /reader\.html: Could not open https:\/\/example\.com\/a\.pdf\?\[…\] for \[email\]/);
+    assert.doesNotMatch(text, /anna@|token=1|test-sheet/);
+
+    const origin = `chrome-extension://${session.browser.extId}`;
+    await session.browser.send('Browser.grantPermissions', { origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+    await page.eval(`document.querySelector('#copy-diagnostics').click(), true`);
+    await page.waitFor(`document.querySelector('#message').textContent.startsWith('The diagnostics were copied')`);
+    assert.equal(await page.eval(`navigator.clipboard.readText()`), text);
+
+    await page.eval(`document.querySelector('#clear-errors').click(), true`);
+    await page.waitFor(`document.querySelector('#diagnostics-text').textContent.includes('Recent problems: none')`);
   });
 
   test('no errors were logged', () => {

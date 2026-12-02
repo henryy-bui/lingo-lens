@@ -11,6 +11,7 @@
  */
 if (window.top !== window) throw new Error('LingoLens Reader does not run inside a frame.');
 
+import '../ui/report-errors.js';
 import '../shared/common.js';
 import '../shared/cefr-data.js';
 import '../shared/levels.js';

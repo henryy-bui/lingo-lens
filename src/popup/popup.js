@@ -1,3 +1,4 @@
+import '../ui/report-errors.js';
 import '../shared/common.js';
 import { looksLikePdfUrl } from '../shared/text-tools.js';
 import { countToday, todayStr } from '../shared/srs.js';
