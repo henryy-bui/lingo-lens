@@ -9,7 +9,8 @@ const { levelOf, levelMarks, describeLevel } = globalThis.LVLevels;
 test('listed words have their CEFR level, and their forms share it', () => {
   assert.equal(levelOf('house'), 'A1');
   assert.equal(levelOf('abandon'), 'B1');
-  assert.equal(levelOf('abandoned'), 'B2', 'a form that is listed itself keeps its own level (the adjective)');
+  assert.equal(levelOf('abandoned'), 'B1', 'a form takes the easier level of its base word, not the B2 adjective');
+  assert.ok(['A1', 'A2'].includes(levelOf('trying')), 'the C2 adjective "trying" is nearly always a form of the verb "try"');
   assert.equal(levelOf('ran'), 'A1', 'irregular forms come from the word forms in common.js');
   assert.equal(levelOf('abandons'), 'B1');
   assert.equal(levelOf('Abandoning'), 'B1');

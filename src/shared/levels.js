@@ -32,11 +32,12 @@
       lower(word, rank);
       if (TYPES[pos]) forms.push([word, TYPES[pos], rank]);
     }
-    // Forms come second, so a listed word keeps its own level ("better" is listed, not only "good").
+    // A form takes the easier of its own level and its base word's level. "trying" is listed as a C2
+    // adjective (a trying day), but it is nearly always a form of "try" (A1), which learners know.
     const termForms = root.LV?.termForms;
     if (termForms) {
       for (const [word, type, rank] of forms) {
-        for (const form of termForms(word, type)) if (!index.has(form)) index.set(form, rank);
+        for (const form of termForms(word, type)) lower(form, rank);
       }
     }
   }

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LingoLens Privacy Policy</title>
+<style>
+  body { margin: 0; background: #ffffff; color: #111111; font: 16px/1.6 Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 30px; line-height: 1.25; }
+  h2 { margin-top: 32px; font-size: 21px; }
+  a { color: #4338ca; }
+  code { padding: 1px 5px; border-radius: 4px; background: #f3f4f6; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { padding: 8px 10px; border: 1px solid #e5e7eb; text-align: left; vertical-align: top; }
+  th { background: #f9fafb; }
+  @media (max-width: 600px) { table, thead, tbody, tr, th, td { display: block; } thead { display: none; } td { border-width: 0 0 1px; } tr { border: 1px solid #e5e7eb; margin-bottom: 10px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>LingoLens Privacy Policy</h1>
+<p>Last updated: 2 December 2026</p>
+<p>LingoLens is a Chrome extension that helps you learn English words from YouTube, Udemy, PDFs and web pages, and saves them to a Google Sheet that you own. This policy explains what LingoLens reads, where it sends it, and what it keeps. In short, your words go to your own Google Sheet and nowhere else, LingoLens has no servers of its own, and nothing is sold, shared for advertising or used to track you.</p>
+<h2>Who is responsible</h2>
+<p>LingoLens is published by <strong>[publisher name]</strong>. If you have a question about this policy or your data, please write to <strong>[support email address]</strong>.</p>
+<h2>What LingoLens stores, and where</h2>
+<table>
+<thead><tr><th>What</th><th>Where it is kept</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>The words you save, with their meaning, type, pronunciation, example sentences, the link to where you found them and your review progress</td><td>Your own Google Sheet, in your Google Drive</td><td>This is your vocabulary list. You can read, edit or delete it in Google Sheets at any time.</td></tr>
+<tr><td>A copy of those words</td><td>Chrome's local extension storage on your computer</td><td>So saved words can be highlighted and reviewed quickly, and while you are offline.</td></tr>
+<tr><td>Your Google account email address, name and profile picture</td><td>Chrome's local extension storage on your computer</td><td>To show which account is signed in, and to make sure one person's words are never shown to another account on the same computer.</td></tr>
+<tr><td>A Google access token</td><td>Chrome's session storage, cleared when Chrome closes</td><td>To call the Google Sheets API on your behalf.</td></tr>
+<tr><td>Your settings</td><td>Chrome sync storage, which Chrome syncs between your own computers when Chrome sync is on</td><td>So LingoLens works the same way on each of your computers.</td></tr>
+<tr><td>Your review history (how many words you reviewed each day, for about 400 days)</td><td>Chrome's local extension storage</td><td>For your streak and the progress page.</td></tr>
+<tr><td>PDFs you open from your computer, and a list of recent PDFs</td><td>The reader's own storage inside your browser</td><td>So you can reopen them with one click. They are never uploaded.</td></tr>
+<tr><td>A short list of recent problems, with email addresses, links, sheet IDs and file paths removed</td><td>Chrome's local extension storage</td><td>So you can copy it into a problem report from the Help page if you choose to. It is never sent anywhere by LingoLens.</td></tr>
+</tbody>
+</table>
+<p>Changes that could not reach your sheet yet (for example while you are offline) wait in local storage and are sent to your sheet as soon as possible.</p>
+<h2>What LingoLens sends to other services</h2>
+<p>LingoLens has no servers of its own and does not collect any data. To work, it talks to the services below, and only sends what each one needs.</p>
+<ul>
+<li><strong>Google sign in and Google Sheets</strong> (accounts.google.com, oauth2.googleapis.com, www.googleapis.com, sheets.googleapis.com). Used to sign you in and to read and write the sheet you chose. LingoLens asks only for the <code>drive.file</code> permission, which reaches the sheets LingoLens creates and the sheets you choose in Google's file chooser, and nothing else in your Google Drive. It also reads your email address, name and picture to show who is signed in.</li>
+<li><strong>Dictionary services</strong> (api.dictionaryapi.dev and api.datamuse.com). When the save form opens, the word or phrase you picked is sent to fetch definitions and its pronunciation. The sentence it came from is not sent.</li>
+<li><strong>Google Translate</strong> (translate.googleapis.com). To show a meaning in your language, LingoLens sends the picked word and the English definition it chose. When you press Translate in the save form, the example sentence is sent. When you turn on translations under YouTube subtitles and YouTube has no translation of its own, the subtitle lines are sent.</li>
+<li><strong>Google's speech service</strong> (translate.googleapis.com). Only in browsers that have no voice of their own, the word or example you choose to listen to is sent to get the audio.</li>
+<li><strong>Speech recognition in Chrome.</strong> When you press the microphone button on a review card to practise saying a word, Chrome sends that short recording to Google's speech recognition to turn it into text. Nothing is recorded until you press the button, and LingoLens keeps no recording.</li>
+<li><strong>YouTube</strong> (www.youtube-nocookie.com). When you press Watch the clip on a review card, the few seconds of the video where you found the word are loaded from YouTube's privacy enhanced player.</li>
+</ul>
+<p>What these services do with the requests is covered by their own privacy policies, such as the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</p>
+<h2>Web pages, PDFs and videos</h2>
+<ul>
+<li><strong>YouTube and Udemy.</strong> On video pages, LingoLens reads the subtitles that the video player downloads, so you can click their words. Udemy support is off until you turn it on and allow access to udemy.com.</li>
+<li><strong>Other websites.</strong> By default, LingoLens reads a page only when you ask it to, with the keyboard shortcut or the right click menu, and only to fill in the word and its sentence. If you turn on the Save button or highlighting of your saved words, Chrome first asks you to allow access to websites. LingoLens then reads the text of the pages you visit inside your browser to find your saved words. Page text is never sent anywhere, and your browsing history is not recorded.</li>
+<li><strong>PDF links.</strong> If you turn on opening PDF links in the LingoLens Reader, links that end in .pdf open in the reader, which downloads the PDF from its website directly. You can switch this off at any time.</li>
+</ul>
+<h2>What LingoLens never does</h2>
+<ul>
+<li>It never sells or shares your data, and never uses it for advertising, credit decisions or any purpose other than helping you learn the words you save.</li>
+<li>It never shows advertising and contains no analytics or tracking code.</li>
+<li>It never runs code from outside the extension.</li>
+</ul>
+<p>LingoLens's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<h2>Your choices</h2>
+<ul>
+<li><strong>See and change your words</strong> in your Google Sheet at any time.</li>
+<li><strong>Make a backup or move your words</strong> from the Help page in LingoLens.</li>
+<li><strong>Sign out</strong> from the LingoLens popup. This removes the access token and the account details stored by LingoLens. You can also remove LingoLens's access to your Google account at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+<li><strong>Turn off website access</strong> by switching off the website options in the popup, or in Chrome's extension settings.</li>
+<li><strong>Remove everything stored in your browser</strong> by removing the extension from Chrome. Your Google Sheet stays in your Google Drive until you delete it.</li>
+</ul>
+<h2>Children</h2>
+<p>LingoLens is a general learning tool and is not directed at children under 13.</p>
+<h2>Changes to this policy</h2>
+<p>If this policy changes, the new version will be published at the same address with a new date at the top. Important changes will also be described in the extension's release notes.</p>
+</main>
+</body>
+</html>

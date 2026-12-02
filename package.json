@@ -1,8 +1,8 @@
 {
   "name": "lingolens-extension",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "private": true,
-  "description": "Chrome extension that saves English vocabulary from YouTube subtitles to your Google Sheet.",
+  "description": "Chrome extension that saves English vocabulary from YouTube, Udemy, PDFs and any website to your own Google Sheet.",
   "type": "module",
   "scripts": {
     "test": "node --test tests/",
@@ -10,6 +10,8 @@
     "check": "node scripts/check.mjs",
     "icons": "node scripts/make-icons.mjs",
     "sample-pdf": "node scripts/make-sample-pdf.mjs",
+    "screenshots": "node scripts/store-screenshots.mjs",
+    "privacy-page": "node scripts/make-privacy-page.mjs",
     "setup": "node scripts/setup.mjs",
     "package": "rm -f lingolens.zip && zip -r lingolens.zip manifest.json icons src vendor -x '*.DS_Store'"
   },

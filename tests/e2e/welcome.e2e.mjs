@@ -8,7 +8,7 @@ describe('Welcome page', { skip: skipReason }, () => {
   let page;
 
   before(async () => {
-    session = await startBrowser();
+    session = await startBrowser({ keepWelcome: true });
   });
   after(() => session?.close());
 

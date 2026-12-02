@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findChrome, launch } from './chrome.mjs';
+import { findChrome, launch, sleep } from './chrome.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const FIXTURES = join(ROOT, 'tests', 'e2e', 'fixtures');
@@ -59,10 +59,21 @@ export async function startServer() {
   return { origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
-/** Starts Chrome with a fresh copy of the extension. Returns { browser, ext, close() }. */
-export async function startBrowser(options = {}) {
+/**
+ * Starts Chrome with a fresh copy of the extension. Returns { browser, page(path), close() }.
+ * A new install opens the welcome page in a tab of its own. It is closed (unless keepWelcome is
+ * set), because it would become the active tab and Chrome pauses drawing in background tabs.
+ */
+export async function startBrowser({ keepWelcome = false, ...options } = {}) {
   const ext = extensionCopy();
   const browser = await launch({ extensionPath: ext.dir, ...options });
+  const started = Date.now();
+  let welcome = null;
+  while (!welcome && Date.now() - started < 5000) {
+    welcome = (await browser.targets()).find((t) => t.type === 'page' && t.url.endsWith('/src/welcome/welcome.html'));
+    if (!welcome) await sleep(100);
+  }
+  if (welcome && !keepWelcome) await browser.send('Target.closeTarget', { targetId: welcome.targetId });
   return {
     browser,
     page: (path, opts) => browser.open(`chrome-extension://${browser.extId}/${path}`, opts),

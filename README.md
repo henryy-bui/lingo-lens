@@ -1,6 +1,6 @@
 # LingoLens
 
-LingoLens is a Chrome extension that helps you learn English while you watch YouTube and read PDFs. It adds a clickable subtitle bar inside the YouTube player and comes with its own PDF reader. When you click a word, or pick a collocation, a small form opens so you can save the word, its meaning, its type and the example sentence straight into your own Google Sheet.
+LingoLens is a Chrome extension that helps you learn English while you watch YouTube or Udemy, read PDFs and browse the web. It adds a clickable subtitle bar inside the YouTube and Udemy players and comes with its own PDF reader. When you click a word, or pick a collocation, a small form opens so you can save the word, its meaning, its type and the example sentence straight into your own Google Sheet.
 
 Your Google Sheet is the vocabulary database. If you save a word that is already in the sheet, LingoLens does not create a second row. It simply adds the new example to the existing row, so each word keeps a growing list of real examples.
 
@@ -33,6 +33,14 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Practise saying each word.** On a review card, press **S** or the microphone button and say the word. LingoLens tells you whether it came through clearly, was close, or sounded like another word.
 * **Mark words as known.** Words you already know leave your reviews and get a softer highlight, so the subtitles point you to the words you are still learning.
 * **Export to Anki or CSV.** Download your words with their meanings, examples and source links as Anki cards or as a spreadsheet file.
+* **Udemy lectures (optional).** The same clickable subtitle bar on Udemy, with saved words and level marks, and the full sentence as the example.
+* **Your words highlighted on any website (optional).** Saved words get a soft highlight on every page you read, and pointing at one shows its meaning.
+* **Harder words marked by level (optional).** Words you have not saved yet get a coloured underline by their CEFR level (B1, B2, C1 or C2 and harder), on YouTube, Udemy, in PDFs and on websites, so you can spot the ones worth learning.
+* **PDF links open in the reader (optional).** Links that end in .pdf open straight in the LingoLens Reader. The reader menu still opens any PDF in Chrome's own viewer.
+* **Progress page.** Your daily streak, words saved per week, reviews per day, the reviews coming up this week, your words by CEFR level and where your words come from.
+* **Backup and restore.** Download every word with its examples and review progress, your settings and your review history as one file, and restore it later into any sheet. Words already in the sheet are never changed.
+* **A guided start.** A welcome page opens after you install LingoLens and walks you through signing in, choosing a sheet and your language, with a sample PDF to try.
+* **Help when something goes wrong.** The Help page has answers to common questions and a **Copy diagnostics** button that copies your set up and recent problems, with personal details removed, for a problem report.
 * **Nothing is lost when you are offline.** If Google cannot be reached, or your sign in has expired, saves and review answers are kept on your computer and added to your sheet automatically later.
 
 ## Learning with YouTube
@@ -73,6 +81,20 @@ The form opens on the page, next to your selection. LingoLens finds the full sen
 The shortcut and the right click menu need no extra permission, because Chrome gives the extension access to the current tab only at the moment you use them. The optional Save button needs access to all websites, so Chrome asks for that permission only when you switch the button on. LingoLens never reads pages in the background. It only looks at the text around your selection when you choose to save a word.
 
 The extension cannot run on Chrome's own pages (such as `chrome://` pages and the Chrome Web Store). There the right click menu falls back to the side panel.
+
+### Highlighting your words on websites
+
+In the popup, switch on **Highlight my saved words on websites**. Chrome asks for access to websites the first time. Your saved words then get a soft yellow highlight on every page (known words get a dotted underline), including text that appears later, such as comments that load as you scroll. Point at a highlighted word to see its IPA, type and meaning. If you also choose a level under **Mark harder words I have not saved**, harder words get a coloured underline.
+
+Highlights use Chrome's highlight feature, so the page itself is never changed, and text boxes are left alone. **Turn off here** in the popup switches LingoLens off on the current site.
+
+## Udemy
+
+In the popup, switch on **Show the LingoLens subtitle bar on Udemy lectures**. Chrome asks for access to udemy.com (and its company subdomains) the first time. Then open a lecture and turn on English subtitles in the Udemy player.
+
+The LingoLens bar appears over the video. Click a word, or drag across several words, and the save form opens while the video pauses. The example is the full sentence, even when it runs across several subtitle lines, and the source is the lecture link with the time. Saved words and level marks show in the bar, and the settings for hiding the original subtitles and pausing on hover apply too. If the player shows subtitles in another language, LingoLens loads the English ones for its bar when the lecture has them.
+
+LingoLens reads the subtitle file Udemy's player downloads. If Udemy changes how its player works, the bar falls back to the subtitles shown on the video. This was built and tested against a page shaped like a Udemy lecture; please report any lecture where the bar does not appear.
 
 ## Changing a saved meaning
 
@@ -118,6 +140,16 @@ Open the popup, choose a format under **Export**, and press **Download**. By def
 
 Exports are read fresh from your Google Sheet, so they include every example. If Google cannot be reached, LingoLens exports the words saved on this computer instead and tells you that each word then has only its last few examples.
 
+## Progress, backup and help
+
+**My progress** (in the popup and on the review page) shows your streak (days in a row on which you reviewed or saved a word), the words you saved each week, your reviews each day, how many words are due over the next seven days, your words by CEFR level and the places most of your words came from. Every chart has a table view, and the page follows your system's light or dark mode.
+
+**Help and backup** (in the popup) has:
+
+* **Download a backup:** one JSON file with every word, all its examples and sources, its review progress, your settings and your review history.
+* **Restore from a backup:** choose a backup file and LingoLens shows what it contains first. You choose whether to add the words, the settings and the review history. Words are added to the connected sheet in one go, and words already in the sheet stay exactly as they are, so restoring twice changes nothing. Website access and Udemy are not restored, because Chrome must ask you for those permissions itself.
+* **Copy diagnostics:** copies the LingoLens version, your settings and the last problems LingoLens noted, without your email address, sheet, links or words, so you can paste it into a problem report.
+
 ## Reading PDFs
 
 Chrome does not let extensions add buttons or forms inside its built-in PDF viewer, so LingoLens offers two ways to work with PDFs.
@@ -128,6 +160,7 @@ The reader is built on [PDF.js](https://github.com/mozilla/pdf.js), the same eng
 
 * Click the LingoLens icon while a PDF is open and choose **Open this PDF in the reader**.
 * Right click a link to a PDF and choose **Open PDF in LingoLens Reader**.
+* Switch on **Open PDF links in the LingoLens Reader automatically** in the popup. Links that end in .pdf then open in the reader. **Open in the Chrome viewer** in the reader menu opens the same PDF in Chrome's own viewer when you need it.
 * Right click on an open PDF and choose **Open this PDF in LingoLens Reader** (when Chrome shows the menu for that page).
 * Click **Open a PDF** in the popup, then paste a link, choose a file on your computer, or drop a file onto the page.
 
@@ -275,7 +308,9 @@ src/content/youtube.css     Positions the overlay and hides YouTube's own subtit
 src/content/yt-page-hook.js Runs in the YouTube page and passes the player's subtitle file to LingoLens
 src/content/yt-transcript.js Transcript panel next to the video
 src/shared/captions.js      Subtitle parsing, line timing, translation alignment, .srt and .txt export
-src/content/web.js          Save button and in-page save form for any website
+src/content/web.js          Save button, in-page save form and highlighting of saved words for any website
+src/content/udemy.js        Subtitle bar and save form on Udemy lectures
+src/content/udemy-hook.js   Runs in the Udemy page and passes the player's subtitle files to LingoLens
 src/ui/dom-text.js          Maps a selection on a page to the text of its paragraph
 src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picking, highlights, search,
                             thumbnails, contents, the Words panel, page colours and recent PDFs)
@@ -284,15 +319,32 @@ src/ui/save-form.js         Save form shared by the reader and the side panel
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
 src/popup/                  Sign in, sheet connection, review summary, sync status, PDF shortcuts and settings
 src/review/                 Flashcard review page
+src/progress/               Progress page: streak, words per week, reviews per day, forecast, levels, sources
+src/help/                   Help page: backup and restore, common questions and diagnostics
+src/welcome/                Welcome page opened after install, and the sample PDF
+src/ui/report-errors.js     Notes unexpected errors on LingoLens's pages for the diagnostics
 src/shared/srs.js           Spaced repetition scheduling (a simplified SM-2)
 src/shared/export.js        Anki and CSV export files
 src/shared/common.js        Text normalisation and default settings shared by all parts
 src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word matching
 src/shared/pdf-text.js      Finding saved words across PDF.js text runs and pages, and the recent PDFs list
+src/shared/cefr-data.js     CEFR word list (A1 to C2), made by scripts/make-cefr.mjs
+src/shared/levels.js        The CEFR level of any word or word form, and level marks for a piece of text
+src/shared/progress.js      Streak, weekly and daily counts and the review forecast for the progress page
+src/shared/backup.js        The backup file: building, reading, the restore preview and merging
+src/shared/diagnostics.js   Error log entries, redaction of personal details and the diagnostics text
 vendor/pdfjs/               PDF.js 6.5.438 (Apache License 2.0), unmodified
 scripts/setup.mjs           Creates the extension key and saves your OAuth client ID
 scripts/make-icons.mjs      Draws the extension icons
+scripts/make-sample-pdf.mjs Prints scripts/sample-article.html to src/welcome/sample.pdf
+scripts/store-screenshots.mjs  Makes the Chrome Web Store screenshots in store/
+scripts/make-privacy-page.mjs  Builds docs/privacy-policy.html from docs/privacy-policy.md
+scripts/check.mjs           Syntax, manifest and writing style checks
+docs/                       Privacy policy and the Chrome Web Store listing text
+store/                      Chrome Web Store screenshots
 tests/                      Node tests with a fake Google Sheets backend
+tests/e2e/                  Browser tests that load the extension in headless Chrome
+.github/workflows/ci.yml    Runs the checks, the unit tests and the browser tests on every push
 ```
 
 ## Development
@@ -300,10 +352,19 @@ tests/                      Node tests with a fake Google Sheets backend
 There is no build step and there are no npm dependencies. Node 20 or newer is enough for the scripts and tests.
 
 ```
-npm test          Runs the vocabulary, review, sync and export tests with a fake Google backend
-npm run icons     Redraws the icons
-npm run package   Creates lingolens.zip for the Chrome Web Store
+npm test               Runs the unit tests with a fake Google backend
+npm run e2e            Runs the browser tests in headless Chrome (set CHROME_PATH if Chrome is not found)
+npm run check          Checks that every script parses, the manifest names real files, and no long dashes slipped in
+npm run screenshots    Makes the Chrome Web Store screenshots in store/
+npm run privacy-page   Rebuilds docs/privacy-policy.html after you edit docs/privacy-policy.md
+npm run sample-pdf     Rebuilds the sample PDF from scripts/sample-article.html
+npm run icons          Redraws the icons
+npm run package        Creates lingolens.zip for the Chrome Web Store
 ```
+
+The browser tests load a copy of the extension that already has access to all websites, and serve small local pages from `tests/e2e/fixtures`, including a page shaped like a Udemy lecture. YouTube, Udemy and Google sign in are not reached from the tests. GitHub Actions runs the checks, the unit tests and the browser tests on every push and pull request.
+
+To publish, follow `docs/store-listing.md`. It has the store text, the permission justifications, the data disclosures and a checklist.
 
 After you change any file, click the reload icon on the LingoLens card in `chrome://extensions` and reload the YouTube tab.
 
@@ -318,12 +379,12 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 * **Phrases split across two lines** are saved and highlighted correctly. A single word broken with a hyphen at the end of a line ("vocabu-" and "lary") is saved correctly, but it is not highlighted on the page.
 * **Large PDFs:** the reader draws only the pages and thumbnails near what you are reading, and lets go of pages far away, so long books stay fast. The **Words** panel reads the text of every page in the background after the PDF opens, so on a very long PDF its list fills in over a few seconds.
 * **PDFs from your computer** are kept only inside your browser (in the reader's own storage), never uploaded anywhere.
-* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets LingoLens retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. Chrome does not show a warning for either. The extension's content security policy allows WebAssembly (`wasm-unsafe-eval`), which PDF.js uses to decode some kinds of images inside PDFs. It does not allow any code from outside the extension.
+* **Level marks** come from two open word lists bundled with LingoLens: the CEFR-J Wordlist 1.5 (A1 to B2, compiled by Yukio Tono, Tokyo University of Foreign Studies) and the Octanove Vocabulary Profile C1/C2 1.0 (Octanove Labs, CC BY-SA 4.0). A word form takes the easier of its own level and its base word's level, so "trying" counts as a form of "try". Names in the middle of a sentence and words shorter than three letters are never marked.
+* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets LingoLens retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. `declarativeNetRequestWithHostAccess` is used only when you switch on opening PDF links in the reader, to send links that end in .pdf there. Access to udemy.com is optional and asked for only when you switch on Udemy. Chrome does not show a warning when LingoLens is installed for any of these. The extension's content security policy allows WebAssembly (`wasm-unsafe-eval`), which PDF.js uses to decode some kinds of images inside PDFs. It does not allow any code from outside the extension.
 * **Scope:** LingoLens asks only for `drive.file`, which reaches the sheets LingoLens creates and the sheets you choose for it in Google's file chooser, and nothing else in your Drive. Google does not treat it as a sensitive scope, so the extension can be published without Google's OAuth verification for sensitive scopes. The file chooser opens inside Google's own window (the `trigger_onepick` option of Google sign in), so no web page outside the extension is needed.
 
 ## Ideas for next steps
 
-* Support more video sites (Netflix, Udemy, Coursera) by adding a subtitle reader per site.
-* Colour words by how common they are, using a free word frequency list.
-* An option to open PDF links in the LingoLens Reader automatically.
-* Highlight saved words on any website, as the PDF reader already does.
+* Support more video sites (Coursera, edX, Netflix) by adding a subtitle reader per site, as for Udemy.
+* Sync the review history through the sheet, so the streak and the progress page are the same on every computer.
+* A word frequency list next to the CEFR levels, for words the CEFR lists do not cover.
