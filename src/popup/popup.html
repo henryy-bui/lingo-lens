@@ -24,7 +24,7 @@
       <h2>Welcome</h2>
       <p>Please sign in with your Google account so LingoLens can read and update the Google Sheet you use as your vocabulary list.</p>
       <button id="sign-in" class="btn primary block" type="button">Sign in with Google</button>
-      <p class="hint">A Google sign in window will open. Choose the account that owns your vocabulary sheet, or that the sheet is shared with as an editor.</p>
+      <p class="hint">A Google sign in window will open. Choose the account that owns your vocabulary sheet, or that the sheet is shared with as an editor. LingoLens can only open the sheets it creates and the ones you choose for it, never the rest of your Google Drive.</p>
     </section>
 
     <section id="signed-in" hidden>
@@ -53,6 +53,7 @@
         <div id="sync-error" class="small sync-error" hidden></div>
         <div class="actions">
           <button id="sync-now" class="btn small" type="button">Sync now</button>
+          <button id="sync-access" class="btn primary small" type="button" hidden>Choose the sheet</button>
         </div>
         <div id="other-sheet" class="other-sheet" hidden>
           <span id="other-text" class="muted small"></span>
@@ -73,14 +74,17 @@
         </div>
 
         <form id="sheet-form" hidden>
-          <label for="sheet-url" class="label">Paste the link to your Google Sheet</label>
-          <input id="sheet-url" class="input" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off" required>
-          <div class="actions">
-            <button class="btn primary small" type="submit">Connect</button>
+          <div class="actions first">
+            <button id="pick-sheet" class="btn primary small" type="button">Choose from Google Drive</button>
             <button id="create-sheet" class="btn small" type="button">Create a new sheet</button>
             <button id="cancel-change" class="btn ghost small" type="button" hidden>Cancel</button>
           </div>
-          <p class="hint">Row 1 should hold the headers. LingoLens looks for Word, Meaning, Type, Example, Source and Date Added, and adds any of these columns that are missing. If your link points to a specific tab, that tab is used.</p>
+          <label for="sheet-url" class="label or-label">Or paste the link to your Google Sheet</label>
+          <input id="sheet-url" class="input" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off" required>
+          <div class="actions">
+            <button class="btn small" type="submit">Connect</button>
+          </div>
+          <p class="hint">Google asks you to confirm the sheet you choose or paste, because LingoLens can only open sheets you give it. Row 1 should hold the headers. LingoLens looks for Word, Meaning, Type, Example, Source and Date Added, and adds any of these columns that are missing. If your link points to a specific tab, that tab is used.</p>
         </form>
       </div>
 

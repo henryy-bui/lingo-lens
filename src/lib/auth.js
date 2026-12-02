@@ -8,14 +8,20 @@
  *
  * Access tokens last about an hour. They are kept in chrome.storage.session (memory only) and
  * renewed silently with prompt=none while the browser still has a Google session.
+ *
+ * Scope: drive.file, which only reaches the files LingoLens creates and the files the learner
+ * chooses for it in Google's file picker. Google does not treat it as a sensitive scope, so the
+ * extension can be published without Google's OAuth verification. An existing sheet is chosen
+ * with the picker that Google adds to the sign in window (trigger_onepick, see pickSpreadsheet).
  */
 import { GOOGLE_CLIENT_ID } from '../config.js';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const USERINFO_URL = 'https://www.googleapis.com/oauth2/v3/userinfo';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
-const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
-export const SCOPES = ['openid', 'email', 'profile', SHEETS_SCOPE];
+export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+export const SCOPES = ['openid', 'email', 'profile', DRIVE_FILE_SCOPE];
+const SPREADSHEET_MIME = 'application/vnd.google-apps.spreadsheet';
 
 const TOKEN_KEY = 'authToken'; // chrome.storage.session: { accessToken, expiresAt }
 const ACCOUNT_KEY = 'authAccount'; // chrome.storage.local: { email, name, picture }
@@ -74,8 +80,8 @@ export function parseRedirect(responseUrl, expectedState, now = Date.now()) {
   const accessToken = params.get('access_token');
   if (!accessToken) throw new AuthError('Google did not return an access token. Please try again.', 'no_token');
   const granted = params.get('scope');
-  if (granted && !granted.split(' ').includes(SHEETS_SCOPE)) {
-    throw new AuthError('LingoLens needs permission to see and edit your Google Sheets. Please sign in again and tick the Google Sheets box.', 'missing_scope');
+  if (granted && !granted.split(' ').includes(DRIVE_FILE_SCOPE)) {
+    throw new AuthError('LingoLens needs permission to use the Google Sheets it creates or that you choose for it. Please sign in again and allow it.', 'missing_scope');
   }
   return { accessToken, expiresAt: now + (Number(params.get('expires_in')) || 3600) * 1000 };
 }
@@ -102,6 +108,64 @@ async function runFlow(interactive, loginHint) {
   const token = parseRedirect(responseUrl, state);
   await chrome.storage.session.set({ [TOKEN_KEY]: token });
   return token.accessToken;
+}
+
+/**
+ * The address of Google's file picker for choosing a spreadsheet. Google shows the picker inside
+ * the consent window when trigger_onepick is set, and allows only the drive.file scope with it.
+ * fileId narrows the picker to one file, to give LingoLens access to a sheet the learner pasted.
+ */
+export function buildPickerUrl({ state, redirectUri, loginHint, fileId, clientId = GOOGLE_CLIENT_ID }) {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    response_type: 'token',
+    redirect_uri: redirectUri,
+    scope: DRIVE_FILE_SCOPE,
+    state,
+    prompt: 'consent',
+    trigger_onepick: 'true',
+    mimetypes: SPREADSHEET_MIME,
+  });
+  if (fileId) params.set('file_ids', fileId);
+  if (loginHint) params.set('login_hint', loginHint);
+  return `${AUTH_URL}?${params}`;
+}
+
+/** Reads the chosen file ids from the picker's redirect. Google may put them in the query or the fragment. */
+export function parsePickerRedirect(responseUrl, expectedState) {
+  const url = new URL(responseUrl);
+  const params = new URLSearchParams(url.search.slice(1));
+  for (const [name, value] of new URLSearchParams(url.hash.slice(1))) params.set(name, value);
+  const error = params.get('error');
+  if (error === 'access_denied') throw new AuthError('Choosing a sheet was cancelled.', error);
+  if (error) throw new AuthError(`Google could not open the file picker (${error}). Please try again.`, error);
+  if (params.get('state') !== expectedState) throw new AuthError('Google could not verify the chosen sheet. Please try again.', 'state_mismatch');
+  const fileIds = (params.get('picked_file_ids') || '').split(',').map((id) => id.trim()).filter(Boolean);
+  if (!fileIds.length) throw new AuthError('No sheet was chosen. Please try again and pick your vocabulary sheet.', 'nothing_picked');
+  return { fileIds };
+}
+
+/**
+ * Opens Google's file picker so the learner can choose a spreadsheet, which gives LingoLens
+ * access to it. Returns the spreadsheet id. The token in the reply is not kept: access is
+ * granted to LingoLens for this account, so the usual sign in token reaches the file too.
+ */
+export async function pickSpreadsheet({ fileId = '' } = {}) {
+  if (!isClientConfigured()) {
+    throw new AuthError('The Google OAuth client ID is not set up yet. Please follow the setup steps in README.md.', 'no_client_id');
+  }
+  const state = crypto.randomUUID();
+  const loginHint = (await getAccount())?.email || '';
+  const url = buildPickerUrl({ state, redirectUri: chrome.identity.getRedirectURL(), loginHint, fileId });
+  let responseUrl;
+  try {
+    responseUrl = await chrome.identity.launchWebAuthFlow({ url, interactive: true });
+  } catch (err) {
+    const raw = err?.message || String(err);
+    throw new AuthError(/did not approve|cancel|closed/i.test(raw) ? 'Choosing a sheet was cancelled.' : 'Google could not open the file picker. Please try again.', raw);
+  }
+  if (!responseUrl) throw new AuthError('Google could not open the file picker. Please try again.', 'empty_response');
+  return parsePickerRedirect(responseUrl, state).fileIds[0];
 }
 
 export async function getAccount() {

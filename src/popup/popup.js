@@ -10,13 +10,41 @@ let state = { signedIn: false, profile: null, config: null };
 
 async function send(type, payload = {}) {
   const res = await chrome.runtime.sendMessage({ type, ...payload });
-  if (!res?.ok) throw Object.assign(new Error(res?.error || 'Something went wrong.'), { code: res?.code });
+  if (!res?.ok) throw Object.assign(new Error(res?.error || 'Something went wrong.'), { code: res?.code, spreadsheetId: res?.spreadsheetId });
   return res.data;
 }
 
-/** When Google needs the learner to sign in again, show the sign in card instead of a dead end. */
+/** Opens Google's file picker (narrowed to one sheet when fileId is given) and connects the chosen sheet. */
+function pickSheet(button, fileId = '') {
+  return busy(button, 'Opening Google', async () => {
+    try {
+      const result = await send('PICK_SHEET', { fileId });
+      showConnected(result);
+      await renderAll();
+    } catch (err) {
+      handleError(err);
+    }
+  });
+}
+
+function showConnected(result) {
+  let text = `Connected to "${result.config.spreadsheetTitle}". Found ${result.count} ${result.count === 1 ? 'entry' : 'entries'}.`;
+  if (result.addedColumns?.length) text += ` Added these columns: ${result.addedColumns.join(', ')}.`;
+  showMessage(text, 'success');
+}
+
+/**
+ * When Google needs the learner to sign in again, show the sign in card instead of a dead end.
+ * When LingoLens may not open the sheet, offer Google's file picker to give it access.
+ */
 function handleError(err) {
   showMessage(err.message, 'error');
+  if (err.code === 'NEED_ACCESS') {
+    const fileId = err.spreadsheetId || state.config?.spreadsheetId || '';
+    const button = Object.assign(document.createElement('button'), { className: 'btn primary small', type: 'button', textContent: 'Choose the sheet' });
+    button.addEventListener('click', () => pickSheet(button, fileId));
+    $('message').append(document.createElement('br'), button);
+  }
   if (err.code === 'AUTH' && state.signedIn) {
     $('signed-in').hidden = true;
     $('signed-out').hidden = false;
@@ -64,7 +92,7 @@ function showSheetForm(show) {
   $('sheet-form').hidden = !show;
   $('sheet-connected').hidden = show || !state.config;
   $('cancel-change').hidden = !state.config;
-  if (show) $('sheet-url').focus();
+  if (show) $('pick-sheet').focus();
 }
 
 async function renderVocab() {
@@ -165,6 +193,7 @@ async function renderSync() {
   const error = mine && outbox.error ? outbox.error.message : '';
   $('sync-error').textContent = error ? `Last attempt: ${error}` : '';
   $('sync-error').hidden = !error;
+  $('sync-access').hidden = !(mine && outbox.error?.code === 'NEED_ACCESS');
 
   $('other-sheet').hidden = !other;
   $('other-text').textContent = `${plural(other, 'change')} ${other === 1 ? 'belongs' : 'belong'} to a sheet you are no longer connected to.`;
@@ -275,9 +304,7 @@ function bindEvents() {
       try {
         const result = await send('CONNECT_SHEET', { url: $('sheet-url').value });
         $('sheet-url').value = '';
-        let text = `Connected to "${result.config.spreadsheetTitle}". Found ${result.count} ${result.count === 1 ? 'entry' : 'entries'}.`;
-        if (result.addedColumns?.length) text += ` Added these columns: ${result.addedColumns.join(', ')}.`;
-        showMessage(text, 'success');
+        showConnected(result);
         await renderAll();
       } catch (err) {
         handleError(err);
@@ -297,6 +324,8 @@ function bindEvents() {
     })
   );
 
+  $('pick-sheet').addEventListener('click', (event) => pickSheet(event.currentTarget));
+  $('sync-access').addEventListener('click', (event) => pickSheet(event.currentTarget, state.config?.spreadsheetId || ''));
   $('change-sheet').addEventListener('click', () => showSheetForm(true));
   $('cancel-change').addEventListener('click', () => showSheetForm(false));
 

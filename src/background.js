@@ -3,12 +3,13 @@
  * The popup, the PDF reader, the side panel and the content scripts talk to it through chrome.runtime messages.
  */
 import './shared/common.js';
-import { ApiError, AuthError, getAccount, signIn, signOut } from './lib/auth.js';
+import { ApiError, AuthError, getAccount, pickSpreadsheet, signIn, signOut } from './lib/auth.js';
 import {
   REVIEW_FIELDS,
   VocabError,
   claimDataFor,
   connectSheet,
+  connectSpreadsheetId,
   createVocabularySheet,
   disconnectSheet,
   getConfig,
@@ -245,7 +246,19 @@ const handlers = {
     return {};
   },
 
-  CONNECT_SHEET: ({ url }) => connectSheet(url),
+  /* A pasted link works when LingoLens already has access. Otherwise the learner confirms it in Google's file picker. */
+  async CONNECT_SHEET({ url }) {
+    try {
+      return await connectSheet(url);
+    } catch (err) {
+      if (err?.code !== 'NEED_ACCESS') throw err;
+      return connectSpreadsheetId(await pickSpreadsheet({ fileId: err.spreadsheetId }));
+    }
+  },
+  /* Google's file picker, to choose an existing sheet. With fileId it shows only that sheet, to give access again. */
+  async PICK_SHEET({ fileId }) {
+    return connectSpreadsheetId(await pickSpreadsheet({ fileId: fileId || '' }));
+  },
   CREATE_SHEET: () => createVocabularySheet(),
   DISCONNECT_SHEET: () => disconnectSheet(),
   REFRESH_VOCAB: ({ maxAgeMs }) => refreshVocabulary({ maxAgeMs: Number(maxAgeMs) || 0 }),
@@ -392,7 +405,7 @@ async function speakOnline(text) {
 
 function toResponseError(err) {
   if (err instanceof AuthError) return { code: 'AUTH', error: err.message };
-  if (err instanceof VocabError) return { code: err.code, error: err.message };
+  if (err instanceof VocabError) return { code: err.code, error: err.message, ...(err.spreadsheetId ? { spreadsheetId: err.spreadsheetId } : {}) };
   if (err instanceof ApiError) {
     const text = `${err.reason} ${err.message}`.toLowerCase();
     if (err.status === 403 && (text.includes('service_disabled') || text.includes('has not been used') || text.includes('is disabled'))) {

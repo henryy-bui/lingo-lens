@@ -60,12 +60,31 @@ const ALIASES = {
 };
 
 export class VocabError extends Error {
-  constructor(code, message) {
+  constructor(code, message, details = {}) {
     super(message);
     this.name = 'VocabError';
     this.code = code;
+    Object.assign(this, details);
   }
 }
+
+/**
+ * LingoLens only reaches the sheets it created and the ones the learner chose in Google's file
+ * picker (the drive.file scope). Google answers 404, or 403, for any other sheet, so reading one
+ * of those means the learner has to choose the sheet in the picker first.
+ */
+function isAccessError(err) {
+  if (!(err instanceof ApiError) || (err.status !== 403 && err.status !== 404)) return false;
+  const text = `${err.reason} ${err.message}`.toLowerCase();
+  return !(text.includes('service_disabled') || text.includes('has not been used') || text.includes('is disabled'));
+}
+
+const needAccess = (spreadsheetId) =>
+  new VocabError(
+    'NEED_ACCESS',
+    'LingoLens needs your permission to open this Google Sheet. Choose it in the Google window that opens from the LingoLens popup, or connect another sheet.',
+    { spreadsheetId }
+  );
 
 export function normalizeHeader(value) {
   return String(value ?? '')
@@ -261,6 +280,7 @@ async function readValues(config) {
   try {
     return await api.getValues(config.spreadsheetId, api.quoteSheet(config.sheetTitle));
   } catch (err) {
+    if (isAccessError(err)) throw needAccess(config.spreadsheetId);
     // A 400 here usually means the tab was renamed. Look it up again by its stable sheetId.
     if (!(err instanceof ApiError) || err.status !== 400) throw err;
     const meta = await api.getSpreadsheet(config.spreadsheetId);
@@ -325,7 +345,12 @@ export async function connectSheet(input) {
     throw new VocabError('BAD_URL', 'That does not look like a Google Sheets link. It should look like https://docs.google.com/spreadsheets/d/...');
   }
 
-  const meta = await api.getSpreadsheet(parsed.spreadsheetId);
+  let meta;
+  try {
+    meta = await api.getSpreadsheet(parsed.spreadsheetId);
+  } catch (err) {
+    throw isAccessError(err) ? needAccess(parsed.spreadsheetId) : err;
+  }
   const tabs = (meta.sheets || []).map((s) => s.properties).sort((a, b) => a.index - b.index);
   const tab = (parsed.gid != null && tabs.find((t) => t.sheetId === parsed.gid)) || tabs[0];
   if (!tab) throw new VocabError('NO_TAB', 'This spreadsheet has no tabs.');
@@ -343,6 +368,12 @@ export async function connectSheet(input) {
   await saveConfig(config);
   const entries = await cacheVocabulary(config, rows, columns);
   return { config, count: entries.length, addedColumns: added.map((f) => DEFAULT_HEADERS[f]) };
+}
+
+/** Connects a spreadsheet chosen in Google's file picker, by its id. */
+export async function connectSpreadsheetId(spreadsheetId) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(String(spreadsheetId || ''))) throw new VocabError('BAD_ID', 'Google did not return a sheet. Please try again.');
+  return connectSheet(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`);
 }
 
 export async function createVocabularySheet() {

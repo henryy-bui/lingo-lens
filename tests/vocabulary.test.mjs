@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { installChromeMock, createFakeSheets } from './fake-google.mjs';
 
 installChromeMock();
-const { connectSheet, saveEntry, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries } = await import('../src/lib/vocabulary.js');
+const { connectSheet, connectSpreadsheetId, saveEntry, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries } = await import('../src/lib/vocabulary.js');
 const { parseSheetUrl, colLetter, quoteSheet } = await import('../src/lib/sheets.js');
 const { normalizeTerm, normalizeSentence, cleanToken, formatIpa } = globalThis.LV;
 
@@ -124,6 +124,26 @@ test('works with an existing sheet that uses its own headers and column order', 
   assert.equal(created.row, 5, 'new rows go after the last used row, not into the gap');
   assert.equal(grid[4][1], 'take off');
   assert.equal(grid[4][0], 'The plane will take off soon');
+});
+
+test('a sheet LingoLens was not given asks for access in the file picker, with its id', async () => {
+  const fake = createFakeSheets({ id: 'mine', tabs: { Vocab: [['Word']] } });
+  globalThis.fetch = fake.fetch;
+  await assert.rejects(connectSheet('https://docs.google.com/spreadsheets/d/someoneElsesSheet/edit'), (err) => err.code === 'NEED_ACCESS' && err.spreadsheetId === 'someoneElsesSheet');
+
+  const connected = await connectSpreadsheetId('mine');
+  assert.equal(connected.config.spreadsheetId, 'mine');
+  await assert.rejects(connectSpreadsheetId('../bad'), (err) => err.code === 'BAD_ID');
+
+  // Access to the connected sheet is lost, for example after the switch to the drive.file scope.
+  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({ error: { message: 'Requested entity was not found.' } }), text: async () => '' });
+  await assert.rejects(refreshVocabulary(), (err) => err.code === 'NEED_ACCESS' && err.spreadsheetId === 'mine');
+  await assert.rejects(saveEntry({ word: 'gist', example: 'The gist.' }), (err) => err.code === 'NEED_ACCESS');
+  assert.equal(storage.local.outbox, undefined, 'a save that needs access is not queued, the learner is told at once');
+
+  // A Google Sheets API that is turned off is still reported as that, not as missing access.
+  globalThis.fetch = async () => ({ ok: false, status: 403, json: async () => ({ error: { message: 'Google Sheets API has not been used in project 1 before or it is disabled.' } }), text: async () => '' });
+  await assert.rejects(refreshVocabulary(), (err) => err.code !== 'NEED_ACCESS' && err.status === 403);
 });
 
 test('a sheet without a Word column gives a clear error', async () => {

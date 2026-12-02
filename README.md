@@ -7,7 +7,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 ## Features
 
 * **Sign in with Google** using the Google account in Chrome.
-* **Paste any Google Sheets link** to use it as your vocabulary list, or let LingoLens create a new sheet for you.
+* **Choose any Google Sheet from your Drive**, or paste its link, to use it as your vocabulary list, or let LingoLens create a new sheet for you. LingoLens can only open the sheets you give it, never the rest of your Drive.
 * **Subtitle bar inside the YouTube player** with words you can click, plus arrows to move between lines.
 * **Dual subtitles:** a translation in your language under each line, from YouTube's own auto translation (or Google Translate as a backup).
 * **Transcript panel** next to the video with every line, its time and translation. It follows the video, lets you jump to any line, pick words to save, and copy or download the transcript as .txt or .srt.
@@ -193,10 +193,10 @@ The matching private key is stored outside the project, in `~/.config/vocabtube/
 ### 2. Create a Google Cloud project
 
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a project (or choose an existing one).
-2. Go to **APIs & Services > Library**, search for **Google Sheets API** and click **Enable**.
+2. Go to **APIs & Services > Library** and enable both **Google Sheets API** and **Google Picker API**. The Picker API shows the file chooser that lets learners pick an existing sheet.
 3. Go to **APIs & Services > OAuth consent screen** (shown as **Google Auth Platform** in newer consoles):
    * Choose **External** as the user type, then fill in the app name and your email.
-   * Under **Data access** (or **Scopes**), add `.../auth/spreadsheets`, `openid`, `email` and `profile`.
+   * Under **Data access** (or **Scopes**), add `.../auth/drive.file`, `openid`, `email` and `profile`. If you set the app up before, remove `.../auth/spreadsheets`.
    * While the app is in **Testing** mode, add every Google account that will use the extension under **Test users** (or **Audience**).
 4. Go to **Google Auth Platform > Clients > Create client** (or **APIs & Services > Credentials > Create credentials > OAuth client ID**):
    * Application type: **Web application**.
@@ -222,13 +222,15 @@ This writes the ID into `src/config.js`. You can also edit that file by hand.
 | "Access blocked" or "has not completed the Google verification process" | Add your account under **Audience > Test users**. |
 | "Custom URI scheme is not supported on Chrome apps" | You are using a Chrome Extension client. Create a Web application client as described above. |
 | "Google hasn't verified this app" | Normal while the app is in Testing mode. Click **Continue**. |
+| "LingoLens needs your permission to open this Google Sheet" | LingoLens can only open the sheets it created and the ones you chose for it. Click **Choose the sheet** in the popup and pick it in the Google window. This happens once for each sheet you connected before LingoLens moved to the `drive.file` scope. |
+| The Google window shows an error instead of the file chooser | Check that the **Google Picker API** is enabled in your Cloud project. |
 
 ### 4. Load the extension in Chrome
 
 1. Open `chrome://extensions` and switch on **Developer mode**.
 2. Click **Load unpacked** and choose this `vocabtube-extension` folder.
 3. Pin LingoLens to the toolbar, open the popup and click **Sign in with Google**.
-4. Paste your Google Sheets link and click **Connect**, or click **Create a new sheet**.
+4. Click **Choose from Google Drive** and pick your sheet, or click **Create a new sheet**. You can also paste a sheet's link; Google then asks you to confirm that sheet once.
 5. Open any YouTube video (or reload tabs that were already open) and start picking words.
 
 ## How to use it
@@ -301,7 +303,7 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
 * **Phrases split across two lines** are saved correctly, but they are not highlighted on the page afterwards.
 * **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets LingoLens retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. Chrome does not show a warning for either.
-* **Scope:** the `spreadsheets` scope is needed to edit a sheet you paste by link. Google treats it as a sensitive scope, so publishing the extension publicly requires Google's OAuth verification. For personal or team use, Testing mode with test users works well.
+* **Scope:** LingoLens asks only for `drive.file`, which reaches the sheets LingoLens creates and the sheets you choose for it in Google's file chooser, and nothing else in your Drive. Google does not treat it as a sensitive scope, so the extension can be published without Google's OAuth verification for sensitive scopes. The file chooser opens inside Google's own window (the `trigger_onepick` option of Google sign in), so no web page outside the extension is needed.
 
 ## Ideas for next steps
 
