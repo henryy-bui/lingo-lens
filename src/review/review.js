@@ -11,6 +11,7 @@ import { createVocabStore } from '../ui/vocab-store.js';
 import { speak } from '../ui/save-form.js';
 import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
 import { buildQueue, describeInterval, isNew, previewIntervals, todayStr } from '../shared/srs.js';
+import { judgeAttempt } from '../shared/speaking.js';
 
 const $ = (id) => document.getElementById(id);
 const store = createVocabStore();
@@ -92,6 +93,7 @@ function remaining() {
 }
 
 function next() {
+  stopSpeaking();
   session.current = null;
   // Skip words that were deleted from the sheet or marked as known elsewhere during the session.
   while (session.queue.length) {
@@ -118,6 +120,8 @@ function renderCard() {
   $('card-kind').className = `chip${fresh ? ' new' : ''}`;
   $('card-type').textContent = entry.type || '';
   $('card-word').textContent = entry.word;
+  stopSpeaking();
+  showSpeakResult('', '');
   showIpa(entry.ipa);
   if (!entry.ipa) fillIpa(entry.key);
   $('card-prompt').hidden = false;
@@ -177,6 +181,89 @@ async function fillIpa(key) {
   } catch {
     /* No IPA is shown. The card works the same without it. */
   }
+}
+
+/* ---------- saying the word ---------- */
+
+/*
+ * The browser's speech recognition. In Chrome the audio is sent to Google to be turned into text.
+ * Some browsers, such as Brave, have the object but no service behind it, which shows as an error.
+ */
+const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+let recognition = null;
+
+const SPEAK_PROBLEMS = {
+  'not-allowed': 'LingoLens needs your microphone to check your pronunciation. Please allow it for this page and try again.',
+  'service-not-allowed': 'LingoLens needs your microphone to check your pronunciation. Please allow it for this page and try again.',
+  'audio-capture': 'No microphone was found. Please connect one and try again.',
+  'no-speech': 'I did not hear anything. Please try again and say the word clearly.',
+  network: 'Speech recognition is not available right now. It needs an internet connection, and some browsers such as Brave do not offer it.',
+  'language-not-supported': 'Speech recognition for English is not available in this browser.',
+};
+
+function showSpeakResult(kind, text) {
+  const el = $('speak-result');
+  el.className = `speak-result ${kind}`;
+  el.textContent = text;
+  el.hidden = !text;
+}
+
+function stopSpeaking() {
+  if (!recognition) return;
+  const current = recognition;
+  recognition = null;
+  current.abort();
+  $('speak-word').classList.remove('listening');
+}
+
+/** Listens once and tells the learner whether the word came through. Pressing again stops listening. */
+function practiseSpeaking() {
+  const entry = session.current && store.byKey.get(session.current);
+  if (!entry || !Recognition) return;
+  if (recognition) {
+    stopSpeaking();
+    showSpeakResult('', '');
+    return;
+  }
+  const rec = new Recognition();
+  rec.lang = 'en-US';
+  rec.interimResults = false;
+  rec.maxAlternatives = 5;
+  recognition = rec;
+  const key = entry.key;
+  let answered = false;
+
+  rec.onresult = (event) => {
+    if (recognition !== rec || session.current !== key) return;
+    answered = true;
+    const alternatives = [...(event.results[0] || [])].map((alt) => alt.transcript);
+    const { verdict, heard } = judgeAttempt(entry.word, alternatives);
+    if (verdict === 'right') showSpeakResult('right', `Well said. I heard "${heard}".`);
+    else if (verdict === 'close') showSpeakResult('close', `Close. I heard "${heard}". Listen to the word and try once more.`);
+    else if (verdict === 'wrong') showSpeakResult('wrong', `I heard "${heard}". Listen to the word and try again.`);
+    else showSpeakResult('problem', SPEAK_PROBLEMS['no-speech']);
+  };
+  rec.onerror = (event) => {
+    if (recognition !== rec || event.error === 'aborted') return;
+    answered = true;
+    showSpeakResult('problem', SPEAK_PROBLEMS[event.error] || 'Speech recognition stopped unexpectedly. Please try again.');
+  };
+  rec.onend = () => {
+    if (recognition !== rec) return;
+    recognition = null;
+    $('speak-word').classList.remove('listening');
+    if (!answered) showSpeakResult('problem', SPEAK_PROBLEMS['no-speech']);
+  };
+
+  try {
+    rec.start();
+  } catch {
+    recognition = null;
+    showSpeakResult('problem', 'Speech recognition could not start. Please try again.');
+    return;
+  }
+  $('speak-word').classList.add('listening');
+  showSpeakResult('listening', `Listening. Say "${entry.word}".`);
 }
 
 function reveal() {
@@ -356,6 +443,8 @@ function listenToWord() {
 }
 $('listen-word').addEventListener('click', listenToWord);
 $('card-ipa').addEventListener('click', listenToWord);
+$('speak-word').hidden = !Recognition;
+$('speak-word').addEventListener('click', practiseSpeaking);
 for (const btn of document.querySelectorAll('.rate')) btn.addEventListener('click', () => rate(btn.dataset.rating));
 
 document.addEventListener('keydown', (event) => {
@@ -373,6 +462,8 @@ document.addEventListener('keydown', (event) => {
     undo();
   } else if (key === 'l' && session.current) {
     say(store.byKey.get(session.current)?.word);
+  } else if (key === 's' && session.current && Recognition) {
+    practiseSpeaking();
   }
 });
 

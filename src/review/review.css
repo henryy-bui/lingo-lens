@@ -198,6 +198,16 @@ kbd {
   cursor: pointer;
 }
 .icon-btn:hover { background: #f3f4f6; }
+.icon-btn.listening { border-color: var(--again); background: #fee2e2; color: var(--again); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(185, 28, 28, 0.15); } }
+@media (prefers-reduced-motion: reduce) { .icon-btn.listening { animation: none; } }
+
+/* Result of saying the word */
+.speak-result { align-self: center; margin: -6px 0 0; padding: 4px 12px; border-radius: 8px; font-size: 14px; text-align: center; color: var(--text); }
+.speak-result.right { background: #dcfce7; }
+.speak-result.close { background: #fef3c7; }
+.speak-result.wrong, .speak-result.problem { background: #fee2e2; }
+.speak-result.listening { background: #eef2ff; }
 
 .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .actions.center { justify-content: center; }

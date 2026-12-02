@@ -32,6 +32,9 @@
         <span id="card-kind" class="chip"></span>
         <span id="card-type" class="type"></span>
         <span class="spacer"></span>
+        <button id="speak-word" class="icon-btn" type="button" title="Say the word and check your pronunciation (S)" aria-label="Say the word" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM19 11a7 7 0 0 1-14 0M12 18v3"/></svg>
+        </button>
         <button id="listen-word" class="icon-btn" type="button" title="Listen to the word (L)" aria-label="Listen to the word">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
         </button>
@@ -39,6 +42,7 @@
 
       <div id="card-word" class="word"></div>
       <button id="card-ipa" class="ipa" type="button" title="Pronunciation in the International Phonetic Alphabet. Click to listen (L)" hidden></button>
+      <p id="speak-result" class="speak-result" role="status" hidden></p>
       <p id="card-prompt" class="prompt muted">Do you remember what it means? Think of the meaning, then show the answer.</p>
 
       <div id="answer" hidden>
@@ -65,7 +69,7 @@
 
     <div id="error" class="error" role="alert" hidden></div>
 
-    <p class="keys muted small">Keys: Space shows the answer, 1 to 4 rate it, K marks the word as known, Z undoes, L reads the word aloud.</p>
+    <p class="keys muted small">Keys: Space shows the answer, 1 to 4 rate it, K marks the word as known, Z undoes, L reads the word aloud, S lets you say it and checks your pronunciation.</p>
   </main>
 
   <script type="module" src="review.js"></script>
