@@ -78,9 +78,9 @@ A screenshot of the YouTube subtitle bar must be taken by hand, on a real video 
 | offscreen | Plays a word's pronunciation from a hidden page in browsers that have no voice of their own. |
 | declarativeNetRequestWithHostAccess | When the user turns on "Open PDF links in the LingoLens Reader", sends links that end in .pdf to the extension's own reader. Nothing else is redirected or blocked. |
 | Host: sheets.googleapis.com, www.googleapis.com, oauth2.googleapis.com | Google sign in and the Google Sheets API, to save words to the user's own sheet. |
-| Host: api.dictionaryapi.dev, translate.googleapis.com | Definitions, pronunciation and translations of the word the user picked. |
+| Host: api.dictionaryapi.dev, translate.googleapis.com | Definitions, pronunciation and translations of the word the user picked, and translations of YouTube and Udemy subtitle lines when the user turns on translations and the video has none in their language. |
 | Optional host: all websites | Asked for only when the user turns on the Save button on websites, highlighting of saved words on websites, or opening PDF links in the reader. Also used by the reader to download a PDF from the website it is on. |
-| Optional host: udemy.com | Asked for only when the user turns on the subtitle bar for Udemy lectures. |
+| Optional host: udemy.com | Asked for only when the user turns on the subtitle bar for Udemy lectures. Used to read the lecture's subtitles, including the ones in the user's language for the translation under each line. |
 
 **Remote code:** No, LingoLens does not use remote code. All code is included in the package. The content security policy allows WebAssembly (`wasm-unsafe-eval`) for the bundled PDF.js image decoders only.
 

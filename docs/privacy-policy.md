@@ -29,7 +29,7 @@ LingoLens has no servers of its own and does not collect any data. To work, it t
 
 * **Google sign in and Google Sheets** (accounts.google.com, oauth2.googleapis.com, www.googleapis.com, sheets.googleapis.com). Used to sign you in and to read and write the sheet you chose. LingoLens asks only for the `drive.file` permission, which reaches the sheets LingoLens creates and the sheets you choose in Google's file chooser, and nothing else in your Google Drive. It also reads your email address, name and picture to show who is signed in.
 * **Dictionary services** (api.dictionaryapi.dev and api.datamuse.com). When the save form opens, the word or phrase you picked is sent to fetch definitions and its pronunciation. The sentence it came from is not sent.
-* **Google Translate** (translate.googleapis.com). To show a meaning in your language, LingoLens sends the picked word and the English definition it chose. When you press Translate in the save form, the example sentence is sent. When you turn on translations under YouTube subtitles and YouTube has no translation of its own, the subtitle lines are sent.
+* **Google Translate** (translate.googleapis.com). To show a meaning in your language, LingoLens sends the picked word and the English definition it chose. When you press Translate in the save form, the example sentence is sent. When translations under YouTube or Udemy subtitles are on and the video has no subtitles of its own in your language, the subtitle lines are sent.
 * **Google's speech service** (translate.googleapis.com). Only in browsers that have no voice of their own, the word or example you choose to listen to is sent to get the audio.
 * **Speech recognition in Chrome.** When you press the microphone button on a review card to practise saying a word, Chrome sends that short recording to Google's speech recognition to turn it into text. Nothing is recorded until you press the button, and LingoLens keeps no recording.
 * **YouTube** (www.youtube-nocookie.com). When you press Watch the clip on a review card, the few seconds of the video where you found the word are loaded from YouTube's privacy enhanced player.
@@ -38,7 +38,7 @@ What these services do with the requests is covered by their own privacy policie
 
 ## Web pages, PDFs and videos
 
-* **YouTube and Udemy.** On video pages, LingoLens reads the subtitles that the video player downloads, so you can click their words. Udemy support is off until you turn it on and allow access to udemy.com.
+* **YouTube and Udemy.** On video pages, LingoLens reads the subtitles that the video player loads, so you can click their words. On Udemy, it may also download the lecture's English subtitles and, when translations are on, the lecture's subtitles in your language, straight from Udemy and without your Udemy sign in details. Udemy support is off until you turn it on and allow access to udemy.com.
 * **Other websites.** By default, LingoLens reads a page only when you ask it to, with the keyboard shortcut or the right click menu, and only to fill in the word and its sentence. If you turn on the Save button or highlighting of your saved words, Chrome first asks you to allow access to websites. LingoLens then reads the text of the pages you visit inside your browser to find your saved words. Page text is never sent anywhere, and your browsing history is not recorded.
 * **PDF links.** If you turn on opening PDF links in the LingoLens Reader, links that end in .pdf open in the reader, which downloads the PDF from its website directly. You can switch this off at any time.
 
