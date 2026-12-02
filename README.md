@@ -23,6 +23,8 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Every form of a word counts.** Save "run" and LingoLens also finds "runs", "running" and "ran". Phrasal verbs work too ("gave up" for "give up"), as do plurals ("companies") and comparatives ("bigger"). When you pick "running" and "run" is already saved, the form offers to add the example to "run", so you do not get two rows for one word.
 * **Comfortable learning:** the video pauses while you pick a word and resumes when you finish. Optional settings let you pause on hover, turn on subtitles automatically and hide YouTube's own subtitles.
 * **LingoLens Reader for PDFs.** Double-click any word, or select a phrase, and the save form opens with the whole sentence already filled in, even when the sentence runs across several lines. Saved words are highlighted on the page, and the source is saved as the PDF link with its page number.
+* **A comfortable PDF reader.** Search the whole PDF with **Ctrl+F**, move around with page thumbnails and the PDF's own contents, read in light, sepia or dark colours, and press **F** for a full screen focus mode. The start page lists your recent PDFs, including the ones from your computer, so you can carry on where you stopped with one click.
+* **Your words in each PDF.** The reader's **Words** panel lists the saved words that appear in the PDF, with the pages they are on. Click one to jump to it, or review just those words before you read.
 * **Save from any website.** Select a word and press **Alt+Shift+S**, or right click and choose **Save to LingoLens**. The save form opens right on the page with the sentence filled in. You can also turn on a small **Save to LingoLens** button that appears whenever you select a few words.
 * **Links back to the sentence.** For web pages, the Source column holds a link that opens the page and scrolls to the exact sentence, using Chrome's text fragment links.
 * **Pronunciation saved with every word.** The save form shows the word's pronunciation in the International Phonetic Alphabet (IPA) and saves it in the IPA column of your sheet.
@@ -136,6 +138,11 @@ Inside the reader:
 * **Select a longer passage** to use it as the example, then click the word you want inside the form.
 * In the form, click or drag across words in the example to change what you save, or click **Edit** to change the sentence.
 * Hover over a highlighted word to see the meaning you saved. The reader also remembers the last page you read in each PDF.
+* Press **Ctrl+F** to search the whole PDF. **Enter** goes to the next match and **Shift+Enter** to the previous one. You can also match the letter case or whole words only.
+* Click the sidebar button at the top left to see **Pages** (thumbnails), **Contents** (when the PDF has a table of contents) and **Words**. The **Words** panel lists every saved word that appears in the PDF, learning words first, with the pages it is on. Click a word or a page number to jump there, and the word flashes on the page. The **Review** button above the list opens a review of just the words that are due or new.
+* Choose **Light**, **Sepia** or **Dark** page colours from the display button, and press **F** (or choose **Focus mode**) to read in full screen. In focus mode the toolbar slides in when you move the mouse to the top of the screen.
+* Zoom with **Ctrl and plus or minus**, **Ctrl+0** to fit again, or hold **Ctrl** and scroll. The pages are redrawn sharply at every zoom.
+* The start page lists the PDFs you opened recently. LingoLens keeps a copy of the last six PDFs you opened from your computer (up to 100 MB each) inside the browser, so you can open them again with one click, even after a restart. Remove one from the list to delete its copy.
 
 The first time you open a PDF from a website, Chrome asks for permission to read files from that site. Choose **Allow for all websites** if you read PDFs from many places, so you are not asked again. To open PDFs from your computer by their file link, switch on **Allow access to file URLs** on the LingoLens details page in `chrome://extensions`, or simply use **Choose a PDF on this computer**.
 
@@ -270,7 +277,8 @@ src/content/yt-transcript.js Transcript panel next to the video
 src/shared/captions.js      Subtitle parsing, line timing, translation alignment, .srt and .txt export
 src/content/web.js          Save button and in-page save form for any website
 src/ui/dom-text.js          Maps a selection on a page to the text of its paragraph
-src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picking, highlights)
+src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picking, highlights, search,
+                            thumbnails, contents, the Words panel, page colours and recent PDFs)
 src/sidepanel/              Side panel opened by the "Save to LingoLens" right click menu
 src/ui/save-form.js         Save form shared by the reader and the side panel
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
@@ -280,7 +288,8 @@ src/shared/srs.js           Spaced repetition scheduling (a simplified SM-2)
 src/shared/export.js        Anki and CSV export files
 src/shared/common.js        Text normalisation and default settings shared by all parts
 src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word matching
-vendor/pdfjs/               PDF.js 4.10.38 (Apache License 2.0), unmodified
+src/shared/pdf-text.js      Finding saved words across PDF.js text runs and pages, and the recent PDFs list
+vendor/pdfjs/               PDF.js 6.5.438 (Apache License 2.0), unmodified
 scripts/setup.mjs           Creates the extension key and saves your OAuth client ID
 scripts/make-icons.mjs      Draws the extension icons
 tests/                      Node tests with a fake Google Sheets backend
@@ -306,8 +315,10 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 * **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions, and the dictionary definition it chose, to translate it into your language. The sentence is used only inside your browser to choose that definition. When you choose Translate, the example goes to the translation service. When you choose to listen in a browser without a voice of its own, the word or example goes to Google's speech service. When you practise saying a word on a review card, Chrome sends that short recording to Google's speech recognition to turn it into text. LingoLens never records anything until you press the microphone button, and it keeps no recording. A video clip on a review card is loaded from YouTube's privacy enhanced player (youtube-nocookie.com), and only when you press **Watch the clip**.
 * **Pronunciation in Brave and other browsers without voices.** Chrome includes Google's voices, so pronunciation works offline. Brave on Linux has no voice unless it is started with `--enable-speech-dispatcher`, so LingoLens plays online audio from Google's public speech endpoint instead, which is unofficial and may stop working. To use the voices on your computer, start Brave with `brave-browser --enable-speech-dispatcher` (or add the flag to the `Exec=` line of its launcher).
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
-* **Phrases split across two lines** are saved correctly, but they are not highlighted on the page afterwards.
-* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets LingoLens retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. Chrome does not show a warning for either.
+* **Phrases split across two lines** are saved and highlighted correctly. A single word broken with a hyphen at the end of a line ("vocabu-" and "lary") is saved correctly, but it is not highlighted on the page.
+* **Large PDFs:** the reader draws only the pages and thumbnails near what you are reading, and lets go of pages far away, so long books stay fast. The **Words** panel reads the text of every page in the background after the PDF opens, so on a very long PDF its list fills in over a few seconds.
+* **PDFs from your computer** are kept only inside your browser (in the reader's own storage), never uploaded anywhere.
+* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets LingoLens retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. Chrome does not show a warning for either. The extension's content security policy allows WebAssembly (`wasm-unsafe-eval`), which PDF.js uses to decode some kinds of images inside PDFs. It does not allow any code from outside the extension.
 * **Scope:** LingoLens asks only for `drive.file`, which reaches the sheets LingoLens creates and the sheets you choose for it in Google's file chooser, and nothing else in your Drive. Google does not treat it as a sensitive scope, so the extension can be published without Google's OAuth verification for sensitive scopes. The file chooser opens inside Google's own window (the `trigger_onepick` option of Google sign in), so no web page outside the extension is needed.
 
 ## Ideas for next steps

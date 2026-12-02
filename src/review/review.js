@@ -24,6 +24,23 @@ const EXTRA_NEW = 10;
 /* Words saved before LingoLens kept the IPA, whose IPA was already looked up in this session. */
 const ipaTried = new Set();
 
+/*
+ * Opened from the PDF reader with ?w=key&w=key&from=Title: review only those words. Words that are
+ * due and new words are shown, with no daily limit for new words, since the learner asked for them.
+ */
+const focus = (() => {
+  const params = new URLSearchParams(location.search);
+  const keys = params.getAll('w').filter(Boolean);
+  return keys.length ? { keys: new Set(keys), from: params.get('from') || 'your PDF' } : null;
+})();
+if (focus) {
+  const label = $('focus-from');
+  label.textContent = `Words from ${focus.from}`;
+  label.title = label.textContent;
+  label.hidden = false;
+  document.title = `Review words from ${focus.from} | LingoLens`;
+}
+
 const session = {
   queue: [], // keys still to show
   current: null, // key on screen
@@ -82,9 +99,9 @@ function isWebLink(url) {
 async function buildSession({ moreNew = 0 } = {}) {
   session.started = true;
   const log = await send('GET_REVIEW_LOG').catch(() => ({ fresh: 0 }));
-  const entries = [...store.byKey.values()];
-  const limit = (Number(store.settings.newPerDay) || 0) + session.extraNew + moreNew;
-  const { due, fresh } = buildQueue(entries, { today: todayStr(), newLimit: limit, newSeenToday: log.fresh });
+  const entries = [...store.byKey.values()].filter((entry) => !focus || focus.keys.has(entry.key));
+  const limit = focus ? Infinity : (Number(store.settings.newPerDay) || 0) + session.extraNew + moreNew;
+  const { due, fresh } = buildQueue(entries, { today: todayStr(), newLimit: limit, newSeenToday: focus ? 0 : log.fresh });
   session.extraNew += moreNew;
   session.queue = [...due, ...fresh].map((entry) => entry.key);
   next();
@@ -315,6 +332,13 @@ function renderFinished() {
   }
   if (store.byKey.size === 0) {
     notice('No words yet', 'Save a few words from YouTube, a PDF or any website, and they will appear here for review.');
+    return;
+  }
+
+  if (focus) {
+    const actions = [button('Review all my words', () => location.assign(location.pathname), true), button('Close', () => window.close())];
+    if (session.done === 0) notice(`Nothing to review from ${focus.from}`, 'None of these words is due today, so there is nothing to review right now. They will come back here on the day they are due.', actions);
+    else notice(`Well done, you reviewed the words from ${focus.from}`, `You gave ${session.done} ${session.done === 1 ? 'answer' : 'answers'}. Each word now comes back on its own schedule, together with the rest of your words.`, actions);
     return;
   }
 
