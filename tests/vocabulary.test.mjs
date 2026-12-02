@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { installChromeMock, createFakeSheets } from './fake-google.mjs';
 
 installChromeMock();
-const { connectSheet, saveEntry, resolveColumns, queueReviewUpdate, syncOutbox, refreshVocabulary, readAllEntries } = await import('../src/lib/vocabulary.js');
+const { connectSheet, saveEntry, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries } = await import('../src/lib/vocabulary.js');
 const { parseSheetUrl, colLetter, quoteSheet } = await import('../src/lib/sheets.js');
-const { normalizeTerm, normalizeSentence, cleanToken } = globalThis.LV;
+const { normalizeTerm, normalizeSentence, cleanToken, formatIpa } = globalThis.LV;
 
 let storage;
 beforeEach(() => {
@@ -36,6 +36,16 @@ test('header detection supports other languages and custom order', () => {
   assert.deepEqual(resolveColumns(['English', 'Nghĩa', 'Loại từ', 'Ví dụ']), { word: 0, meaning: 1, type: 2, example: 3 });
   assert.deepEqual(resolveColumns(['단어', '뜻']), { word: 0, meaning: 1 });
   assert.deepEqual(resolveColumns(['Notes', 'Word']), { word: 1 });
+  assert.deepEqual(resolveColumns(['Từ vựng', 'Phiên âm', 'Nghĩa']), { word: 0, ipa: 1, meaning: 2 });
+  assert.deepEqual(resolveColumns(['単語', '発音']), { word: 0, ipa: 1 });
+});
+
+test('the IPA is always saved in one form, between slashes', () => {
+  assert.equal(formatIpa('/həˈləʊ/'), '/həˈləʊ/');
+  assert.equal(formatIpa(' [ˈhæpi] '), '/ˈhæpi/');
+  assert.equal(formatIpa('ˈbɑtəl'), '/ˈbɑtəl/');
+  assert.equal(formatIpa('  '), '');
+  assert.equal(formatIpa(undefined), '');
 });
 
 test('connecting an empty tab writes the default headers', async () => {
@@ -43,7 +53,7 @@ test('connecting an empty tab writes the default headers', async () => {
   globalThis.fetch = fake.fetch;
   const result = await connectSheet(URL_FOR(fake));
   assert.equal(result.count, 0);
-  assert.deepEqual(fake.tab('Sheet1')[0], ['Word', 'Meaning', 'Type', 'Example', 'Source', 'Date Added']);
+  assert.deepEqual(fake.tab('Sheet1')[0], ['Word', 'IPA', 'Meaning', 'Type', 'Example', 'Source', 'Date Added']);
   assert.equal(storage.sync.sheetConfig.sheetTitle, 'Sheet1');
 });
 
@@ -71,8 +81,9 @@ test('a new word creates a row, and saving it again only adds the example to the
 
   const grid = fake.tab('Vocab');
   assert.equal(grid.length, 2, 'still only the header and one word row');
-  const [word, meaning, type, example, source] = grid[1];
+  const [word, ipa, meaning, type, example, source] = grid[1];
   assert.equal(word, 'Give up');
+  assert.equal(ipa, '', 'no IPA was given');
   assert.equal(meaning, 'stop trying', 'existing meaning is never overwritten');
   assert.equal(type, 'phrasal verb');
   assert.equal(example, 'Never give up on your dreams\nShe gave up smoking last year.');
@@ -80,7 +91,7 @@ test('a new word creates a row, and saving it again only adds the example to the
 
   const third = await saveEntry({ word: 'give up', example: 'never give up on your dreams!' });
   assert.equal(third.status, 'duplicate');
-  assert.equal(fake.tab('Vocab')[1][3].split('\n').length, 2, 'duplicate example is not added');
+  assert.equal(fake.tab('Vocab')[1][4].split('\n').length, 2, 'duplicate example is not added');
 
   assert.deepEqual(storage.local.vocab.entries.map((e) => [e.key, e.examples]), [['give up', 2]]);
 });
@@ -175,7 +186,7 @@ test('a save made while offline is kept on this computer and sent later', async 
   const grid = fake.tab('Vocab');
   assert.equal(grid.length, 2);
   assert.equal(grid[1][0], 'Resilient');
-  assert.equal(grid[1][3], 'Kids are resilient.\nThe economy proved resilient.');
+  assert.equal(grid[1][4], 'Kids are resilient.\nThe economy proved resilient.');
   assert.equal(storage.local.outbox, undefined, 'the outbox is cleared');
   assert.ok(!cached('resilient').pending);
 });
@@ -269,7 +280,7 @@ test('a word saved and reviewed while offline gets its row before its review', a
   assert.deepEqual(result, { sent: 2, left: 0, failed: null });
   const row = fake.tab('Vocab')[1];
   assert.equal(row[0], 'gist');
-  assert.deepEqual(row.slice(6), ['Learning', '2026-11-28', '1', '2.5']);
+  assert.deepEqual(row.slice(7), ['Learning', '2026-11-28', '1', '2.5']);
 });
 
 test('changes for another sheet wait and are not written into the connected one', async () => {
@@ -295,7 +306,7 @@ test('Edit replaces a saved meaning and type, even when the example is already s
   const edited = await saveEntry({ word: 'run', meaning: 'điều hành', type: 'verb', example: 'She runs a small company.', overwrite: true });
   assert.equal(edited.status, 'edited');
   assert.equal(edited.meaningChanged, true);
-  assert.equal(fake.tab('Vocab')[1][1], 'điều hành');
+  assert.equal(fake.tab('Vocab')[1][2], 'điều hành');
   assert.equal(cached('run').meaning, 'điều hành');
 
   const same = await saveEntry({ word: 'run', meaning: 'điều hành', type: 'verb', example: 'She runs a small company.', overwrite: true });
@@ -314,7 +325,67 @@ test('an edited meaning saved while offline shows at once and reaches the sheet 
 
   globalThis.fetch = fake.fetch;
   await syncOutbox();
-  assert.equal(fake.tab('Vocab')[1][1], 'bờ sông');
+  assert.equal(fake.tab('Vocab')[1][2], 'bờ sông');
+});
+
+test('a new word is saved with its IPA, and a saved IPA is only filled in, never replaced', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+
+  const created = await saveEntry({ word: 'resilient', ipa: 'rɪˈzɪliənt', meaning: 'quick to recover', example: 'Kids are resilient.' });
+  assert.equal(created.ipa, '/rɪˈzɪliənt/');
+  const grid = fake.tab('Vocab');
+  assert.deepEqual(grid[1].slice(0, 3), ['resilient', '/rɪˈzɪliənt/', 'quick to recover']);
+  assert.equal(cached('resilient').ipa, '/rɪˈzɪliənt/');
+
+  // The learner writes their own pronunciation in the sheet. A later save keeps it.
+  grid[1][1] = '/rɪˈzɪl.jənt/';
+  await saveEntry({ word: 'resilient', ipa: '/rɪˈzɪliənt/', example: 'The economy proved resilient.' });
+  assert.equal(grid[1][1], '/rɪˈzɪl.jənt/');
+
+  // A word saved without an IPA gets one the next time it is saved with one.
+  await saveEntry({ word: 'gist', meaning: 'main idea', example: 'That is the gist of it.' });
+  assert.equal(grid[2][1], '');
+  await saveEntry({ word: 'gist', ipa: '/dʒɪst/', example: 'I got the gist.' });
+  assert.equal(grid[2][1], '/dʒɪst/');
+});
+
+test('an older sheet gets an IPA column only when a word is saved with an IPA', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [['Word', 'Meaning', 'Type', 'Example', 'Source', 'Date Added'], ['alpha', 'a', '', '', '', '']] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  await saveEntry({ word: 'beta', meaning: 'b', example: 'Beta test.' });
+  assert.equal(fake.tab('Vocab')[0].length, 6, 'no IPA, so the sheet keeps its columns');
+
+  await saveEntry({ word: 'gamma', ipa: 'ˈɡæmə', example: 'Gamma rays.' });
+  const grid = fake.tab('Vocab');
+  assert.equal(grid[0][6], 'IPA');
+  assert.equal(grid.find((r) => r[0] === 'gamma')[6], '/ˈɡæmə/');
+});
+
+test('the IPA of an older word is filled in later without adding review columns', async () => {
+  const fake = createFakeSheets({ tabs: { Vocab: [['Word', 'Meaning'], ['alpha', 'a'], ['beta', 'b']] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+
+  const entry = await queueIpaUpdate('alpha', 'ˈælfə');
+  assert.equal(entry.ipa, '/ˈælfə/', 'the cache changes at once');
+  assert.equal(await queueIpaUpdate('beta', ''), null, 'nothing to fill in');
+
+  const grid = fake.tab('Vocab');
+  const result = await syncOutbox();
+  assert.equal(result.failed, null);
+  assert.deepEqual(grid[0], ['Word', 'Meaning', 'Type', 'Example', 'Source', 'Date Added', 'IPA']);
+  assert.equal(grid[1][6], '/ˈælfə/');
+
+  // The learner types a pronunciation for beta in the sheet while an update for it waits.
+  await queueIpaUpdate('beta', 'ˈbeɪtə');
+  grid[2][6] = '/ˈbiːtə/';
+  await syncOutbox();
+  assert.equal(grid[2][6], '/ˈbiːtə/', 'an IPA in the sheet is never replaced');
+  await refreshVocabulary();
+  assert.equal(cached('beta').ipa, '/ˈbiːtə/');
 });
 
 test('export reads every example from the sheet, and falls back to the cache when offline', async () => {

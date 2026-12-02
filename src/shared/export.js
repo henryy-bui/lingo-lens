@@ -1,7 +1,7 @@
 /*
  * Turns vocabulary entries into files for other tools (pure functions, no browser APIs).
  *
- * Entries look like { key, word, meaning, type, examplesText: [], sources: [], added, status, due }.
+ * Entries look like { key, word, ipa, meaning, type, examplesText: [], sources: [], added, status, due }.
  *
  * Anki: a tab separated text file with Anki's import headers (Anki 2.1.55 or newer), one Basic note
  * per word. Each note has a stable GUID, so importing a newer export updates the same notes.
@@ -11,7 +11,7 @@ import { buildVocabIndex, findKnownTerms } from './text-tools.js';
 
 /* ---------- CSV ---------- */
 
-export const CSV_HEADERS = ['Word', 'Meaning', 'Type', 'Examples', 'Sources', 'Date Added', 'Status', 'Next Review'];
+export const CSV_HEADERS = ['Word', 'IPA', 'Meaning', 'Type', 'Examples', 'Sources', 'Date Added', 'Status', 'Next Review'];
 
 /* A cell starting with one of these could run as a formula when the file is opened in a spreadsheet app. */
 const FORMULA_START = /^[=+\-@\t\r]/;
@@ -28,7 +28,7 @@ export function toCsv(entries) {
   const lines = [CSV_HEADERS.map(csvCell).join(',')];
   for (const e of entries) {
     lines.push(
-      [e.word, e.meaning, e.type, (e.examplesText || []).join('\n'), (e.sources || []).join('\n'), e.added, STATUS_TEXT[e.status] || '', e.due]
+      [e.word, e.ipa, e.meaning, e.type, (e.examplesText || []).join('\n'), (e.sources || []).join('\n'), e.added, STATUS_TEXT[e.status] || '', e.due]
         .map(csvCell)
         .join(',')
     );
@@ -84,6 +84,7 @@ function linkLabel(url) {
 
 export function ankiFront(entry) {
   let html = escapeHtml(entry.word);
+  if (entry.ipa) html += `<br>${escapeHtml(entry.ipa)}`;
   if (entry.type) html += `<br><small><i>${escapeHtml(entry.type)}</i></small>`;
   return html;
 }

@@ -11,7 +11,7 @@
  * Only the term and the chosen dictionary definition are sent out, to the same services as before.
  */
 import { contentWords, dictionarySenses, googleSenses, rankSenses } from './word-details.js';
-import { fetchDictionaryEntries, fetchGoogleDictionary, translateTexts } from './dictionary.js';
+import { fetchDictionaryEntries, fetchGoogleDictionary, pickIpa, translateTexts } from './dictionary.js';
 
 const tidy = (text) => String(text ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 
@@ -144,14 +144,6 @@ async function loadSources(term, lang, pos) {
   return result;
 }
 
-function pickPhonetic(entries) {
-  for (const entry of entries || []) {
-    const text = entry.phonetic || entry.phonetics?.find((p) => p.text)?.text;
-    if (text) return text;
-  }
-  return '';
-}
-
 /**
  * Suggestions for a term as it is used in a sentence. Same shape as lookupTerm in dictionary.js,
  * with the definitions ordered from the best fit to the worst, plus:
@@ -185,7 +177,7 @@ export async function lookupInContext({ term, sentence = '', lang = 'en' }) {
 
   return {
     term: clean,
-    phonetic: pickPhonetic(entries),
+    phonetic: pickIpa(entries),
     partsOfSpeech: [...new Set(ranked.map((s) => s.pos).filter(Boolean))],
     pos,
     definitions: ranked.slice(0, 5).map((s) => ({ pos: s.pos, text: s.text })),

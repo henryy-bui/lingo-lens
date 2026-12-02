@@ -11,16 +11,22 @@ import * as api from './sheets.js';
 import { STATUS_LABELS, normalizeDate, normalizeEase, normalizeInterval, normalizeStatus } from '../shared/srs.js';
 import { addToOutbox, overlayOutbox, readOutbox, removeFromOutbox, setOutboxError, withStorageLock } from './outbox.js';
 
-const { normalizeTerm, normalizeSentence } = globalThis.LV;
+const { normalizeTerm, normalizeSentence, formatIpa } = globalThis.LV;
 
 /* Columns every vocabulary sheet gets. */
 export const FIELDS = ['word', 'meaning', 'type', 'example', 'source', 'added'];
+/* The pronunciation in the International Phonetic Alphabet. A sheet made before it existed gets the
+ * column the first time a word is saved with its IPA, so sheets are not changed for nothing. */
+export const IPA_FIELD = 'ipa';
 /* Review columns. They are only added to the sheet the first time a word is reviewed or marked as known. */
 export const REVIEW_FIELDS = ['status', 'due', 'interval', 'ease'];
-const ALL_FIELDS = [...FIELDS, ...REVIEW_FIELDS];
+const ALL_FIELDS = [...FIELDS, IPA_FIELD, ...REVIEW_FIELDS];
+/* The columns of a new sheet, with the IPA next to the word. */
+const NEW_SHEET_FIELDS = ['word', IPA_FIELD, 'meaning', 'type', 'example', 'source', 'added'];
 
 export const DEFAULT_HEADERS = {
   word: 'Word',
+  ipa: 'IPA',
   meaning: 'Meaning',
   type: 'Type',
   example: 'Example',
@@ -36,11 +42,12 @@ export const DEFAULT_HEADERS = {
 const CACHED_EXAMPLES = 3;
 const CACHED_EXAMPLE_LENGTH = 300;
 
-const COLUMN_WIDTHS = [170, 240, 120, 420, 300, 110];
+const COLUMN_WIDTHS = [170, 140, 240, 120, 420, 300, 110];
 
 /* Header names we recognise, in English, Vietnamese, Japanese and Korean. */
 const ALIASES = {
   word: ['word', 'words', 'vocabulary', 'vocab', 'term', 'english', 'phrase', 'collocation', 'expression', 'từ', 'từ vựng', 'từ mới', '単語', '語彙', '단어', '어휘'],
+  ipa: ['ipa', 'phonetic', 'phonetics', 'pronunciation', 'transcription', 'phiên âm', 'cách phát âm', 'phát âm', '発音', '発音記号', '발음', '발음 기호', '발음기호'],
   meaning: ['meaning', 'meanings', 'definition', 'definitions', 'translation', 'vietnamese', 'nghĩa', 'ý nghĩa', 'định nghĩa', '意味', '뜻', '의미'],
   type: ['type', 'word type', 'part of speech', 'pos', 'word class', 'class', 'loại', 'loại từ', 'từ loại', '品詞', '품사'],
   example: ['example', 'examples', 'example sentence', 'example sentences', 'sentence', 'sentences', 'context', 'ví dụ', 'câu ví dụ', '例文', '예문'],
@@ -194,6 +201,7 @@ export function buildEntries(rows, columns, { full = false } = {}) {
     entries.push({
       key,
       word,
+      ipa: cell(row, columns.ipa),
       meaning: cell(row, columns.meaning),
       type: cell(row, columns.type),
       examples: examples.length,
@@ -273,11 +281,12 @@ async function ensureColumns(config, headerRow, required = FIELDS) {
   const isEmpty = !headerRow.some((h) => String(h ?? '').trim());
 
   if (isEmpty) {
-    const headers = required.map((f) => DEFAULT_HEADERS[f]);
+    const fields = [...NEW_SHEET_FIELDS, ...required.filter((f) => !NEW_SHEET_FIELDS.includes(f))];
+    const headers = fields.map((f) => DEFAULT_HEADERS[f]);
     await api.batchUpdateValues(config.spreadsheetId, [
       { range: `${tab}!A1:${api.colLetter(headers.length - 1)}1`, values: [headers] },
     ]);
-    return { columns: Object.fromEntries(required.map((f, i) => [f, i])), added: required.slice() };
+    return { columns: Object.fromEntries(fields.map((f, i) => [f, i])), added: fields };
   }
 
   const columns = resolveColumns(headerRow);
@@ -340,7 +349,7 @@ export async function createVocabularySheet() {
   const created = await api.createSpreadsheet({
     title: 'VocabTube Vocabulary',
     tabTitle: 'Vocabulary',
-    headers: FIELDS.map((f) => DEFAULT_HEADERS[f]),
+    headers: NEW_SHEET_FIELDS.map((f) => DEFAULT_HEADERS[f]),
     columnWidths: COLUMN_WIDTHS,
   });
   return connectSheet(created.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${created.spreadsheetId}/edit`);
@@ -396,6 +405,7 @@ export function describeFailure(err) {
 function cleanInput(input) {
   return {
     word: String(input?.word ?? '').replace(/\s+/g, ' ').trim(),
+    ipa: formatIpa(input?.ipa),
     meaning: String(input?.meaning ?? '').trim(),
     type: String(input?.type ?? '').trim(),
     example: String(input?.example ?? '').replace(/\s+/g, ' ').trim(),
@@ -422,16 +432,16 @@ export function saveEntry(input) {
       const item = await addToOutbox({ sheetKey: sheetKey(config), kind: 'save', entry });
       await setOutboxError(describeFailure(err));
       await overlayCached(config, [item]);
-      return { status: 'queued', reason: err instanceof AuthError ? 'auth' : 'offline', word: entry.word, meaning: entry.meaning, type: entry.type };
+      return { status: 'queued', reason: err instanceof AuthError ? 'auth' : 'offline', word: entry.word, ipa: entry.ipa, meaning: entry.meaning, type: entry.type };
     }
   });
 }
 
-async function doSaveEntry(config, { word, meaning, type, example, source, overwrite = false }) {
+async function doSaveEntry(config, { word, ipa = '', meaning, type, example, source, overwrite = false }) {
   const key = normalizeTerm(word);
 
   // Always read the live sheet so edits made directly in Google Sheets are respected.
-  const { rows, columns } = await readSheet(config);
+  const { rows, columns } = await readSheet(config, ipa ? [...FIELDS, IPA_FIELD] : FIELDS);
   const tab = api.quoteSheet(config.sheetTitle);
   const at = (col, rowNumber) => `${tab}!${api.colLetter(col)}${rowNumber}`;
   const index = rows.findIndex((row) => normalizeTerm(cell(row, columns.word)) === key);
@@ -459,6 +469,11 @@ async function doSaveEntry(config, { word, meaning, type, example, source, overw
         }
       }
     }
+    // The IPA fills a blank cell only, so a pronunciation the learner wrote in the sheet is kept.
+    if (ipa && !cell(row, columns.ipa)) {
+      row[columns.ipa] = ipa;
+      updates.push({ range: at(columns.ipa, rowNumber), values: [[ipa]] });
+    }
     // Meaning and type fill blank cells only, unless the learner chose Edit to replace them on purpose.
     let meaningChanged = false;
     if (meaning && (overwrite ? meaning !== cell(row, columns.meaning) : !cell(row, columns.meaning))) {
@@ -479,6 +494,7 @@ async function doSaveEntry(config, { word, meaning, type, example, source, overw
       meaningChanged,
       row: rowNumber,
       word: cell(row, columns.word),
+      ipa: cell(row, columns.ipa),
       meaning: cell(row, columns.meaning),
       type: cell(row, columns.type),
       exampleCount: examples.length,
@@ -487,6 +503,7 @@ async function doSaveEntry(config, { word, meaning, type, example, source, overw
     const width = Math.max(...Object.values(columns)) + 1;
     const newRow = new Array(width).fill('');
     newRow[columns.word] = word;
+    if (columns.ipa != null) newRow[columns.ipa] = ipa;
     newRow[columns.meaning] = meaning;
     newRow[columns.type] = type;
     newRow[columns.example] = example;
@@ -497,7 +514,7 @@ async function doSaveEntry(config, { word, meaning, type, example, source, overw
     await api.appendRow(config.spreadsheetId, `${tab}!A${rowNumber}:${api.colLetter(width - 1)}${rowNumber}`, newRow);
     rows.push(newRow);
 
-    result = { status: 'created', row: rowNumber, word, meaning, type, exampleCount: example ? 1 : 0 };
+    result = { status: 'created', row: rowNumber, word, ipa, meaning, type, exampleCount: example ? 1 : 0 };
   }
 
   await cacheVocabulary(config, rows, columns);
@@ -519,6 +536,20 @@ export async function queueReviewUpdate(key, fields) {
   return patchCachedEntry(key, clean);
 }
 
+/**
+ * Fills in the IPA of a saved word that has none, for words saved before VocabTube kept it.
+ * Like review answers, the cache changes at once and the sheet is updated by syncOutbox.
+ * Returns the cached entry, or null when there was nothing to fill in.
+ */
+export async function queueIpaUpdate(key, ipa) {
+  const config = await getConfig();
+  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the VocabTube popup first.');
+  const clean = formatIpa(ipa);
+  if (!clean) return null;
+  await addToOutbox({ sheetKey: sheetKey(config), kind: 'update', key, fields: { ipa: clean } });
+  return patchCachedEntry(key, { ipa: clean });
+}
+
 const reviewCell = (field, value) => {
   if (value == null || value === '') return '';
   if (field === 'status') return STATUS_LABELS[value] ?? String(value);
@@ -528,7 +559,12 @@ const reviewCell = (field, value) => {
 
 /** Writes pending review fields into the sheet with one read and one write. */
 async function writeUpdates(config, items) {
-  const { rows, columns } = await readSheet(config, ALL_FIELDS);
+  // Only the columns these changes need are added to the sheet.
+  const touched = new Set(items.flatMap((item) => Object.keys(item.fields || {})));
+  const required = [...FIELDS];
+  if (touched.has(IPA_FIELD)) required.push(IPA_FIELD);
+  if (REVIEW_FIELDS.some((f) => touched.has(f))) required.push(...REVIEW_FIELDS);
+  const { rows, columns } = await readSheet(config, required);
   const rowByKey = new Map();
   rows.forEach((row, i) => {
     const key = normalizeTerm(cell(row, columns.word));
@@ -544,6 +580,9 @@ async function writeUpdates(config, items) {
     const index = rowByKey.get(key);
     if (index == null) continue; // the word was deleted from the sheet, so there is nothing to update
     for (const [field, value] of Object.entries(fields)) {
+      if (columns[field] == null) continue;
+      // An IPA is only filled in, never written over one the learner typed in the sheet.
+      if (field === IPA_FIELD && cell(rows[index], columns.ipa)) continue;
       const text = reviewCell(field, value);
       rows[index][columns[field]] = text;
       data.push({ range: `${tab}!${api.colLetter(columns[field])}${index + 2}`, values: [[text]] });

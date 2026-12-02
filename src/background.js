@@ -12,6 +12,7 @@ import {
   createVocabularySheet,
   disconnectSheet,
   getConfig,
+  queueIpaUpdate,
   queueReviewUpdate,
   readAllEntries,
   refreshVocabulary,
@@ -20,7 +21,7 @@ import {
   syncOutbox,
 } from './lib/vocabulary.js';
 import { discardOutbox, readOutbox } from './lib/outbox.js';
-import { translateTexts } from './lib/dictionary.js';
+import { lookupIpa, translateTexts } from './lib/dictionary.js';
 import { lookupInContext } from './lib/context-meaning.js';
 import { speechUrls } from './lib/speech.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
@@ -246,9 +247,29 @@ const handlers = {
   CREATE_SHEET: () => createVocabularySheet(),
   DISCONNECT_SHEET: () => disconnectSheet(),
   REFRESH_VOCAB: ({ maxAgeMs }) => refreshVocabulary({ maxAgeMs: Number(maxAgeMs) || 0 }),
-  SAVE_ENTRY: ({ entry }) => saveEntry(entry),
+  async SAVE_ENTRY({ entry }) {
+    // The form sends the IPA it showed. When its lookup had not finished, look it up here.
+    const ipa = entry?.ipa || (await withTimeout(lookupIpa(entry?.word), IPA_WAIT_MS, ''));
+    return saveEntry({ ...entry, ipa });
+  },
   /* Suggestions chosen for the sentence the word came from. The sentence is used here only, never sent out. */
-  LOOKUP: ({ term, lang, sentence }) => lookupInContext({ term, lang, sentence }),
+  async LOOKUP({ term, lang, sentence }) {
+    const result = await lookupInContext({ term, lang, sentence });
+    // Datamuse knows the pronunciation of many words the dictionary does not have.
+    if (!result.phonetic && result.term) result.phonetic = await lookupIpa(result.term);
+    return result;
+  },
+
+  /** Looks up and saves the IPA of a word saved without one, so the review card can show it. */
+  async FILL_IPA({ key }) {
+    const entry = await findCachedEntry(key);
+    if (entry.ipa) return { ipa: entry.ipa };
+    const ipa = await lookupIpa(entry.word);
+    if (!ipa) return { ipa: '' };
+    const updated = await queueIpaUpdate(key, ipa);
+    syncSoon();
+    return { ipa: updated?.ipa || '' };
+  },
   SPEAK: ({ text }) => speakOnline(text),
 
   async REVIEW_ENTRY({ key, rating }) {
@@ -319,6 +340,15 @@ const handlers = {
     return {};
   },
 };
+
+const IPA_WAIT_MS = 2500;
+
+/** The promise's value, or the fallback when it fails or takes longer than ms. */
+function withTimeout(promise, ms, fallback) {
+  let timer;
+  const late = new Promise((resolve) => (timer = setTimeout(() => resolve(fallback), ms)));
+  return Promise.race([Promise.resolve(promise).catch(() => fallback), late]).finally(() => clearTimeout(timer));
+}
 
 async function findCachedEntry(key) {
   const { vocab } = await chrome.storage.local.get('vocab');

@@ -5,6 +5,7 @@ import { ankiBack, csvCell, exportFileName, selectForExport, stableGuid, toAnki,
 const giveUp = {
   key: 'give up',
   word: 'give up',
+  ipa: '/ɡɪv ʌp/',
   meaning: 'từ bỏ',
   type: 'phrasal verb',
   examplesText: ['Never give up on your dreams.', 'She decided to give up smoking, "finally".'],
@@ -18,9 +19,9 @@ const known = { key: 'apple', word: 'apple', meaning: 'quả táo', type: 'noun'
 
 test('CSV quotes cells with commas, quotes and line breaks, and starts with a byte order mark', () => {
   const csv = toCsv([giveUp]);
-  assert.ok(csv.startsWith('﻿Word,Meaning,Type,Examples,Sources,Date Added,Status,Next Review\r\n'));
+  assert.ok(csv.startsWith('﻿Word,IPA,Meaning,Type,Examples,Sources,Date Added,Status,Next Review\r\n'));
   const row = csv.split('\r\n')[1];
-  assert.ok(row.startsWith('give up,từ bỏ,phrasal verb,"Never give up on your dreams.\nShe decided to give up smoking, ""finally""."'));
+  assert.ok(row.startsWith('give up,/ɡɪv ʌp/,từ bỏ,phrasal verb,"Never give up on your dreams.\nShe decided to give up smoking, ""finally""."'));
   assert.ok(row.endsWith(',2026-11-26,Learning,2026-11-29'));
 });
 
@@ -38,7 +39,7 @@ test('Anki file has import headers, one line per note and tab free fields', () =
   const fields = lines[6].split('\t');
   assert.equal(fields.length, 4);
   assert.equal(fields[0], stableGuid('give up'));
-  assert.equal(fields[1], 'give up<br><small><i>phrasal verb</i></small>');
+  assert.equal(fields[1], 'give up<br>/ɡɪv ʌp/<br><small><i>phrasal verb</i></small>');
   assert.equal(fields[3], 'vocabtube phrasal_verb');
   assert.equal(lines[7].split('\t')[3], 'vocabtube noun known');
 });

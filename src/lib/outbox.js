@@ -3,8 +3,8 @@
  *
  * Items live in chrome.storage.local, so they survive the service worker stopping and Chrome
  * restarting. Each item belongs to one sheet (sheetKey) and is one of:
- *   { kind: 'save',   entry: { word, meaning, type, example, source } }
- *   { kind: 'update', key, fields: { status, due, interval, ease } }
+ *   { kind: 'save',   entry: { word, ipa, meaning, type, example, source } }
+ *   { kind: 'update', key, fields: { status, due, interval, ease } } or { kind: 'update', key, fields: { ipa } }
  *
  * The cached vocabulary shows these pending changes straight away (see overlayOutbox), so
  * highlights, the review queue and the popup stay correct while the changes wait.
@@ -100,6 +100,7 @@ export function overlayOutbox(entries, items, sheetKey, { maxExamples = 3 } = {}
         const replace = item.entry.overwrite === true;
         if ((replace || !existing.meaning) && item.entry.meaning) existing.meaning = item.entry.meaning;
         if ((replace || !existing.type) && item.entry.type) existing.type = item.entry.type;
+        if (!existing.ipa && item.entry.ipa) existing.ipa = item.entry.ipa;
         if (example && !hasExample(existing, example)) {
           existing.examplesText = [...(existing.examplesText || []), example].slice(-maxExamples);
           existing.examples = (existing.examples || 0) + 1;
@@ -108,6 +109,7 @@ export function overlayOutbox(entries, items, sheetKey, { maxExamples = 3 } = {}
         const entry = {
           key,
           word: item.entry.word,
+          ipa: item.entry.ipa || '',
           meaning: item.entry.meaning || '',
           type: item.entry.type || '',
           examples: example ? 1 : 0,
@@ -125,7 +127,11 @@ export function overlayOutbox(entries, items, sheetKey, { maxExamples = 3 } = {}
       }
     } else if (item.kind === 'update') {
       const entry = byKey.get(item.key);
-      if (entry) Object.assign(entry, item.fields);
+      if (!entry) continue;
+      const { ipa, ...fields } = item.fields || {};
+      Object.assign(entry, fields);
+      // An IPA only fills a blank, as it does in the sheet.
+      if (ipa && !entry.ipa) entry.ipa = ipa;
     }
   }
   return entries;

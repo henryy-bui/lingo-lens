@@ -8,7 +8,7 @@ import '../shared/common.js';
 import { h, icon, ICONS, send } from './dom.js';
 import { tidyTerm, tokenizeSentence } from '../shared/text-tools.js';
 
-const { normalizeTerm, WORD_TYPES } = globalThis.LV;
+const { normalizeTerm, formatIpa, WORD_TYPES } = globalThis.LV;
 const SIMPLE_POS = new Set(['noun', 'verb', 'adjective', 'adverb', 'pronoun', 'preposition', 'conjunction', 'interjection']);
 
 export function resultMessage(result, fallbackWord) {
@@ -124,12 +124,13 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     lastKey: '',
     allSuggestions: false,
     suggestionChips: [],
+    ipa: { term: '', text: '' }, // the IPA found by the last lookup, and the word it belongs to
   };
 
   const status = h('div', { class: 'sf-status' });
   const word = h('input', { class: 'sf-input sf-word', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Pick a word in the example', 'aria-label': 'Word or phrase' });
   const type = h('select', { class: 'sf-input sf-type', 'aria-label': 'Type' }, h('option', { value: '' }, 'Type'), WORD_TYPES.map((t) => h('option', { value: t }, t)));
-  const phonetic = h('span', { class: 'sf-phonetic' });
+  const phonetic = h('span', { class: 'sf-phonetic', title: 'Pronunciation in the International Phonetic Alphabet. It is saved with the word.' });
   const meaning = h('textarea', { class: 'sf-input', rows: 2, placeholder: 'Meaning', 'aria-label': 'Meaning' });
   const suggest = h('div', { class: 'sf-suggest' });
   const exampleView = h('div', { class: 'sf-example', 'aria-label': exampleLabel, title: `${exampleLabel}. Click or drag across words to change what you save.` });
@@ -312,6 +313,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     const key = normalizeTerm(word.value);
     const existing = key ? store.find(key) : null;
     s.existing = existing;
+    showIpa();
     showError('');
 
     editMeaning.hidden = !(existing && (existing.meaning || existing.type));
@@ -351,6 +353,16 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
       saveButton.textContent = 'Save word';
     }
     saveButton.disabled = !key || s.saving;
+  }
+
+  /** The IPA the last lookup found, when it belongs to the word now in the box. */
+  function lookedUpIpa() {
+    return s.ipa.term && s.ipa.term === normalizeTerm(word.value) ? s.ipa.text : '';
+  }
+
+  /** Shows the IPA already in the sheet (the learner may have written their own), or the one looked up. */
+  function showIpa() {
+    phonetic.textContent = s.existing?.ipa || lookedUpIpa();
   }
 
   function onWordChanged() {
@@ -404,7 +416,8 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
    * sentence. The usual translation of the bare word, whatever the sentence, comes last.
    */
   function renderSuggestions(data, term) {
-    phonetic.textContent = data.phonetic || '';
+    s.ipa = { term, text: formatIpa(data.phonetic) };
+    showIpa();
     const inSentence = data.fromContext ? 'Meaning in this sentence' : 'Most likely meaning';
     const options = [];
     const add = (value, pos, title, label = value) => {
@@ -518,6 +531,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     if (!s.open || s.saving) return;
     const entry = {
       word: word.value.trim(),
+      ipa: lookedUpIpa(),
       meaning: meaning.value.trim(),
       type: type.value,
       example: currentExample(),

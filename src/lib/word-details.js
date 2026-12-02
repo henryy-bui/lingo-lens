@@ -10,7 +10,7 @@
  * not a certainty, so the card always shows the learner's own saved meaning as well.
  */
 import { CEFR_LIST } from './cefr-data.js';
-import { fetchDatamuse, fetchDictionaryEntries, fetchGoogleDictionary, translateTexts } from './dictionary.js';
+import { fetchDatamuse, fetchDictionaryEntries, fetchGoogleDictionary, pickIpa, translateTexts } from './dictionary.js';
 
 const STOP = new Set(
   ('a an the and or but if of to in on at by for with from as is are was were be been being it its this that these those there ' +
@@ -244,7 +244,7 @@ export function pickTranslations(term, data, pos) {
   return uniqueBy([main, ...terms], (t) => t.toLowerCase()).filter((t) => t.toLowerCase() !== term.toLowerCase());
 }
 
-/* ---------- CEFR and pronunciation ---------- */
+/* ---------- CEFR ---------- */
 
 let cefrIndex = null;
 
@@ -260,41 +260,6 @@ export function cefrLevel(term, pos = '') {
   const levels = cefrIndex.get(tidy(term).toLowerCase());
   if (!levels) return '';
   return levels[CEFR_POS[pos]] || Object.values(levels).sort((a, b) => CEFR_ORDER.indexOf(a) - CEFR_ORDER.indexOf(b))[0];
-}
-
-const ARPABET = {
-  AA: 'ɑ', AE: 'æ', AH: 'ʌ', AO: 'ɔ', AW: 'aʊ', AY: 'aɪ', EH: 'ɛ', ER: 'ɝ', EY: 'eɪ', IH: 'ɪ', IY: 'i', OW: 'oʊ', OY: 'ɔɪ', UH: 'ʊ', UW: 'u',
-  B: 'b', CH: 'tʃ', D: 'd', DH: 'ð', F: 'f', G: 'ɡ', HH: 'h', JH: 'dʒ', K: 'k', L: 'l', M: 'm', N: 'n', NG: 'ŋ', P: 'p', R: 'r',
-  S: 's', SH: 'ʃ', T: 't', TH: 'θ', V: 'v', W: 'w', Y: 'j', Z: 'z', ZH: 'ʒ',
-};
-
-/** American IPA from Datamuse's ARPAbet ("B AA1 T AH0 L N EH0 K" becomes "ˈbɑtəlnɛk"), or '' if unreadable. */
-export function arpabetToIpa(pron) {
-  const out = [];
-  for (const phone of String(pron || '').trim().split(/\s+/).filter(Boolean)) {
-    const m = phone.match(/^([A-Z]+)([012])?$/);
-    if (!m || !ARPABET[m[1]]) return '';
-    const [, base, stress] = m;
-    const sound = stress === '0' && base === 'AH' ? 'ə' : stress === '0' && base === 'ER' ? 'ɚ' : ARPABET[base];
-    if (stress === '1' || stress === '2') {
-      // The stress mark goes before the consonant that opens this syllable.
-      const mark = { sound: stress === '1' ? 'ˈ' : 'ˌ', vowel: false };
-      const last = out[out.length - 1];
-      if (last && !last.vowel && last.sound !== 'ˈ' && last.sound !== 'ˌ') out.splice(out.length - 1, 0, mark);
-      else out.push(mark);
-    }
-    out.push({ sound, vowel: stress !== undefined });
-  }
-  return out.map((p) => p.sound).join('');
-}
-
-function pickPhonetic(entries, datamuseWord) {
-  for (const entry of entries || []) {
-    const text = entry.phonetic || entry.phonetics?.find((p) => p.text)?.text;
-    if (text) return text.replace(/^[/[]+|[/\]]+$/g, '');
-  }
-  const pron = (datamuseWord?.tags || []).find((t) => t.startsWith('pron:'));
-  return pron ? arpabetToIpa(pron.slice(5)) : '';
 }
 
 /* ---------- putting it together ---------- */
@@ -339,7 +304,7 @@ export async function describeTerm({ term, context = [], type = '', lang = 'en',
 
   const result = {
     term: clean,
-    phonetic: pickPhonetic(dictionary, datamuseWord),
+    phonetic: pickIpa(dictionary, datamuseWord),
     pos,
     cefr: cefrLevel(clean, pos),
     meaning: chosen?.text || '',

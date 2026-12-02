@@ -91,6 +91,12 @@ async function renderVocab() {
       word.className = 'word';
       word.textContent = entry.word;
       head.append(word);
+      if (entry.ipa) {
+        const ipa = document.createElement('span');
+        ipa.className = 'ipa';
+        ipa.textContent = entry.ipa;
+        head.append(ipa);
+      }
       if (entry.type) {
         const type = document.createElement('span');
         type.className = 'type';

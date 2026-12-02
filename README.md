@@ -24,7 +24,8 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **VocabTube Reader for PDFs.** Double-click any word, or select a phrase, and the save form opens with the whole sentence already filled in, even when the sentence runs across several lines. Saved words are highlighted on the page, and the source is saved as the PDF link with its page number.
 * **Save from any website.** Select a word and press **Alt+Shift+S**, or right click and choose **Save to VocabTube**. The save form opens right on the page with the sentence filled in. You can also turn on a small **Save to VocabTube** button that appears whenever you select a few words.
 * **Links back to the sentence.** For web pages, the Source column holds a link that opens the page and scrolls to the exact sentence, using Chrome's text fragment links.
-* **Review with spaced repetition.** A flashcard page shows the words that are due today, each with the real sentences you saved. Answer Again, Hard, Good or Easy, and each word comes back just before you would forget it. The number of words to review is shown on the toolbar icon.
+* **Pronunciation saved with every word.** The save form shows the word's pronunciation in the International Phonetic Alphabet (IPA) and saves it in the IPA column of your sheet.
+* **Review with spaced repetition.** A flashcard page shows the words that are due today, each with its IPA so you can practise saying it, and the real sentences you saved. Answer Again, Hard, Good or Easy, and each word comes back just before you would forget it. The number of words to review is shown on the toolbar icon.
 * **Mark words as known.** Words you already know leave your reviews and get a softer highlight, so the subtitles point you to the words you are still learning.
 * **Export to Anki or CSV.** Download your words with their meanings, examples and source links as Anki cards or as a spreadsheet file.
 * **Nothing is lost when you are offline.** If Google cannot be reached, or your sign in has expired, saves and review answers are kept on your computer and added to your sheet automatically later.
@@ -102,11 +103,11 @@ Open the popup, choose a format under **Export**, and press **Download**. By def
 **Anki cards** (`vocabtube-anki-<date>.txt`, for Anki 2.1.55 or newer). In Anki, choose **File**, then **Import**, and pick the file. Anki reads the settings from the file, so there is nothing to map:
 
 * Each word becomes a Basic card in a deck called **VocabTube**.
-* The front shows the word and its type. The back shows the meaning, every example with the word in bold, and links back to the videos and pages.
+* The front shows the word, its IPA and its type. The back shows the meaning, every example with the word in bold, and links back to the videos and pages.
 * Cards are tagged `vocabtube`, with the word type (for example `phrasal_verb`) and `known` for known words.
 * Every word has a fixed ID, so when you import a newer export, Anki updates the cards you already have (new examples, edited meanings) and adds only the new words. Your Anki review history is kept.
 
-**CSV spreadsheet** (`vocabtube-<date>.csv`). One row per word with Word, Meaning, Type, Examples, Sources, Date Added, Status and Next Review. It opens directly in Excel, Numbers, LibreOffice and Google Sheets, with accents and Asian scripts intact. Examples and sources sit on separate lines inside their cells.
+**CSV spreadsheet** (`vocabtube-<date>.csv`). One row per word with Word, IPA, Meaning, Type, Examples, Sources, Date Added, Status and Next Review. It opens directly in Excel, Numbers, LibreOffice and Google Sheets, with accents and Asian scripts intact. Examples and sources sit on separate lines inside their cells.
 
 Exports are read fresh from your Google Sheet, so they include every example. If Google cannot be reached, VocabTube exports the words saved on this computer instead and tells you that each word then has only its last few examples.
 
@@ -141,14 +142,22 @@ If you prefer to stay in Chrome's viewer, select text, right click and choose **
 
 VocabTube reads the headers in row 1 of the tab you connect. One row is one word or phrase.
 
-| Word | Meaning | Type | Example | Source | Date Added |
-|------|---------|------|---------|--------|------------|
-| give up | từ bỏ | phrasal verb | Never give up on your dreams<br>She gave up smoking last year. | https://www.youtube.com/watch?v=...&t=83s | 2026-11-26 |
+| Word | IPA | Meaning | Type | Example | Source | Date Added |
+|------|-----|---------|------|---------|--------|------------|
+| give up | /ɡɪv ʌp/ | từ bỏ | phrasal verb | Never give up on your dreams<br>She gave up smoking last year. | https://www.youtube.com/watch?v=...&t=83s | 2026-11-26 |
 
 * Each example sits on its own line inside the Example cell, and the matching video links sit in the Source cell.
-* Column order does not matter, and common header names are recognised in English, Vietnamese, Japanese and Korean (for example English, Nghĩa, Loại từ, Ví dụ, 単語, 뜻).
+* Column order does not matter, and common header names are recognised in English, Vietnamese, Japanese and Korean (for example English, Phiên âm, Nghĩa, Loại từ, Ví dụ, 単語, 発音, 뜻).
 * If the tab is empty, VocabTube writes the headers for you. If some columns are missing, they are added at the end of row 1. Only a Word column is required.
 * If your link includes `#gid=...`, that tab is used. Otherwise the first tab is used.
+
+### IPA column
+
+The IPA column holds each word's pronunciation in the International Phonetic Alphabet, written between slashes, for example `/rɪˈzɪliənt/`. VocabTube finds it in the Free Dictionary API, or in Datamuse when the dictionary has none.
+
+* A new sheet has the IPA column next to Word. A sheet you made before this column existed gets it at the end of row 1 the first time a word is saved with its IPA.
+* VocabTube only fills an empty IPA cell. A pronunciation you type yourself is never replaced.
+* Words saved before VocabTube kept the IPA get it the first time they appear on a review card.
 
 ### Review columns
 

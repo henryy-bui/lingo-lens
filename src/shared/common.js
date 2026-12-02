@@ -34,6 +34,22 @@
       .trim();
   }
 
+  const MAX_IPA_LENGTH = 120;
+
+  /**
+   * The International Phonetic Alphabet as VocabTube saves it: one line between slashes, such as
+   * "/həˈləʊ/". Accepts it with or without slashes or brackets. Returns '' for empty input.
+   */
+  function formatIpa(text) {
+    const core = String(text ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^[/[\s]+|[/\]\s]+$/g, '')
+      .slice(0, MAX_IPA_LENGTH)
+      .trim();
+    return core ? `/${core}/` : '';
+  }
+
   const WORD_TYPES = [
     'noun',
     'verb',
@@ -73,6 +89,7 @@
     cleanToken,
     normalizeTerm,
     normalizeSentence,
+    formatIpa,
     WORD_TYPES: Object.freeze(WORD_TYPES),
     DEFAULT_SETTINGS: Object.freeze(DEFAULT_SETTINGS),
   });

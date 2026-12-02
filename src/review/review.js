@@ -19,6 +19,8 @@ const store = createVocabStore();
 const AGAIN_GAP = 3;
 /* How many extra new words "Learn more" adds after the daily limit is reached. */
 const EXTRA_NEW = 10;
+/* Words saved before VocabTube kept the IPA, whose IPA was already looked up in this session. */
+const ipaTried = new Set();
 
 const session = {
   queue: [], // keys still to show
@@ -116,6 +118,8 @@ function renderCard() {
   $('card-kind').className = `chip${fresh ? ' new' : ''}`;
   $('card-type').textContent = entry.type || '';
   $('card-word').textContent = entry.word;
+  showIpa(entry.ipa);
+  if (!entry.ipa) fillIpa(entry.key);
   $('card-prompt').hidden = false;
 
   const meaning = $('card-meaning');
@@ -152,6 +156,27 @@ function renderCard() {
   $('progress').hidden = false;
   showOnly('card');
   $('show').focus();
+}
+
+/** The pronunciation under the word, so the learner can practise saying it. */
+function showIpa(ipa) {
+  $('card-ipa').textContent = ipa || '';
+  $('card-ipa').hidden = !ipa;
+}
+
+/**
+ * Words saved before VocabTube kept the IPA have none. It is looked up once and saved to the
+ * sheet in the background, then shown if the same card is still on screen.
+ */
+async function fillIpa(key) {
+  if (ipaTried.has(key)) return;
+  ipaTried.add(key);
+  try {
+    const { ipa } = await send('FILL_IPA', { key });
+    if (ipa && session.current === key) showIpa(ipa);
+  } catch {
+    /* No IPA is shown. The card works the same without it. */
+  }
 }
 
 function reveal() {
@@ -325,10 +350,12 @@ async function syncNow(event) {
 $('show').addEventListener('click', reveal);
 $('known').addEventListener('click', markKnown);
 $('undo').addEventListener('click', undo);
-$('listen-word').addEventListener('click', () => {
+function listenToWord() {
   const entry = session.current && store.byKey.get(session.current);
   if (entry) say(entry.word);
-});
+}
+$('listen-word').addEventListener('click', listenToWord);
+$('card-ipa').addEventListener('click', listenToWord);
 for (const btn of document.querySelectorAll('.rate')) btn.addEventListener('click', () => rate(btn.dataset.rating));
 
 document.addEventListener('keydown', (event) => {

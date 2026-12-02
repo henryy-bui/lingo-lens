@@ -43,6 +43,68 @@ export async function fetchDatamuse(query) {
   return Array.isArray(data) ? data : [];
 }
 
+/* ---------- pronunciation (IPA) ---------- */
+
+const ARPABET = {
+  AA: 'ɑ', AE: 'æ', AH: 'ʌ', AO: 'ɔ', AW: 'aʊ', AY: 'aɪ', EH: 'ɛ', ER: 'ɝ', EY: 'eɪ', IH: 'ɪ', IY: 'i', OW: 'oʊ', OY: 'ɔɪ', UH: 'ʊ', UW: 'u',
+  B: 'b', CH: 'tʃ', D: 'd', DH: 'ð', F: 'f', G: 'ɡ', HH: 'h', JH: 'dʒ', K: 'k', L: 'l', M: 'm', N: 'n', NG: 'ŋ', P: 'p', R: 'r',
+  S: 's', SH: 'ʃ', T: 't', TH: 'θ', V: 'v', W: 'w', Y: 'j', Z: 'z', ZH: 'ʒ',
+};
+
+/** American IPA from Datamuse's ARPAbet ("B AA1 T AH0 L N EH0 K" becomes "ˈbɑtəlnɛk"), or '' if unreadable. */
+export function arpabetToIpa(pron) {
+  const out = [];
+  for (const phone of String(pron || '').trim().split(/\s+/).filter(Boolean)) {
+    const m = phone.match(/^([A-Z]+)([012])?$/);
+    if (!m || !ARPABET[m[1]]) return '';
+    const [, base, stress] = m;
+    const sound = stress === '0' && base === 'AH' ? 'ə' : stress === '0' && base === 'ER' ? 'ɚ' : ARPABET[base];
+    if (stress === '1' || stress === '2') {
+      // The stress mark goes before the consonant that opens this syllable.
+      const mark = { sound: stress === '1' ? 'ˈ' : 'ˌ', vowel: false };
+      const last = out[out.length - 1];
+      if (last && !last.vowel && last.sound !== 'ˈ' && last.sound !== 'ˌ') out.splice(out.length - 1, 0, mark);
+      else out.push(mark);
+    }
+    out.push({ sound, vowel: stress !== undefined });
+  }
+  return out.map((p) => p.sound).join('');
+}
+
+/**
+ * The IPA from Free Dictionary API entries, or from a Datamuse word with md=r when the dictionary
+ * has none. Returned without the slashes around it ("həˈləʊ"), or '' when neither source has one.
+ */
+export function pickIpa(entries, datamuseWord) {
+  for (const entry of entries || []) {
+    const text = entry.phonetic || entry.phonetics?.find((p) => p.text)?.text;
+    if (text) return text.trim().replace(/^[/[]+|[/\]]+$/g, '').trim();
+  }
+  const pron = (datamuseWord?.tags || []).find((t) => t.startsWith('pron:'));
+  return pron ? arpabetToIpa(pron.slice(5)) : '';
+}
+
+const ipaCache = new Map();
+
+/** The IPA of a word or phrase, for saving with it. '' when no source knows it or the lookup failed. */
+export async function lookupIpa(term) {
+  const clean = String(term ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!clean) return '';
+  if (ipaCache.has(clean)) return ipaCache.get(clean);
+  const entries = await fetchDictionaryEntries(clean).catch(() => null);
+  let ipa = pickIpa(entries);
+  if (!ipa) {
+    const [word] = await fetchDatamuse({ sp: clean, md: 'r', max: '1' }).catch(() => []);
+    ipa = word?.word?.toLowerCase() === clean ? pickIpa(null, word) : '';
+  }
+  // Only answers are kept, so a word looked up while offline is tried again later.
+  if (ipa) {
+    if (ipaCache.size > 300) ipaCache.clear();
+    ipaCache.set(clean, ipa);
+  }
+  return ipa;
+}
+
 async function fetchDictionary(term) {
   const data = await fetchDictionaryEntries(term);
   if (!data) return null;
