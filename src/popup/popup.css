@@ -101,13 +101,6 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 }
 .sheet-title:hover { text-decoration: underline; }
 
-.recent { margin: 0; padding: 0; list-style: none; }
-.recent li { padding: 7px 0; border-top: 1px solid var(--line); }
-.recent li:first-child { border-top: 0; padding-top: 0; }
-.recent .word { font-weight: 600; }
-.recent .ipa { margin-left: 6px; color: var(--muted); font-size: 12.5px; }
-.recent .type { margin-left: 6px; color: var(--muted); font-size: 12px; font-style: italic; }
-.recent .meaning { color: var(--text); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .toggle { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
 .toggle input { margin: 3px 0 0; accent-color: var(--accent); }

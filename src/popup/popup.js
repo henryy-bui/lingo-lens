@@ -108,36 +108,6 @@ async function renderVocab() {
     if (vocab?.loadedAt) parts.push(`synced ${timeAgo(vocab.loadedAt)}`);
     $('sheet-meta').textContent = parts.join('  |  ');
   }
-
-  const recent = [...entries].sort((a, b) => b.row - a.row).slice(0, 6);
-  $('recent-card').hidden = !config || recent.length === 0;
-  $('recent').replaceChildren(
-    ...recent.map((entry) => {
-      const li = document.createElement('li');
-      const head = document.createElement('div');
-      const word = document.createElement('span');
-      word.className = 'word';
-      word.textContent = entry.word;
-      head.append(word);
-      if (entry.ipa) {
-        const ipa = document.createElement('span');
-        ipa.className = 'ipa';
-        ipa.textContent = entry.ipa;
-        head.append(ipa);
-      }
-      if (entry.type) {
-        const type = document.createElement('span');
-        type.className = 'type';
-        type.textContent = entry.type;
-        head.append(type);
-      }
-      const meaning = document.createElement('div');
-      meaning.className = 'meaning';
-      meaning.textContent = entry.meaning || 'No meaning yet';
-      li.append(head, meaning);
-      return li;
-    })
-  );
 }
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
