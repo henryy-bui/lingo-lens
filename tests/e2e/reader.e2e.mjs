@@ -64,6 +64,22 @@ describe('PDF reader', { skip: skipReason }, () => {
     assert.match(await page.eval(`document.querySelector('.panel-summary .btn').textContent`), /^Review \d+ words? from this PDF$/);
   });
 
+  test('lists harder words of the PDF that are not saved yet, and saves the ticked ones', async () => {
+    await page.waitFor(`document.querySelectorAll('#panel-words .ll-item').length > 3`);
+    const first = await page.eval(`(() => { const item = document.querySelector('#panel-words .ll-item'); return [item.querySelector('.ll-word').textContent, item.querySelector('.ll-level').textContent, item.querySelector('.ll-count').textContent, item.querySelector('mark').textContent]; })()`);
+    assert.deepEqual(first, ['resilient', 'C1', 'used 2 times', 'resilient'], 'the word used most often comes first');
+    const listed = await page.eval(`[...document.querySelectorAll('#panel-words .ll-word')].map((w) => w.textContent)`);
+    assert.ok(!listed.includes('vocabulary') && !listed.includes('remember'), 'saved words are not suggested');
+
+    await page.eval(`document.querySelector('#panel-words .ll-item input').click(), true`);
+    assert.equal(await page.eval(`document.querySelector('#panel-words .ll-save').textContent`), 'Save 1 word');
+    await page.eval(`document.querySelector('#panel-words .ll-save').click(), true`);
+    const status = await page.waitFor(`(() => { const s = document.querySelector('#panel-words .ll-status'); return s && /^Saved/.test(s.textContent) && s.textContent; })()`, 30000);
+    assert.match(status, /^Saved 1 word/);
+    await page.waitFor(`[...document.querySelectorAll('.word-item strong')].some((s) => s.textContent === 'resilient')`, 10000);
+    assert.ok(!(await page.eval(`[...document.querySelectorAll('#panel-words .ll-word')].some((w) => w.textContent === 'resilient')`)), 'a saved word leaves the list');
+  });
+
   test('page colours change and are remembered', async () => {
     await page.eval(`document.querySelector('#display-toggle').click(), document.querySelector('[data-theme-choice="dark"]').click(), true`);
     assert.equal(await page.eval('document.documentElement.dataset.theme'), 'dark');

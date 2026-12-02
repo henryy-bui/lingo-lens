@@ -31,6 +31,7 @@ import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
 import { addToHistory, pruneHistory } from './shared/progress.js';
 import { buildBackup, mergeHistory, parseBackup, restorableSettings } from './shared/backup.js';
 import { addToErrorLog, errorEntry } from './shared/diagnostics.js';
+import { entryFromLookup } from './shared/suggest.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
@@ -419,6 +420,19 @@ const handlers = {
     // Datamuse knows the pronunciation of many words the dictionary does not have.
     if (!result.phonetic && result.term) result.phonetic = await lookupIpa(result.term);
     return result;
+  },
+
+  /**
+   * Saves a word from the "Words worth learning" list with the meaning the save form would have
+   * chosen first for its sentence, in the learner's language when one is set.
+   */
+  async SAVE_SUGGESTED({ word, example, source }) {
+    const { settings } = await chrome.storage.sync.get('settings');
+    const lang = settings?.meaningLang || 'en';
+    const data = await lookupInContext({ term: word, sentence: example, lang }).catch(() => null);
+    const entry = entryFromLookup({ word: String(word || ''), example, source }, data);
+    entry.ipa = globalThis.LV.formatIpa(data?.phonetic || '') || (await withTimeout(lookupIpa(entry.word), IPA_WAIT_MS, ''));
+    return saveEntry(entry);
   },
 
   /** Looks up and saves the IPA of a word saved without one, so the review card can show it. */

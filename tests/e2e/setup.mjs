@@ -94,7 +94,7 @@ export const SAMPLE_WORDS = [
 /** Stores sample words and a connected sheet, as if the learner had signed in and synced. */
 export function seedWords(page, entries = SAMPLE_WORDS) {
   return page.eval(`(async () => {
-    await chrome.storage.local.set({ vocab: { entries: ${JSON.stringify(entries)}, loadedAt: Date.now() } });
+    await chrome.storage.local.set({ vocab: { sheetKey: 'test-sheet:0', entries: ${JSON.stringify(entries)}, loadedAt: Date.now() } });
     await chrome.storage.sync.set({ sheetConfig: { spreadsheetId: 'test-sheet', sheetId: 0, spreadsheetTitle: 'Test words', sheetTitle: 'Words', url: 'https://docs.google.com/spreadsheets/d/test-sheet' } });
     return true;
   })()`);

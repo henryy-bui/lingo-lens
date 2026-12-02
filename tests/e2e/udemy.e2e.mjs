@@ -64,6 +64,18 @@ describe('Udemy subtitle bar', { skip: skipReason }, () => {
     await setSettings(popup, { dualSubtitles: true, meaningLang: 'en' });
   });
 
+  test('lists the harder words of the lecture that are not saved yet', async () => {
+    await page.waitFor(inBar(`!root.querySelector('.learn-btn').hidden`));
+    await page.eval(inBar(`root.querySelector('.learn-btn').click()`));
+    const words = await page.waitFor(inBar(`(() => { const w = [...root.querySelectorAll('.ll-word')].map((x) => x.textContent); return w.length && w; })()`));
+    assert.deepEqual(words, ['profound'], 'remember and take into account are saved already');
+    assert.equal(await page.eval(`document.querySelector('video').paused`), true, 'the video pauses while the list is open');
+    assert.equal(await page.eval(inBar(`root.querySelector('.ll-jump').textContent`)), '0:00');
+    await page.eval(inBar(`root.querySelector('.learn-close').click()`));
+    await page.waitFor(inBar(`root.querySelector('.learn-panel').hidden`));
+    await page.eval(`document.querySelector('video').play(), true`);
+  });
+
   test('marks harder words when level marks are on', async () => {
     await setSettings(popup, { levelMarks: 'C1' });
     const marked = await page.waitFor(inBar(`(() => { const l = [...root.querySelectorAll('.w.lvl')].map((w) => w.textContent); return l.length && l; })()`));

@@ -1,7 +1,8 @@
 /*
  * Transcript panel shown next to the YouTube video (in the right hand column).
  * Lists every subtitle line with its time and translation, follows the video, lets the learner
- * jump to a line, pick words to save, and export the transcript.
+ * jump to a line, pick words to save, and export the transcript. "Words to learn" swaps the lines
+ * for the harder words of the video that the learner has not saved yet (filled in by youtube.js).
  * Built with DOM calls only (YouTube enforces Trusted Types). Sets globalThis.LVTranscript.
  */
 (() => {
@@ -26,7 +27,8 @@
   overflow: hidden;
 }
 .panel.collapsed { height: auto; }
-.panel.collapsed .status, .panel.collapsed .list, .panel.collapsed .foot { display: none; }
+.panel.collapsed .status, .panel.collapsed .list, .panel.collapsed .foot, .panel.collapsed .learn { display: none; }
+.learn { flex: 1; overflow-y: auto; padding: 10px 12px; overscroll-behavior: contain; }
 .head { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #eef0f3; }
 .title { flex: 1; font-size: 15px; font-weight: 700; }
 .chip {
@@ -69,21 +71,24 @@
 .small-btn:hover { background: #f3f4f6; }
 `;
 
-  function create({ h, renderTokens, formatTime, onSeek, onPick, onExport, onToggle, onTurnOnCaptions }) {
+  function create({ h, renderTokens, formatTime, onSeek, onPick, onExport, onToggle, onTurnOnCaptions, onLearn }) {
     const host = h('div', { id: 'lv-transcript' });
     const root = host.attachShadow({ mode: 'open' });
 
     const transChip = h('button', { class: 'chip', type: 'button', title: 'Show translations (H)', 'aria-pressed': 'false' }, 'Translation');
     const pauseChip = h('button', { class: 'chip', type: 'button', title: 'Pause after each line (Q)', 'aria-pressed': 'false' }, 'Auto pause');
+    const learnChip = h('button', { class: 'chip', type: 'button', title: 'Harder words in this video that you have not saved yet', 'aria-pressed': 'false' }, 'Words to learn');
+    const learn = h('div', { class: 'learn', hidden: true });
     const collapseBtn = h('button', { class: 'icon-btn', type: 'button', title: 'Collapse', 'aria-expanded': 'true' }, '−');
     const status = h('div', { class: 'status' });
     const list = h('div', { class: 'list' });
     const panel = h(
       'section',
       { class: 'panel', 'aria-label': 'LingoLens transcript' },
-      h('header', { class: 'head' }, h('span', { class: 'title' }, 'Transcript'), transChip, pauseChip, collapseBtn),
+      h('header', { class: 'head' }, h('span', { class: 'title' }, 'Transcript'), learnChip, transChip, pauseChip, collapseBtn),
       status,
       list,
+      learn,
       h(
         'footer',
         { class: 'foot' },
@@ -104,6 +109,20 @@
     let statusKey = '';
     let userScrollUntil = 0;
     let anchor = null;
+    let learning = false;
+    const foot = () => panel.querySelector('.foot');
+
+    /** Shows the words to learn instead of the lines, or the lines again. */
+    function setLearning(on) {
+      learning = on;
+      learnChip.setAttribute('aria-pressed', String(on));
+      learn.hidden = !on;
+      list.hidden = on;
+      status.hidden = on;
+      foot().hidden = on;
+      if (on) onLearn?.(learn);
+    }
+    learnChip.addEventListener('click', () => setLearning(!learning));
 
     transChip.addEventListener('click', () => onToggle('dualSubtitles'));
     pauseChip.addEventListener('click', () => onToggle('autoPause'));
@@ -188,10 +207,13 @@
           translationVersion = -1;
           tokensVersion = view.tokensVersion;
           anchor = null;
+          if (learning) onLearn?.(learn);
         }
         if (view.tokensVersion !== tokensVersion) {
           tokensVersion = view.tokensVersion;
           rows.forEach((row, i) => row.lastChild.firstChild.replaceChildren(renderTokens(cues[i])));
+          // Saved words leave the list of words to learn.
+          if (learning) onLearn?.(learn);
         }
         const wantTranslation = !!view.showTranslation;
         if (wantTranslation !== showTranslation || view.translationVersion !== translationVersion) {

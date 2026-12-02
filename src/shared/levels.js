@@ -15,14 +15,19 @@
   const WORD_RE = /[\p{L}]+(?:['’\-][\p{L}]+)*/gu;
 
   let index = null; // word or word form -> rank (0 for A1 ... 5 for C2)
+  let bases = null; // word or word form -> the listed word it belongs to ("decisions" -> "decision")
 
   function build() {
     index = new Map();
+    bases = new Map();
     const list = String(root.LV_CEFR_LIST || '');
     const items = list ? list.split('|') : [];
-    const lower = (word, rank) => {
+    const lower = (word, rank, base = word) => {
       const old = index.get(word);
-      if (old === undefined || rank < old) index.set(word, rank);
+      if (old === undefined || rank < old) {
+        index.set(word, rank);
+        bases.set(word, base);
+      }
     };
     const forms = [];
     for (const item of items) {
@@ -37,7 +42,7 @@
     const termForms = root.LV?.termForms;
     if (termForms) {
       for (const [word, type, rank] of forms) {
-        for (const form of termForms(word, type)) lower(form, rank);
+        for (const form of termForms(word, type)) lower(form, rank, word);
       }
     }
   }
@@ -49,6 +54,13 @@
     let rank = index.get(key);
     if (rank === undefined && key.endsWith("'s")) rank = index.get(key.slice(0, -2));
     return rank === undefined ? '' : LEVELS[rank];
+  }
+
+  /** The listed word a word or word form belongs to ("ran" gives "run"), or the word itself in lower case. */
+  function baseWord(word) {
+    if (!index) build();
+    const key = String(word ?? '').toLowerCase().replace(/’/g, "'");
+    return bases.get(key) || (key.endsWith("'s") && bases.get(key.slice(0, -2))) || key;
   }
 
   /** True for a word that starts with a capital letter in the middle of a sentence (a name, most likely). */
@@ -80,5 +92,5 @@
   const LEVEL_NAMES = { A1: 'beginner', A2: 'elementary', B1: 'intermediate', B2: 'upper intermediate', C1: 'advanced', C2: 'proficient' };
   const describeLevel = (level) => (LEVELS.includes(level) ? `${level} word (${LEVEL_NAMES[level]})` : '');
 
-  root.LVLevels = Object.freeze({ LEVELS: Object.freeze(LEVELS.slice()), levelOf, levelMarks, describeLevel });
+  root.LVLevels = Object.freeze({ LEVELS: Object.freeze(LEVELS.slice()), levelOf, baseWord, levelMarks, describeLevel });
 })(globalThis);

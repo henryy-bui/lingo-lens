@@ -386,6 +386,19 @@ kbd {
 }
 .panel-heading { margin: 16px 0 6px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
 summary.panel-heading { cursor: pointer; }
+/* Words worth learning (src/ui/learn-list.js) in the reader's colours */
+#panel-words {
+  --ll-text: var(--text);
+  --ll-muted: var(--muted);
+  --ll-line: var(--line);
+  --ll-bg: var(--panel);
+  --ll-hover: var(--hover);
+  --ll-accent: var(--accent);
+  --ll-soft: var(--accent-soft);
+  --ll-soft-text: var(--accent-text);
+  --ll-mark: var(--known-bg);
+}
+.learn-heading { margin-top: 22px; }
 .word-list { margin: 0; padding: 0; list-style: none; }
 .word-item { padding: 4px 0 10px; border-bottom: 1px solid var(--line); }
 .word-item:last-child { border-bottom: 0; }

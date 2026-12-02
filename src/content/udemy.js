@@ -50,6 +50,14 @@
 .toast { padding: 8px 14px; border-radius: 10px; background: #14532d; color: #ffffff; font-size: 14px; pointer-events: none; }
 .toast.info { background: #1f2937; }
 .toast.error { background: #991b1b; }
+.learn-btn { position: absolute; top: 12px; right: 12px; padding: 5px 12px; border: 0; border-radius: 999px; background: rgba(17, 24, 39, 0.82); color: #ffffff; font: 600 13px/1.4 ${FONT}; cursor: pointer; pointer-events: auto; }
+.learn-btn:hover, .learn-btn[aria-pressed="true"] { background: #4f46e5; }
+.learn-panel { position: absolute; top: 50px; right: 12px; bottom: 12px; width: min(380px, calc(100% - 24px)); display: flex; flex-direction: column; border-radius: 12px; background: #ffffff; color: #111111; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); font-family: ${FONT}; pointer-events: auto; overflow: hidden; }
+.learn-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #eef0f3; font-size: 15px; font-weight: 700; }
+.learn-head span { flex: 1; }
+.learn-close { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: #374151; font: 700 18px/1 ${FONT}; cursor: pointer; }
+.learn-close:hover { background: #f3f4f6; }
+.learn-body { flex: 1; overflow-y: auto; padding: 10px 12px; overscroll-behavior: contain; }
 `;
 
   let settings = { ...DEFAULT_SETTINGS };
@@ -75,7 +83,7 @@
     translationProblem: '', // shown under the line when translations could not be loaded
     lineTranslations: new Map(), // line text -> translation, for lines without a subtitle file
   };
-  const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null };
+  const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null, learnButton: null, learnPanel: null, learnBody: null };
   let shared = null;
   let toastTimer = 0;
 
@@ -127,6 +135,7 @@
     state.phraseIndex = phraseIndex;
     state.lineKey = '';
     renderLine();
+    refreshLearn();
   }
 
   function applySettings() {
@@ -314,6 +323,7 @@
       state.translationKey = '';
       updateLine();
       loadTranslations();
+      refreshLearn();
     }
   }
 
@@ -378,6 +388,7 @@
     container.append(ui.host);
     state.lineKey = '';
     updateLine();
+    refreshLearn();
   }
 
   function build() {
@@ -390,7 +401,15 @@
     ui.bar = h('div', { class: 'bar empty', role: 'region', 'aria-label': 'LingoLens subtitles' });
     ui.formSlot = h('div', { class: 'form-slot' });
     ui.toast = h('div', { class: 'toast', role: 'status', hidden: true });
-    root.append(h('style', null, CSS), h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.bar));
+    ui.learnButton = h('button', { class: 'learn-btn', type: 'button', title: 'Harder words in this lecture that you have not saved yet', 'aria-pressed': 'false', hidden: true, onclick: () => toggleLearn() }, 'Words to learn');
+    ui.learnBody = h('div', { class: 'learn-body' });
+    ui.learnPanel = h(
+      'section',
+      { class: 'learn-panel', 'aria-label': 'Words to learn', hidden: true },
+      h('div', { class: 'learn-head' }, h('span', null, 'Words to learn'), h('button', { class: 'learn-close', type: 'button', title: 'Close', 'aria-label': 'Close', onclick: () => toggleLearn(false) }, '×')),
+      ui.learnBody
+    );
+    root.append(h('style', null, CSS), h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.bar), ui.learnButton, ui.learnPanel);
     if (shared) {
       root.prepend(h('style', null, shared.css));
       ui.formSlot.append(shared.form.el);
@@ -412,6 +431,72 @@
         state.video?.play().catch(() => {});
       }
     });
+  }
+
+  /* ---------- words to learn (shared module, loaded when first opened) ---------- */
+
+  let learn = null; // { list, suggest } once loaded
+  let learnLoading = null;
+
+  /** True when the word, or the word it is a form of, is saved ("ran" when "run" is). */
+  function isSavedWord(word) {
+    const norm = LV.normalizeTerm(word);
+    return !!norm && (state.byKey.has(norm) || !!LV.matchTermAt(norm.split(' '), 0, state.phraseIndex));
+  }
+
+  function loadLearn() {
+    if (learn) return Promise.resolve(learn);
+    if (!isAlive()) return Promise.reject(new Error('LingoLens was updated. Please reload this page.'));
+    const asset = (path) => chrome.runtime.getURL(path);
+    learnLoading ||= Promise.all([import(asset('src/ui/learn-list.js')), import(asset('src/shared/suggest.js'))])
+      .then(([listModule, suggest]) => {
+        const list = listModule.createLearnList({
+          formatAt: Captions.formatTime,
+          jumpTitle: 'Play from here',
+          onJump: (item) => {
+            if (!state.video) return;
+            state.video.currentTime = item.at + 0.001;
+            state.video.play().catch(() => {});
+          },
+          sourceFor: (item) => sourceUrl(item.at),
+        });
+        ui.root?.prepend(h('style', null, listModule.LEARN_CSS));
+        learn = { list, suggest };
+        return learn;
+      })
+      .catch((err) => {
+        learnLoading = null;
+        throw err;
+      });
+    return learnLoading;
+  }
+
+  /** Opens or closes the list. The video pauses while it is open, so the learner can read. */
+  function toggleLearn(open = !!ui.learnPanel?.hidden) {
+    if (!ui.learnPanel) return;
+    ui.learnPanel.hidden = !open;
+    ui.learnButton.setAttribute('aria-pressed', String(open));
+    if (!open) return;
+    if (state.video && !state.video.paused) state.video.pause();
+    refreshLearn();
+  }
+
+  /** Fills the list from this lecture's subtitles, joined into full sentences for the examples. */
+  async function refreshLearn() {
+    if (ui.learnButton) ui.learnButton.hidden = !state.cues.length;
+    if (!ui.learnPanel || ui.learnPanel.hidden) return;
+    try {
+      const { list, suggest } = await loadLearn();
+      if (list.el.parentNode !== ui.learnBody) ui.learnBody.replaceChildren(list.el);
+      const from = suggest.suggestFrom(settings.levelMarks);
+      const sentences = state.cues.length ? Captions.buildSentences(state.cues.map(({ start, end, text }) => ({ start, end, text }))) : [];
+      list.setWords(suggest.wordsToLearn(sentences.map((sentence) => ({ text: sentence.text, at: sentence.start })), { from, isSaved: isSavedWord }), {
+        from,
+        empty: `There are no words at ${from} or harder in this lecture that you have not saved yet.`,
+      });
+    } catch (err) {
+      ui.learnBody.replaceChildren(err.message);
+    }
   }
 
   function setNativeHidden(hidden) {

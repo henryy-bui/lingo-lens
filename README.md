@@ -11,6 +11,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Subtitle bar inside the YouTube player** with words you can click, plus arrows to move between lines.
 * **Dual subtitles:** a translation in your language under each line, from YouTube's own auto translation (or Google Translate as a backup).
 * **Transcript panel** next to the video with every line, its time and translation. It follows the video, lets you jump to any line, pick words to save, and copy or download the transcript as .txt or .srt.
+* **Words worth learning.** On YouTube, on Udemy and in the PDF reader, a list of the harder words (B2 and up, or from your level marks setting) that you have not saved yet, the most used first, each with its sentence. Tick the ones you want and save them in one go.
 * **Learning playback:** press **A** for the previous line, **S** to repeat the line, **D** for the next line, and **Q** to pause automatically after every line. **H** shows or hides the translations.
 * **Listening practice:** blur the subtitles until you hover over them.
 * **Pronunciation and sentence translation** in the save form, using your browser's built in voice, or online audio when the browser has no voice of its own.
@@ -49,7 +50,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 Open any video with subtitles (LingoLens turns them on for you). You get three things:
 
 1. **The subtitle bar** on the video shows the current **full sentence** and, under it, the translation in your language. YouTube's auto generated subtitles arrive in short pieces, so LingoLens joins them into complete sentences using the timing of each word (when a track has no punctuation at all, lines are cut at natural pauses instead). Click a word to save it, drag across several words (or Shift+click) for a collocation.
-2. **The transcript panel** on the right lists every line. Click a time or a line to jump there, click a word to save it, and use **Copy**, **.txt** or **.srt** to export.
+2. **The transcript panel** on the right lists every line. Click a time or a line to jump there, click a word to save it, and use **Copy**, **.txt** or **.srt** to export. **Words to learn** at the top of the panel lists the harder words of the video that you have not saved yet.
 3. **Keyboard shortcuts** for focused practice:
 
 | Key | Action |
@@ -93,7 +94,7 @@ Highlights use Chrome's highlight feature, so the page itself is never changed, 
 
 In the popup, switch on **Show the LingoLens subtitle bar on Udemy lectures**. Chrome asks for access to udemy.com (and its company subdomains) the first time. Then open a lecture and turn on English subtitles in the Udemy player.
 
-The LingoLens bar appears over the video. Click a word, or drag across several words, and the save form opens while the video pauses. The example is the full sentence, even when it runs across several subtitle lines, and the source is the lecture link with the time. Saved words and level marks show in the bar, and the settings for hiding the original subtitles and pausing on hover apply too. If the player shows subtitles in another language, LingoLens loads the English ones for its bar when the lecture has them.
+The LingoLens bar appears over the video. Click a word, or drag across several words, and the save form opens while the video pauses. The example is the full sentence, even when it runs across several subtitle lines, and the source is the lecture link with the time. Saved words and level marks show in the bar, and the settings for hiding the original subtitles and pausing on hover apply too. **Words to learn** at the top right of the video lists the harder words of the lecture that you have not saved yet, so you can save several at once. If the player shows subtitles in another language, LingoLens loads the English ones for its bar when the lecture has them.
 
 LingoLens reads the subtitle file Udemy's player downloads. If Udemy changes how its player works, the bar falls back to the subtitles shown on the video. This was built and tested against a page shaped like a Udemy lecture; please report any lecture where the bar does not appear.
 
@@ -181,7 +182,7 @@ Inside the reader:
 * In the form, click or drag across words in the example to change what you save, or click **Edit** to change the sentence.
 * Hover over a highlighted word to see the meaning you saved. The reader also remembers the last page you read in each PDF.
 * Press **Ctrl+F** to search the whole PDF. **Enter** goes to the next match and **Shift+Enter** to the previous one. You can also match the letter case or whole words only.
-* Click the sidebar button at the top left to see **Pages** (thumbnails), **Contents** (when the PDF has a table of contents) and **Words**. The **Words** panel lists every saved word that appears in the PDF, learning words first, with the pages it is on. Click a word or a page number to jump there, and the word flashes on the page. The **Review** button above the list opens a review of just the words that are due or new.
+* Click the sidebar button at the top left to see **Pages** (thumbnails), **Contents** (when the PDF has a table of contents) and **Words**. The **Words** panel lists every saved word that appears in the PDF, learning words first, with the pages it is on. Click a word or a page number to jump there, and the word flashes on the page. The **Review** button above the list opens a review of just the words that are due or new. Below your words, **Words worth learning** lists the harder words of the PDF that you have not saved yet, with their sentences. Tick some and press **Save** to add them all at once, each with the meaning the save form would have chosen first.
 * Choose **Light**, **Sepia** or **Dark** page colours from the display button, and press **F** (or choose **Focus mode**) to read in full screen. In focus mode the toolbar slides in when you move the mouse to the top of the screen.
 * Zoom with **Ctrl and plus or minus**, **Ctrl+0** to fit again, or hold **Ctrl** and scroll. The pages are redrawn sharply at every zoom.
 * The start page lists the PDFs you opened recently. LingoLens keeps a copy of the last six PDFs you opened from your computer (up to 100 MB each) inside the browser, so you can open them again with one click, even after a restart. Remove one from the list to delete its copy.
@@ -334,6 +335,8 @@ src/welcome/                Welcome page opened after install, and the sample PD
 src/ui/report-errors.js     Notes unexpected errors on LingoLens's pages for the diagnostics
 src/shared/srs.js           Spaced repetition scheduling (a simplified SM-2)
 src/shared/practice.js      Review cards that ask for the word: choosing the kind, gaps, hints and checking typed answers
+src/shared/suggest.js       Words worth learning: harder words of a video or PDF that are not saved yet
+src/ui/learn-list.js        The Words worth learning list shared by the reader, YouTube and Udemy
 src/shared/export.js        Anki and CSV export files
 src/shared/common.js        Text normalisation and default settings shared by all parts
 src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word matching

@@ -923,6 +923,58 @@
     if (video && video.paused) video.play().catch(() => {});
   }
 
+  /* ---------- words to learn (shared module, loaded when first shown) ---------- */
+
+  let learn = null; // { list, suggest, css } once loaded
+  let learnLoading = null;
+
+  /** True when the word, or the word it is a form of, is saved ("ran" when "run" is). */
+  function isSavedWord(word) {
+    const norm = globalThis.LV.normalizeTerm(word);
+    return !!norm && (state.vocabByKey.has(norm) || !!globalThis.LV.matchTermAt(norm.split(' '), 0, state.phraseIndex));
+  }
+
+  function loadLearn() {
+    if (learn) return Promise.resolve(learn);
+    if (!isAlive()) return Promise.reject(new Error('LingoLens was updated. Please reload this YouTube page.'));
+    const asset = (path) => chrome.runtime.getURL(path);
+    learnLoading ||= Promise.all([import(asset('src/ui/learn-list.js')), import(asset('src/shared/suggest.js'))])
+      .then(([listModule, suggest]) => {
+        const list = listModule.createLearnList({
+          formatAt: Captions.formatTime,
+          jumpTitle: 'Play from here',
+          onJump: (item) => {
+            const index = state.cues.findIndex((cue) => cue.start === item.at);
+            if (index >= 0) seekToCue(index);
+          },
+          sourceFor: (item) => sourceUrl(item.at),
+        });
+        learn = { list, suggest, css: listModule.LEARN_CSS };
+        return learn;
+      })
+      .catch((err) => {
+        learnLoading = null;
+        throw err;
+      });
+    return learnLoading;
+  }
+
+  /** Fills the transcript panel's "Words to learn" view from the subtitles of this video. */
+  async function showWordsToLearn(view) {
+    try {
+      const { list, suggest, css } = await loadLearn();
+      if (list.el.parentNode !== view) view.replaceChildren(h('style', null, css), list.el);
+      const from = suggest.suggestFrom(state.settings.levelMarks);
+      const lines = usingCues() ? state.cues.map((cue) => ({ text: cue.text, at: cue.start })) : [];
+      list.setWords(suggest.wordsToLearn(lines, { from, isSaved: isSavedWord }), {
+        from,
+        empty: lines.length ? `There are no words at ${from} or harder in this video that you have not saved yet.` : 'The words to learn appear here once the subtitles of this video have loaded.',
+      });
+    } catch (err) {
+      view.replaceChildren(err.message);
+    }
+  }
+
   /* ---------- save form (shared module) ---------- */
 
   function loadShared() {
@@ -1094,6 +1146,7 @@
         onExport: exportTranscript,
         onToggle: toggleSetting,
         onTurnOnCaptions: turnOnCaptions,
+        onLearn: showWordsToLearn,
       });
     }
     transcript.mount(container);

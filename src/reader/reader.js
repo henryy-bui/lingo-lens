@@ -262,6 +262,11 @@ const docWords = createDocWords($('panel-words'), {
     showWordOnPage(key, pageNumber);
   },
   onReview: openReview,
+  onShowPage: (pageNumber) => {
+    closeSidebarOnNarrowScreens();
+    viewer.scrollPageIntoView({ pageNumber });
+  },
+  sourceFor: (pageNumber) => sourceFor(pageNumber),
   onCount: (count) => {
     els.wordsBadge.hidden = !count;
     els.wordsBadge.textContent = count > 99 ? '99+' : String(count);

@@ -1,5 +1,6 @@
 /*
- * The "Words" panel of the reader: the learner's saved words that appear in this PDF.
+ * The "Words" panel of the reader: the learner's saved words that appear in this PDF, and below
+ * them the harder words of the PDF that the learner has not saved yet ("Words worth learning").
  *
  * The text of every page is read in the background (a few pages at a time, so the pages on screen
  * still draw quickly) and kept in memory, so the list updates at once when the sheet changes.
@@ -7,13 +8,23 @@
 import { h } from '../ui/dom.js';
 import { pageTextFromItems, tallyDocWords, termsOnPage } from '../shared/pdf-text.js';
 import { buildQueue, todayStr } from '../shared/srs.js';
+import { extractSentence } from '../shared/text-tools.js';
+import { suggestFrom, wordsToLearn } from '../shared/suggest.js';
+import { LEARN_CSS, createLearnList } from '../ui/learn-list.js';
 
 const PAGES_AT_ONCE = 4;
 const PAGE_CHIPS = 8;
 /* While pages are still being read, the list is redrawn at most this often. */
 const READING_REDRAW_MS = 500;
 
-export function createDocWords(root, { store, onJump, onReview, onCount }) {
+export function createDocWords(root, { store, onJump, onReview, onCount, onShowPage, sourceFor }) {
+  document.head.append(h('style', null, LEARN_CSS));
+  const learnList = createLearnList({
+    formatAt: (page) => `Page ${page}`,
+    jumpTitle: 'Go to the page where it is used first',
+    onJump: (item) => onShowPage(item.at),
+    sourceFor: (item) => sourceFor(item.at),
+  });
   let pageTexts = [];
   let pageKeys = []; // the saved words found on each page, worked out once per page
   let read = 0;
@@ -147,6 +158,14 @@ export function createDocWords(root, { store, onJump, onReview, onCount }) {
         )
       );
     }
+
+    const from = suggestFrom(store.settings.levelMarks);
+    const lines = pageTexts.map((text, i) => ({ text: text || '', at: i + 1 }));
+    learnList.setWords(
+      wordsToLearn(lines, { from, isSaved: (word) => !!(store.find(word) || store.baseOf(word)), exampleOf: (text, start, end) => extractSentence(text, start, end) }),
+      { from, reading, empty: `There are no words at ${from} or harder in this PDF that you have not saved yet.` }
+    );
+    children.push(h('h3', { class: 'panel-heading learn-heading' }, 'Words worth learning'), learnList.el);
     // Keep the known group open or closed across updates.
     const wasOpen = root.querySelector('.known-group')?.open;
     root.replaceChildren(...children);
