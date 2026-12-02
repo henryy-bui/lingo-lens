@@ -7,6 +7,7 @@ import {
   forgetRecent,
   joinRuns,
   LOCAL_LIMIT,
+  marksInRuns,
   pageTextFromItems,
   RECENT_LIMIT,
   rememberRecent,
@@ -85,4 +86,12 @@ test('the recent list is trimmed, and stored local files that fall off are repor
   for (let i = 0; i < RECENT_LIMIT + 3; i++) ({ list } = rememberRecent(list, { id: `url${i}`, kind: 'url' }, 100 + i));
   assert.equal(list.length, RECENT_LIMIT);
   assert.equal(list[0].id, `url${RECENT_LIMIT + 2}`);
+});
+
+test('level marks skip saved words and map back to the runs', () => {
+  const runs = ['an aberration', null, 'and an anomaly'];
+  const fakeLevels = (text) => [...text.matchAll(/aberration|anomaly/g)].map((m) => ({ start: m.index, end: m.index + m[0].length, level: 'C2' }));
+  const { saved, levels } = marksInRuns(runs, index([{ key: 'anomaly' }]), fakeLevels);
+  assert.deepEqual(saved.map((m) => [m.key, m.startRun, m.startOffset]), [['anomaly', 2, 7]]);
+  assert.deepEqual(levels, [{ level: 'C2', startRun: 0, startOffset: 3, endRun: 0, endOffset: 13 }]);
 });

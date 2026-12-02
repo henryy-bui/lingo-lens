@@ -3,13 +3,15 @@
  *   Google's public translate endpoint: senses with examples and synonyms, and the translation.
  *   The Free Dictionary API (dictionaryapi.dev): more senses, examples, synonyms and IPA.
  *   Datamuse (datamuse.com): collocations, synonyms and a pronunciation when the dictionary has none.
- *   The bundled CEFR word list (src/lib/cefr-data.js).
+ *   The bundled CEFR word list (src/shared/cefr-data.js).
  *
  * No AI is involved. The contextual meaning is the sense whose words best match the sentences
  * where the learner met the word, with small hints from the saved word type. It is a good guess,
  * not a certainty, so the card always shows the learner's own saved meaning as well.
  */
-import { CEFR_LIST } from './cefr-data.js';
+import '../shared/cefr-data.js';
+
+const CEFR_LIST = globalThis.LV_CEFR_LIST;
 import { fetchDatamuse, fetchDictionaryEntries, fetchGoogleDictionary, pickIpa, translateTexts } from './dictionary.js';
 
 const STOP = new Set(

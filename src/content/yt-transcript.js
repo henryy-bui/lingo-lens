@@ -57,6 +57,11 @@
 .w:hover { background: #e0e7ff; }
 .w.known { box-shadow: inset 0 -2px 0 #facc15; background: rgba(250, 204, 21, 0.18); }
 .w.known.mastered { box-shadow: inset 0 -1px 0 rgba(202, 138, 4, 0.6); background: none; }
+.w.lvl { text-decoration: underline 2px; text-underline-offset: 0.2em; }
+.w.lvl-b1 { text-decoration-color: #16a34a; }
+.w.lvl-b2 { text-decoration-color: #2563eb; }
+.w.lvl-c1 { text-decoration-color: #ea580c; }
+.w.lvl-c2 { text-decoration-color: #dc2626; }
 .foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid #eef0f3; }
 .keys { flex: 1; color: #4b5563; font-size: 11.5px; }
 .keys b { color: #111111; }

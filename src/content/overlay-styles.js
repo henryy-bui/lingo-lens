@@ -88,6 +88,12 @@ globalThis.LV_OVERLAY_CSS = `
 .w:hover { background: rgba(255, 255, 255, 0.2); }
 .w.known { color: #fde68a; box-shadow: inset 0 -2px 0 #facc15; }
 .w.known.mastered { color: inherit; box-shadow: inset 0 -1px 0 rgba(250, 204, 21, 0.55); }
+/* Harder words not saved yet (CEFR level marks): green B1, blue B2, orange C1, red C2. */
+.w.lvl { text-decoration: underline 2px; text-underline-offset: 0.22em; }
+.w.lvl-b1 { text-decoration-color: #4ade80; }
+.w.lvl-b2 { text-decoration-color: #60a5fa; }
+.w.lvl-c1 { text-decoration-color: #fb923c; }
+.w.lvl-c2 { text-decoration-color: #f87171; }
 .w.sel, .w.sel:hover { background: #4f46e5; color: #ffffff; box-shadow: none; transition: none; }
 
 .nav {

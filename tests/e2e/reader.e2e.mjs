@@ -31,6 +31,15 @@ describe('PDF reader', { skip: skipReason }, () => {
     assert.ok(counts[1] >= 1, `known words highlighted: ${counts[1]}`);
   });
 
+  test('marks harder words with their CEFR level when the setting is on', async () => {
+    await page.eval(`chrome.storage.sync.get('settings').then(({ settings }) => chrome.storage.sync.set({ settings: { ...settings, levelMarks: 'C1' } })).then(() => true)`);
+    const sizes = await page.waitFor(`(() => { const n = ['c1', 'c2'].map((l) => CSS.highlights.get('lv-level-' + l)?.size || 0); return n[0] + n[1] > 0 && n; })()`);
+    assert.ok(sizes[0] + sizes[1] > 0, `C1 and C2 marks: ${sizes}`);
+    assert.equal(await page.eval(`CSS.highlights.get('lv-level-b1')?.size || 0`), 0, 'B1 words are below the chosen level');
+    await page.eval(`chrome.storage.sync.get('settings').then(({ settings }) => chrome.storage.sync.set({ settings: { ...settings, levelMarks: '' } })).then(() => true)`);
+    await page.waitFor(`(CSS.highlights.get('lv-level-c1')?.size || 0) === 0`);
+  });
+
   test('Ctrl+F searches the whole PDF', async () => {
     await page.key('f', { code: 'KeyF', modifiers: 2 });
     await page.waitFor(`!document.querySelector('#findbar').hidden`);

@@ -293,6 +293,8 @@
     disabledSites: [],
     newPerDay: 15,
     reviewBadge: true,
+    // Harder words the learner has not saved get a coloured underline: '' (off), or 'B1', 'B2', 'C1', 'C2' and harder.
+    levelMarks: '',
   };
 
   root.LV = Object.freeze({

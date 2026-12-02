@@ -10,13 +10,15 @@
  * hides everything but the page.
  */
 import '../shared/common.js';
+import '../shared/cefr-data.js';
+import '../shared/levels.js';
 import * as pdfjsLib from '../../vendor/pdfjs/build/pdf.min.mjs';
 import { h, icon, ICONS, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { createSaveForm } from '../ui/save-form.js';
 import { textWithOffsets } from '../ui/dom-text.js';
 import { cleanPdfText, extractSentence, tidyTerm } from '../shared/text-tools.js';
-import { findTermsInRuns } from '../shared/pdf-text.js';
+import { marksInRuns } from '../shared/pdf-text.js';
 import { addRecent, listRecent, loadLocalFile, removeRecent, updateRecentPage } from './recent.js';
 import { createThumbnails } from './thumbnails.js';
 import { renderOutline } from './outline.js';
@@ -96,6 +98,8 @@ els.displayToggle.append(icon(READER_ICONS.display));
 const MAX_TERM_WORDS = 8;
 const doc = { url: null, name: '', key: '', kind: 'url', pdf: null, task: null };
 const knownRanges = new Map(); // pageNumber -> [{ range, key }]
+const levelRanges = new Map(); // pageNumber -> [{ range, level }], harder words not saved yet
+const LEVEL_HIGHLIGHTS = ['B1', 'B2', 'C1', 'C2'];
 let pending = null;
 let toastTimer = null;
 
@@ -701,6 +705,7 @@ function resetDocumentUi() {
   thumbnails.clear();
   docWords.clear();
   knownRanges.clear();
+  levelRanges.clear();
   scheduleHighlight();
 }
 
@@ -916,13 +921,16 @@ function renderedPages() {
 }
 
 /**
- * Finds the saved words in a page's text layer. The layer's spans are joined the way PDF.js joins
- * them, so a phrase split over several spans ("gave" and "up") is still found.
+ * Finds the saved words in a page's text layer, and the harder words when "Mark harder words" is on.
+ * The layer's spans are joined the way PDF.js joins them, so a phrase split over several spans
+ * ("gave" and "up") is still found.
  */
 function highlightPage(pageNumber) {
   const layer = textLayerOf(pageNumber);
   const found = [];
-  if (layer && store.phraseIndex.size) {
+  const levels = [];
+  const from = store.settings.levelMarks;
+  if (layer && (store.phraseIndex.size || from)) {
     const nodes = [];
     const runs = [];
     const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
@@ -935,14 +943,18 @@ function highlightPage(pageNumber) {
         runs.push(null);
       }
     }
-    for (const match of findTermsInRuns(runs, store.phraseIndex)) {
+    const rangeOf = (match) => {
       const range = document.createRange();
       range.setStart(nodes[match.startRun], match.startOffset);
       range.setEnd(nodes[match.endRun], match.endOffset);
-      found.push({ range, key: match.key });
-    }
+      return range;
+    };
+    const marks = marksInRuns(runs, store.phraseIndex, from && globalThis.LVLevels ? (text) => globalThis.LVLevels.levelMarks(text, from) : null);
+    for (const match of marks.saved) found.push({ range: rangeOf(match), key: match.key });
+    for (const match of marks.levels) levels.push({ range: rangeOf(match), level: match.level });
   }
   knownRanges.set(pageNumber, found);
+  levelRanges.set(pageNumber, levels);
   scheduleHighlight();
 }
 
@@ -958,20 +970,31 @@ function refreshHighlight() {
   if (!globalThis.CSS?.highlights || typeof Highlight === 'undefined') return;
   const learning = [];
   const known = [];
+  const byLevel = Object.fromEntries(LEVEL_HIGHLIGHTS.map((level) => [level, []]));
+  // PDF.js removes the text layer of pages far from view. Let go of their ranges too.
+  const stale = (list) => list.length && !list[0].range.startContainer.isConnected;
   for (const [page, list] of knownRanges) {
-    // PDF.js removes the text layer of pages far from view. Let go of their ranges too.
-    if (list.length && !list[0].range.startContainer.isConnected) {
+    if (stale(list)) {
       knownRanges.delete(page);
       continue;
     }
     for (const { range, key } of list) (store.byKey.get(key)?.status === 'known' ? known : learning).push(range);
   }
+  for (const [page, list] of levelRanges) {
+    if (stale(list)) {
+      levelRanges.delete(page);
+      continue;
+    }
+    for (const { range, level } of list) byLevel[level]?.push(range);
+  }
   CSS.highlights.set('lv-known', new Highlight(...learning));
   CSS.highlights.set('lv-mastered', new Highlight(...known));
+  for (const level of LEVEL_HIGHLIGHTS) CSS.highlights.set(`lv-level-${level.toLowerCase()}`, new Highlight(...byLevel[level]));
 }
 
 store.onChange(() => {
   knownRanges.clear();
+  levelRanges.clear();
   for (const page of renderedPages()) highlightPage(page);
   scheduleHighlight();
 });
@@ -1035,38 +1058,58 @@ function tipMeta(entry) {
   return parts.join(', ');
 }
 
+/** The range under the caret in a page's list, and the line box the mouse is on. */
+function hitIn(list, node, offset, event) {
+  const hit = list?.find(({ range }) => {
+    try {
+      return range.isPointInRange(node, offset);
+    } catch {
+      return false;
+    }
+  });
+  if (!hit) return null;
+  const rect = [...hit.range.getClientRects()].find((r) => event.clientX >= r.left - 2 && event.clientX <= r.right + 2 && event.clientY >= r.top - 2 && event.clientY <= r.bottom + 2);
+  return rect ? { hit, rect } : null;
+}
+
+function showTipAt(rect, ...children) {
+  els.tip.replaceChildren(...children);
+  els.tip.style.left = `${rect.left + rect.width / 2}px`;
+  els.tip.style.top = `${rect.top - 8}px`;
+  els.tip.hidden = false;
+}
+
 function updateTip(event) {
   if (event.buttons || form.isOpen()) return hideTip();
   const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY);
   const node = caret?.startContainer;
   if (!node || node.nodeType !== Node.TEXT_NODE) return hideTip();
-  const page = node.parentElement?.closest('.page');
-  const list = page && knownRanges.get(Number(page.dataset.pageNumber));
-  const hit = list?.find(({ range }) => {
-    try {
-      return range.isPointInRange(node, caret.startOffset);
-    } catch {
-      return false;
-    }
-  });
-  if (!hit) return hideTip();
-  const rects = [...hit.range.getClientRects()];
-  const rect = rects.find((r) => event.clientX >= r.left - 2 && event.clientX <= r.right + 2 && event.clientY >= r.top - 2 && event.clientY <= r.bottom + 2);
-  const entry = store.byKey.get(hit.key);
-  if (!rect || !entry) return hideTip();
+  const pageNumber = Number(node.parentElement?.closest('.page')?.dataset.pageNumber);
+  if (!pageNumber) return hideTip();
 
-  els.tip.replaceChildren(
-    h('div', { class: 'tip-head' },
-      h('strong', null, entry.word),
-      entry.ipa ? h('span', { class: 'tip-ipa' }, entry.ipa) : null,
-      entry.type ? h('span', { class: 'tip-type' }, entry.type) : null
-    ),
-    h('div', null, entry.meaning || 'No meaning saved yet'),
-    tipMeta(entry) ? h('div', { class: 'tip-meta' }, tipMeta(entry)) : null
-  );
-  els.tip.style.left = `${rect.left + rect.width / 2}px`;
-  els.tip.style.top = `${rect.top - 8}px`;
-  els.tip.hidden = false;
+  const saved = hitIn(knownRanges.get(pageNumber), node, caret.startOffset, event);
+  const entry = saved && store.byKey.get(saved.hit.key);
+  if (entry) {
+    return showTipAt(
+      saved.rect,
+      h('div', { class: 'tip-head' },
+        h('strong', null, entry.word),
+        entry.ipa ? h('span', { class: 'tip-ipa' }, entry.ipa) : null,
+        entry.type ? h('span', { class: 'tip-type' }, entry.type) : null
+      ),
+      h('div', null, entry.meaning || 'No meaning saved yet'),
+      tipMeta(entry) ? h('div', { class: 'tip-meta' }, tipMeta(entry)) : null
+    );
+  }
+  const level = hitIn(levelRanges.get(pageNumber), node, caret.startOffset, event);
+  if (level) {
+    return showTipAt(
+      level.rect,
+      h('div', { class: 'tip-head' }, h('strong', null, level.hit.range.toString()), h('span', { class: 'tip-type' }, globalThis.LVLevels.describeLevel(level.hit.level))),
+      h('div', { class: 'tip-meta' }, 'Double-click to save it')
+    );
+  }
+  hideTip();
 }
 
 els.container.addEventListener('mousemove', (event) => {

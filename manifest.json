@@ -67,6 +67,8 @@
       ],
       "js": [
         "src/shared/common.js",
+        "src/shared/cefr-data.js",
+        "src/shared/levels.js",
         "src/shared/captions.js",
         "src/content/overlay-styles.js",
         "src/content/yt-transcript.js",

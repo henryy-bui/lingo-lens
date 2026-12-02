@@ -35,19 +35,36 @@ export function runAt(starts, offset) {
 }
 
 /**
- * Where each saved word sits in a list of runs: [{ key, startRun, startOffset, endRun, endOffset }],
- * with offsets inside the runs. A match that starts or ends on a line break is skipped.
+ * Maps spans of the joined text ([{ start, end, ...data }]) back to the runs they cover:
+ * [{ ...data, startRun, startOffset, endRun, endOffset }], with offsets inside the runs.
+ * A span that starts or ends on a line break is skipped.
  */
-export function findTermsInRuns(runs, phraseIndex) {
-  const { text, starts } = joinRuns(runs);
+export function spansToRuns(runs, spans) {
+  const { starts } = joinRuns(runs);
   const out = [];
-  for (const match of findKnownTerms(text, phraseIndex)) {
-    const startRun = runAt(starts, match.start);
-    const endRun = runAt(starts, match.end - 1);
+  for (const { start, end, ...data } of spans) {
+    const startRun = runAt(starts, start);
+    const endRun = runAt(starts, end - 1);
     if (runs[startRun] == null || runs[endRun] == null) continue;
-    out.push({ key: match.key, startRun, startOffset: match.start - starts[startRun], endRun, endOffset: match.end - starts[endRun] });
+    out.push({ ...data, startRun, startOffset: start - starts[startRun], endRun, endOffset: end - starts[endRun] });
   }
   return out;
+}
+
+/** Where each saved word sits in a list of runs: [{ key, startRun, startOffset, endRun, endOffset }]. */
+export function findTermsInRuns(runs, phraseIndex) {
+  return spansToRuns(runs, findKnownTerms(joinRuns(runs).text, phraseIndex));
+}
+
+/**
+ * The saved words and the harder words (CEFR level marks from levelMarks) in a list of runs.
+ * A word that is saved is never also marked with its level. levelMarks is (text) => [{ start, end, level }].
+ */
+export function marksInRuns(runs, phraseIndex, levelMarks = null) {
+  const { text } = joinRuns(runs);
+  const saved = findKnownTerms(text, phraseIndex);
+  const levels = levelMarks ? levelMarks(text).filter((m) => !saved.some((s) => m.start < s.end && s.start < m.end)) : [];
+  return { saved: spansToRuns(runs, saved), levels: spansToRuns(runs, levels) };
 }
 
 /** The plain text of a page from PDF.js getTextContent() items. */

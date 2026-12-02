@@ -154,6 +154,8 @@
   function applySettings(settings) {
     const before = state.settings;
     state.settings = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+    // Level marks are drawn with the words, so the bar and the transcript are drawn again.
+    if (before.levelMarks !== state.settings.levelMarks) state.vocabVersion += 1;
     if (ui.button) syncButton();
     if (before.meaningLang !== state.settings.meaningLang || (!before.dualSubtitles && state.settings.dualSubtitles)) loadTranslations();
     state.renderedKey = '';
@@ -549,6 +551,23 @@
     return marks;
   }
 
+  /**
+   * The CEFR level to mark on a word the learner has not saved, when "Mark harder words" is on.
+   * A capitalised word in the middle of a line is most likely a name, so it is left alone.
+   */
+  function levelFor(line, i) {
+    const from = state.settings.levelMarks;
+    const levels = globalThis.LVLevels;
+    if (!from || !levels) return '';
+    const token = line.tokens[i];
+    const raw = String(token.raw || '');
+    if (raw.length < 3) return '';
+    const startsSentence = i === 0 || /[.!?]["”’)]?$/.test(line.tokens[i - 1].raw);
+    if (!startsSentence && /^\p{Lu}/u.test(raw)) return '';
+    const level = levels.levelOf(token.norm);
+    return level && levels.LEVELS.indexOf(level) >= levels.LEVELS.indexOf(from) ? level : '';
+  }
+
   /** Clickable word spans for a line, shared by the subtitle bar and the transcript. */
   function renderTokens(line) {
     const marks = knownMarks(line);
@@ -559,7 +578,10 @@
       const classes = ['w'];
       if (mark) classes.push('known', mark.first ? 'k-first' : '', mark.last ? 'k-last' : '');
       if (mark && state.vocabByKey.get(mark.key)?.status === 'known') classes.push('mastered');
-      fragment.append(h('span', { class: classes.filter(Boolean).join(' '), 'data-i': i, 'data-key': mark?.key }, token.raw));
+      const level = mark ? '' : levelFor(line, i);
+      if (level) classes.push('lvl', `lvl-${level.toLowerCase()}`);
+      const title = level ? globalThis.LVLevels.describeLevel(level) : null;
+      fragment.append(h('span', { class: classes.filter(Boolean).join(' '), 'data-i': i, 'data-key': mark?.key, title }, token.raw));
     });
     return fragment;
   }

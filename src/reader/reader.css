@@ -22,6 +22,10 @@
   --mastered-bg: rgba(250, 204, 21, 0.12);
   --flash-bg: rgba(79, 70, 229, 0.38);
   --shadow: 0 2px 10px rgba(15, 23, 42, 0.12);
+  --level-b1: #16a34a;
+  --level-b2: #2563eb;
+  --level-c1: #ea580c;
+  --level-c2: #dc2626;
 }
 
 /* Warm paper colours that are easier on the eyes for long reading. */
@@ -64,6 +68,10 @@
   --mastered-bg: rgba(250, 204, 21, 0.1);
   --flash-bg: rgba(129, 140, 248, 0.5);
   --shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+  --level-b1: #4ade80;
+  --level-b2: #60a5fa;
+  --level-c1: #fb923c;
+  --level-c2: #f87171;
 }
 
 /*
@@ -436,6 +444,11 @@ summary.panel-heading { cursor: pointer; }
 ::highlight(lv-known) { background-color: var(--known-bg); }
 ::highlight(lv-mastered) { background-color: var(--mastered-bg); text-decoration: underline dotted rgba(202, 138, 4, 0.9); }
 ::highlight(lv-flash) { background-color: var(--flash-bg); }
+/* Harder words not saved yet (CEFR level marks): green B1, blue B2, orange C1, red C2. */
+::highlight(lv-level-b1) { text-decoration: underline 2px var(--level-b1); }
+::highlight(lv-level-b2) { text-decoration: underline 2px var(--level-b2); }
+::highlight(lv-level-c1) { text-decoration: underline 2px var(--level-c1); }
+::highlight(lv-level-c2) { text-decoration: underline 2px var(--level-c2); }
 .textLayer ::selection { background: rgba(79, 70, 229, 0.3); }
 
 /* ---------- focus mode: full screen, toolbar shows when the mouse reaches the top ---------- */
