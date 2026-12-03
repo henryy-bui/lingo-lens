@@ -1,0 +1,123 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sleep } from './chrome.mjs';
+import { seedWords, setSettings, skipReason, startBrowser, startServer } from './setup.mjs';
+
+/*
+ * Dictation and shadowing with the subtitle lines. YouTube needs the real site, so this runs on the
+ * page shaped like a Udemy lecture, which uses the same practice panel (src/ui/line-practice.js).
+ * Its video is a silent clip that can be moved to any moment, as each line is played on its own.
+ */
+describe('Practising the lines of a video', { skip: skipReason }, () => {
+  let session;
+  let server;
+  let popup;
+  let page;
+
+  const inHost = (expression) => `(() => { const root = document.querySelector('lingolens-udemy')?.shadowRoot; return root ? ${expression} : null; })()`;
+  const panel = (expression) => inHost(`(() => { const lp = root.querySelector('.lp'); return lp ? ${expression} : null; })()`);
+  const video = (expression) => `(() => { const video = document.querySelector('video'); return ${expression}; })()`;
+
+  before(async () => {
+    server = await startServer();
+    session = await startBrowser();
+    popup = await session.page('src/popup/popup.html');
+    await popup.waitFor(`document.readyState === 'complete'`);
+    await seedWords(popup);
+    await setSettings(popup, { udemy: true, levelMarks: '', hideNativeCaptions: false, dualSubtitles: false, meaningLang: 'en' });
+    await popup.waitFor(`chrome.scripting.getRegisteredContentScripts().then((s) => s.filter((x) => x.id.startsWith('lingolens-udemy')).length === 2)`);
+    page = await session.browser.open(`${server.origin}/udemy-practice.html`);
+  });
+  after(async () => {
+    await session?.close();
+    await server?.close();
+  });
+
+  test('Practise plays the first line on its own, with the subtitles hidden', async () => {
+    await page.waitFor(inHost(`root.querySelector('.bar:not(.empty) .line')?.textContent`));
+    await page.waitFor(inHost(`[...root.querySelectorAll('.learn-btn')].some((b) => b.textContent === 'Practise' && !b.hidden)`));
+    await page.eval(inHost(`[...root.querySelectorAll('.learn-btn')].find((b) => b.textContent === 'Practise').click()`));
+
+    await page.waitFor(panel(`!lp.hidden`));
+    assert.equal(await page.eval(panel(`lp.querySelector('.lp-where').textContent`)), 'Line 1 of 4');
+    assert.equal(await page.eval(inHost(`root.querySelector('.bar').classList.contains('empty')`)), true, 'the subtitle bar is hidden');
+    assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-purpose="captions-cue-text"]')).visibility`), 'hidden', "Udemy's own subtitles are hidden too");
+
+    // The line plays from its start and the video stops at its end.
+    await page.waitFor(video(`video.paused && video.currentTime >= 2.4`), 8000);
+    const stoppedAt = await page.eval(video(`video.currentTime`));
+    assert.ok(stoppedAt < 2.9, `the video stops at the end of the line (stopped at ${stoppedAt})`);
+    assert.equal(await page.eval(inHost(`root.activeElement?.className`)), 'lp-input', 'the answer box has the focus');
+  });
+
+  test('a typed answer is checked word by word', async () => {
+    await page.call('Input.insertText', { text: 'hello and welcom to course' });
+    await page.key('Enter');
+    await page.waitFor(panel(`!lp.querySelector('.lp-result').hidden`));
+    const words = await page.eval(panel(`[...lp.querySelectorAll('.lp-w')].map((w) => (w.querySelector('ruby')?.firstChild || w).textContent + ':' + w.className.replace('lp-w ', ''))`));
+    assert.deepEqual(words, ['Hello:right', 'and:right', 'welcome:close', 'to:right', 'the:missed', 'course.:right']);
+    assert.match(await page.eval(panel(`lp.querySelector('.lp-verdict').textContent`)), /^75%4 of 6 words right\. Good try\./);
+    assert.match(await page.eval(panel(`lp.querySelector('.lp-foot').textContent`)), /This session: 1 line, 75% on average/);
+  });
+
+  test('the up arrow plays the line again, and a hint shows the first letters', async () => {
+    await page.key('ArrowUp');
+    await page.waitFor(video(`!video.paused && video.currentTime < 2`));
+    await page.waitFor(video(`video.paused`), 8000);
+
+    await page.eval(panel(`[...lp.querySelectorAll('.lp-link')].find((b) => b.textContent === 'Show a hint').click()`));
+    assert.equal(await page.eval(panel(`lp.querySelector('.lp-hint').textContent`)), 'H _ _ _ _   a _ _   w _ _ _ _ _ _   t _   t _ _   c _ _ _ _ _ .');
+  });
+
+  test('Enter on a checked answer goes on to the next line, skipping lines with nothing to say', async () => {
+    await page.eval(panel(`lp.querySelector('.lp-input').focus()`));
+    await page.key('Enter');
+    await page.waitFor(panel(`lp.querySelector('.lp-where').textContent === 'Line 3 of 4'`)); // line 2 is only music
+    assert.equal(await page.eval(panel(`lp.querySelector('.lp-input').value`)), '', 'the answer box is empty again');
+    assert.equal(await page.eval(panel(`lp.querySelector('.lp-result').hidden`)), true);
+    await page.waitFor(video(`video.paused && video.currentTime >= 5.9`), 8000);
+
+    await page.call('Input.insertText', { text: 'Today we practise a well known method' });
+    await page.key('Enter');
+    await page.waitFor(panel(`!lp.querySelector('.lp-result').hidden`));
+    assert.match(await page.eval(panel(`lp.querySelector('.lp-verdict').textContent`)), /^100%.*Perfect\./);
+    assert.match(await page.eval(panel(`lp.querySelector('.lp-foot').textContent`)), /2 lines, 88% on average/);
+  });
+
+  test('Slower plays the line at three quarters of the speed', async () => {
+    await page.eval(panel(`[...lp.querySelectorAll('.lp-btn')].find((b) => b.textContent === 'Slower').click()`));
+    await page.waitFor(video(`video.playbackRate === 0.75`));
+    await page.waitFor(video(`video.paused`), 8000);
+  });
+
+  test('shadowing shows the line to say aloud', async () => {
+    const hasRecognition = await page.eval(`!!(window.SpeechRecognition || window.webkitSpeechRecognition)`);
+    if (!hasRecognition) {
+      assert.equal(await page.eval(panel(`lp.querySelector('[data-mode="shadowing"]').disabled`)), true);
+      return;
+    }
+    await page.eval(panel(`lp.querySelector('[data-mode="shadowing"]').click()`));
+    await page.waitFor(panel(`!lp.querySelector('.lp-line').closest('[hidden]')`));
+    assert.equal(await page.eval(panel(`lp.querySelector('.lp-line').textContent`)), 'Today we practise a well-known method.');
+    assert.equal(await page.eval(panel(`lp.querySelector('.lp-input').closest('[hidden]') !== null`)), true, 'the answer box is gone');
+    await page.eval(panel(`[...lp.querySelectorAll('.lp-link')].find((b) => b.textContent === 'Hide the line').click()`));
+    assert.match(await page.eval(panel(`lp.querySelector('.lp-line').textContent`)), /The line is hidden/);
+    await page.eval(panel(`[...lp.querySelectorAll('.lp-link')].find((b) => b.textContent === 'Show the line').click()`));
+    await page.eval(panel(`lp.querySelector('[data-mode="dictation"]').click()`));
+  });
+
+  test('Esc closes the panel, gives the video its speed back and brings the subtitles back', async () => {
+    await page.eval(panel(`lp.querySelector('.lp-input').focus()`));
+    await page.key('Escape');
+    await page.waitFor(panel(`lp.hidden`));
+    assert.equal(await page.eval(video(`video.playbackRate`)), 1);
+    assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-purpose="captions-cue-text"]')).visibility`), 'visible');
+    await page.eval(video(`(video.currentTime = 4, video.play(), true)`));
+    await page.waitFor(inHost(`root.querySelector('.bar:not(.empty) .line')?.textContent`));
+  });
+
+  test('no errors were logged', async () => {
+    await sleep(200);
+    assert.deepEqual(page.errors(), []);
+  });
+});

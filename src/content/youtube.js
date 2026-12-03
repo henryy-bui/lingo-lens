@@ -7,7 +7,8 @@
  *  2. Fallback: the subtitle text YouTube draws on screen, when no timed lines are available.
  *
  * Clicking a word (or dragging across a phrase) in the bar or the transcript opens the shared
- * save form (src/ui/save-form.js), loaded as a module on first use.
+ * save form (src/ui/save-form.js), loaded as a module on first use. P opens the practice panel
+ * (src/ui/line-practice.js) for dictation and shadowing with the timed lines.
  * YouTube enforces Trusted Types, so every element is built with DOM calls, never innerHTML.
  */
 (() => {
@@ -81,6 +82,9 @@
   let shared = null; // { form, textTools, css } once the save form module is loaded
   let sharedLoading = null;
   let transcript = null;
+  let practice = null; // the practice panel, once loaded
+  let practiceLoading = null;
+  const practising = () => !!practice?.isOpen();
 
   /* ---------- small helpers ---------- */
 
@@ -211,21 +215,26 @@
 
   /* ---------- keyboard ----------
    * 1. While the learner types in our form, YouTube must not react to keys such as K, F or Space.
-   * 2. A / S / D / Q / H are LingoLens's learning shortcuts (YouTube does not use them).
+   * 2. A / S / D / Q / H / P are LingoLens's learning shortcuts (YouTube does not use them).
+   *    While the practice panel is open, A / S / D move between its lines and play them.
    *    + and - change the size of our subtitle text, like they do for YouTube's own subtitles.
    * Both listeners are registered at document_start, before YouTube's own listeners. */
 
   function guardKeys(event) {
     if (!ui.host || !ui.host.isConnected || !event.composedPath().includes(ui.host)) return;
     event.stopImmediatePropagation();
-    if (event.type === 'keydown') shared?.form.handleKey(event);
+    if (event.type === 'keydown') {
+      shared?.form.handleKey(event);
+      practice?.handleKey(event);
+    }
   }
   for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, guardKeys, true);
 
   const SHORTCUTS = {
-    a: () => stepLine(-1),
-    s: () => stepLine(0),
-    d: () => stepLine(1),
+    a: () => (practising() ? practice.step(-1) : stepLine(-1)),
+    s: () => (practising() ? practice.replay() : stepLine(0)),
+    d: () => (practising() ? practice.step(1) : stepLine(1)),
+    p: () => togglePractice(),
     q: () => toggleSetting('autoPause'),
     h: () => toggleSetting('dualSubtitles'),
     '+': () => stepTextSize(1),
@@ -237,7 +246,9 @@
   function onShortcutKey(event) {
     if (!isAlive()) return teardown();
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !state.settings.enabled || !isSupportedPage()) return;
-    const action = SHORTCUTS[String(event.key).toLowerCase()];
+    const key = String(event.key).toLowerCase();
+    if (key === 'p' && event.shiftKey) return; // Shift+P is YouTube's previous video
+    const action = SHORTCUTS[key];
     if (!action || isEditableTarget(event.composedPath()[0])) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -333,6 +344,7 @@
     state.translationVersion += 1;
     state.renderedKey = '';
     if (state.selection && !findLine(state.selection.lineId)) closeForm();
+    practice?.close(); // its lines belong to the previous subtitle track
     loadTranslations();
   }
 
@@ -394,6 +406,7 @@
   }
 
   function seekToCue(index) {
+    if (practising()) return practice.goTo(index);
     const cue = state.cues[index];
     const video = getVideo();
     if (!cue || !video) return;
@@ -616,15 +629,21 @@
     // Shown above the bar on hover: smaller text, move handle, bigger text.
     ui.smaller = h('button', { class: 'size-btn', type: 'button', tabindex: '-1', title: 'Smaller subtitle text (-)', 'aria-label': 'Smaller subtitle text' }, 'A-');
     ui.bigger = h('button', { class: 'size-btn big', type: 'button', tabindex: '-1', title: 'Bigger subtitle text (+)', 'aria-label': 'Bigger subtitle text' }, 'A+');
-    ui.handle = h('div', { class: 'handle' }, ui.smaller, ui.grip, ui.bigger);
+    ui.practiceBtn = h('button', { class: 'size-btn practise', type: 'button', tabindex: '-1', title: 'Practise: type or say the lines of this video (P)' }, 'Practise');
+    ui.handle = h('div', { class: 'handle' }, ui.smaller, ui.grip, ui.bigger, ui.practiceBtn);
     ui.bar = h('div', { class: 'bar' }, ui.handle, ui.prev, h('div', { class: 'text-col' }, ui.line, ui.trans), ui.next);
     ui.tip = h('div', { class: 'tip', hidden: true });
     ui.wrap = h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.bar, ui.tip);
     root.append(ui.wrap);
     if (shared) ui.formSlot.append(shared.form.el);
+    if (practice) {
+      root.prepend(h('style', null, practice.css));
+      ui.formSlot.append(practice.el);
+    }
 
     for (const button of [ui.prev, ui.next]) button.addEventListener('mousedown', (event) => event.preventDefault());
-    for (const button of [ui.smaller, ui.bigger]) button.addEventListener('mousedown', (event) => event.preventDefault());
+    for (const button of [ui.smaller, ui.bigger, ui.practiceBtn]) button.addEventListener('mousedown', (event) => event.preventDefault());
+    ui.practiceBtn.addEventListener('click', () => togglePractice());
     ui.smaller.addEventListener('click', () => stepTextSize(-1));
     ui.bigger.addEventListener('click', () => stepTextSize(1));
     ui.grip.addEventListener('pointerdown', onGripDown);
@@ -803,7 +822,9 @@
     ui.bar.classList.toggle('history', state.viewId != null);
     ui.bar.classList.toggle('long', !!line && line.tokens.length > 18);
     ui.bar.classList.toggle('blurred', !!state.settings.blurSubtitles && !state.form && !state.selection);
-    ui.host.classList.toggle('lv-form-open', !!state.form);
+    // While practising, the panel takes the place of the bar, so the line is not on screen.
+    ui.bar.hidden = practising();
+    ui.host.classList.toggle('lv-form-open', !!state.form || practising());
     applySelection(line);
   }
 
@@ -973,6 +994,58 @@
     } catch (err) {
       view.replaceChildren(err.message);
     }
+  }
+
+  /* ---------- practice: dictation and shadowing (shared module, loaded when first opened) ---------- */
+
+  function loadPractice() {
+    if (practice) return Promise.resolve(practice);
+    if (!isAlive()) return Promise.reject(new Error('LingoLens was updated. Please reload this YouTube page.'));
+    practiceLoading ||= import(chrome.runtime.getURL('src/ui/line-practice.js'))
+      .then((module) => {
+        const panel = module.createLinePractice({ getVideo, onClose: onPracticeClosed });
+        practice = { ...panel, css: module.PRACTICE_CSS };
+        ui.root?.prepend(h('style', null, practice.css));
+        ui.formSlot?.append(practice.el);
+        return practice;
+      })
+      .catch((err) => {
+        practiceLoading = null;
+        throw err;
+      });
+    return practiceLoading;
+  }
+
+  /** Opens the practice panel at the line playing now (P), or closes it. */
+  async function togglePractice() {
+    if (practising()) return practice.close();
+    if (!usingCues()) {
+      toast('Practice needs the timed subtitles of this video. Turn on subtitles, play a few seconds and try again.', 'info');
+      return;
+    }
+    closeForm({ resume: false });
+    state.viewId = null;
+    state.pausedByUs = false;
+    state.hoverBar = false; // the bar is hidden while practising, so it gets no mouseleave
+    try {
+      await loadPractice();
+    } catch {
+      toast('Practice could not be loaded. Please reload this page.', 'error');
+      return;
+    }
+    const video = getVideo();
+    if (!usingCues() || !video) return;
+    // Start with the line playing now, or the one that just ended.
+    if (!practice.open({ lines: state.cues, index: Captions.findCueIndex(state.cues, video.currentTime) })) {
+      toast('This video has no spoken lines to practise.', 'info');
+    }
+    state.renderedKey = '';
+    render();
+  }
+
+  function onPracticeClosed() {
+    state.renderedKey = '';
+    render();
   }
 
   /* ---------- save form (shared module) ---------- */
@@ -1147,6 +1220,7 @@
         onToggle: toggleSetting,
         onTurnOnCaptions: turnOnCaptions,
         onLearn: showWordsToLearn,
+        onPractice: togglePractice,
       });
     }
     transcript.mount(container);
@@ -1159,6 +1233,7 @@
       translationVersion: state.translationVersion,
       showTranslation: !!state.settings.dualSubtitles,
       autoPause: !!state.settings.autoPause,
+      practising: practising(),
       status: transcriptStatus(),
     });
   }
@@ -1178,6 +1253,7 @@
     state.pausedByUs = false;
     state.renderedKey = '';
     closeForm({ resume: false });
+    practice?.close();
   }
 
   function isAlive() {
@@ -1199,6 +1275,7 @@
     window.removeEventListener('keydown', onShortcutKey, true);
     window.removeEventListener('mouseup', onDragEnd, true);
     window.removeEventListener('message', onHookMessage);
+    practice?.close();
     ui.host?.remove();
     ui.button?.remove();
     transcript?.host.remove();
@@ -1213,7 +1290,7 @@
     const video = getVideo();
     if (!video) return;
     updateCueIndex(video);
-    if (state.settings.autoPause && !video.paused && !state.form) {
+    if (state.settings.autoPause && !video.paused && !state.form && !practising()) {
       const cue = state.cues[state.cueIndex];
       const t = video.currentTime;
       if (cue && t >= cue.end - 0.12 && t < cue.end + 0.3 && state.autoPausedCueId !== cue.id) {
@@ -1239,9 +1316,10 @@
 
     mount(player);
     ensureButton(player);
-    player.classList.toggle('lv-hide-native', !!(state.settings.enabled && state.settings.hideNativeCaptions));
+    player.classList.toggle('lv-hide-native', !!(state.settings.enabled && (state.settings.hideNativeCaptions || practising())));
 
     if (!state.settings.enabled) {
+      practice?.close();
       setHostVisible(false);
       transcript?.setVisible(false);
       return;

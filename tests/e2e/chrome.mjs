@@ -150,7 +150,7 @@ export async function launch({ extensionPath = '', width = 1280, height = 800, a
         writeFileSync(file, Buffer.from(data, 'base64'));
       },
       async key(key, { code = key, modifiers = 0, text } = {}) {
-        const keyCode = key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39 }[key] || 0;
+        const keyCode = key.length === 1 ? key.toUpperCase().charCodeAt(0) : { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }[key] || 0;
         const base = { key, code, modifiers, windowsVirtualKeyCode: keyCode };
         await call('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...base, text });
         await call('Input.dispatchKeyEvent', { type: 'keyUp', ...base });

@@ -29,7 +29,7 @@
 .panel.collapsed { height: auto; }
 .panel.collapsed .status, .panel.collapsed .list, .panel.collapsed .foot, .panel.collapsed .learn { display: none; }
 .learn { flex: 1; overflow-y: auto; padding: 10px 12px; overscroll-behavior: contain; }
-.head { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #eef0f3; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #eef0f3; }
 .title { flex: 1; font-size: 15px; font-weight: 700; }
 .chip {
   padding: 3px 10px;
@@ -43,6 +43,8 @@
 .chip[aria-pressed="true"] { border-color: #4f46e5; background: #eef2ff; color: #312e81; }
 .icon-btn { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: #374151; font: 700 16px/1 ${FONT}; cursor: pointer; }
 .icon-btn:hover, .chip:hover { background: #f3f4f6; }
+/* While the learner practises dictation, the lines are blurred so the answer is not on screen. */
+.panel.masked .list .row { filter: blur(6px); user-select: none; }
 .status { padding: 10px 14px; color: #374151; font-size: 13px; }
 .status:empty { display: none; }
 .status button { margin-left: 8px; padding: 4px 12px; border: 0; border-radius: 999px; background: #4f46e5; color: #ffffff; font: 600 12px/1.4 ${FONT}; cursor: pointer; }
@@ -71,13 +73,14 @@
 .small-btn:hover { background: #f3f4f6; }
 `;
 
-  function create({ h, renderTokens, formatTime, onSeek, onPick, onExport, onToggle, onTurnOnCaptions, onLearn }) {
+  function create({ h, renderTokens, formatTime, onSeek, onPick, onExport, onToggle, onTurnOnCaptions, onLearn, onPractice }) {
     const host = h('div', { id: 'lv-transcript' });
     const root = host.attachShadow({ mode: 'open' });
 
     const transChip = h('button', { class: 'chip', type: 'button', title: 'Show translations (H)', 'aria-pressed': 'false' }, 'Translation');
     const pauseChip = h('button', { class: 'chip', type: 'button', title: 'Pause after each line (Q)', 'aria-pressed': 'false' }, 'Auto pause');
     const learnChip = h('button', { class: 'chip', type: 'button', title: 'Harder words in this video that you have not saved yet', 'aria-pressed': 'false' }, 'Words to learn');
+    const practiceChip = h('button', { class: 'chip', type: 'button', title: 'Dictation and shadowing with the lines of this video (P)', 'aria-pressed': 'false', onclick: () => onPractice?.() }, 'Practise');
     const learn = h('div', { class: 'learn', hidden: true });
     const collapseBtn = h('button', { class: 'icon-btn', type: 'button', title: 'Collapse', 'aria-expanded': 'true' }, '−');
     const status = h('div', { class: 'status' });
@@ -85,14 +88,14 @@
     const panel = h(
       'section',
       { class: 'panel', 'aria-label': 'LingoLens transcript' },
-      h('header', { class: 'head' }, h('span', { class: 'title' }, 'Transcript'), learnChip, transChip, pauseChip, collapseBtn),
+      h('header', { class: 'head' }, h('span', { class: 'title' }, 'Transcript'), learnChip, practiceChip, transChip, pauseChip, collapseBtn),
       status,
       list,
       learn,
       h(
         'footer',
         { class: 'foot' },
-        h('span', { class: 'keys' }, h('b', null, 'A'), ' previous  ', h('b', null, 'S'), ' repeat  ', h('b', null, 'D'), ' next  ', h('b', null, 'Q'), ' auto pause'),
+        h('span', { class: 'keys' }, h('b', null, 'A'), ' previous  ', h('b', null, 'S'), ' repeat  ', h('b', null, 'D'), ' next  ', h('b', null, 'Q'), ' auto pause  ', h('b', null, 'P'), ' practise'),
         h('button', { class: 'small-btn', type: 'button', title: 'Copy the transcript', onclick: () => onExport('copy') }, 'Copy'),
         h('button', { class: 'small-btn', type: 'button', title: 'Download as text', onclick: () => onExport('txt') }, '.txt'),
         h('button', { class: 'small-btn', type: 'button', title: 'Download as subtitles', onclick: () => onExport('srt') }, '.srt')
@@ -222,6 +225,8 @@
           applyTranslations();
         }
         transChip.setAttribute('aria-pressed', String(wantTranslation));
+        practiceChip.setAttribute('aria-pressed', String(!!view.practising));
+        panel.classList.toggle('masked', !!view.practising);
         pauseChip.setAttribute('aria-pressed', String(!!view.autoPause));
 
         const key = `${view.status?.text || ''}|${view.status?.action || ''}`;

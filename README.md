@@ -14,6 +14,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Words worth learning.** On YouTube, on Udemy and in the PDF reader, a list of the harder words (B2 and up, or from your level marks setting) that you have not saved yet, the most used first, each with its sentence. Tick the ones you want and save them in one go.
 * **Learning playback:** press **A** for the previous line, **S** to repeat the line, **D** for the next line, and **Q** to pause automatically after every line. **H** shows or hides the translations.
 * **Listening practice:** blur the subtitles until you hover over them.
+* **Dictation and shadowing.** Press **P** on YouTube, or **Practise** on Udemy, to practise one line at a time. Type what you hear, or say the line aloud, and see each word marked as right, nearly right, wrong or missed.
 * **Pronunciation and sentence translation** in the save form, using your browser's built in voice, or online audio when the browser has no voice of its own.
 * **Pick single words or collocations.** Click one word, drag across several words, or Shift+click to extend the selection.
 * **Smart save form** that fills in the example sentence from the video, suggests meanings and the word type, and shows the pronunciation.
@@ -60,6 +61,7 @@ Open any video with subtitles (LingoLens turns them on for you). You get three t
 | D | Go to the next line |
 | Q | Pause automatically at the end of every line (on or off) |
 | H | Show or hide translated subtitles |
+| P | Practise the lines with dictation or shadowing (see below) |
 | + and - | Make the subtitle text bigger or smaller |
 
 A long sentence is shown over a few short lines (split after a comma where possible), so the bar never covers much of the video. When you save a word, the example still holds the whole sentence. Hover over the bar to see a small tab above it. Click **A-** or **A+** to make the text smaller or bigger (or press **-** and **+**). Drag the dots between them to move the bar up, down, left or right, and double click the dots to put it back in its usual place. The text size can also be set in the popup.
@@ -69,6 +71,24 @@ Choose **My language** in the popup to see translations. Pick **English only** i
 **How it works:** when the YouTube player downloads its subtitle file, a tiny script in the page passes a copy to LingoLens. That gives the full timed transcript without any extra requests to YouTube. Translations come from YouTube's own auto translation of that track, and from Google's public translate service if that is not available. If the player's download is not seen, LingoLens asks the player for its list of subtitle tracks and loads the English one directly. If that also fails, the subtitle bar falls back to the subtitles shown on screen, still joining the pieces into full sentences, and the keys A and D move through the sentences you have already seen.
 
 All of this is free. LingoLens does not use paid translation services.
+
+## Practising with dictation and shadowing
+
+Press **P** while a video plays, or click **Practise** in the tab above the subtitle bar or at the top of the transcript panel. On Udemy, click **Practise** at the top right of the lecture. The practice panel takes the place of the subtitle bar, and the subtitles are hidden (the transcript panel is blurred) so the answer is not on screen. LingoLens plays the current sentence on its own and pauses the video at its end. Lines with nothing to say, such as [Music], are skipped.
+
+**Dictation.** Type what you hear and press **Enter**. Each word of the line comes back in colour: green when it is right, yellow when it is nearly right (a small typing slip, with what you typed shown above it), red when another word is in its place, and underlined in red when you missed it. Case and punctuation never count, number words match digits ("ten" and "10"), and compound words may be written apart or together ("seashore" and "sea shore"). Press **Enter** again to go on to the next line.
+
+**Shadowing.** The line is shown in the panel (or hidden, if you choose **Hide the line**). Listen, press **Say the line** (or **M**) and repeat it in the same rhythm. LingoLens marks the words it heard in the same colours and shows what it heard. This uses the speech recognition built into Chrome and Edge, which needs an internet connection. The first time, the browser asks to use the microphone on that site (youtube.com or udemy.com).
+
+| Key | Action |
+|---|---|
+| Enter | Check what you typed, then go on to the next line |
+| Up arrow (while typing), or S | Play the line again |
+| A and D | Previous and next line |
+| M | Say the line (shadowing) |
+| Esc or P | Close the panel |
+
+**Slower** plays the line at three quarters of the speed, **Show a hint** gives the first letter of each word, and **Show the line** shows the answer. The panel keeps a score for the session (the lines you tried and your average). Dictation or shadowing, and Slower, are remembered for next time. When you close the panel, the video keeps its own speed again and stays paused where you stopped.
 
 ## Saving from any website
 
@@ -94,7 +114,7 @@ Highlights use Chrome's highlight feature, so the page itself is never changed, 
 
 In the popup, switch on **Show the LingoLens subtitle bar on Udemy lectures**. Chrome asks for access to udemy.com (and its company subdomains) the first time. Then open a lecture and turn on English subtitles in the Udemy player.
 
-The LingoLens bar appears over the video. Click a word, or drag across several words, and the save form opens while the video pauses. The example is the full sentence, even when it runs across several subtitle lines, and the source is the lecture link with the time. Saved words and level marks show in the bar, and the settings for hiding the original subtitles and pausing on hover apply too. **Words to learn** at the top right of the video lists the harder words of the lecture that you have not saved yet, so you can save several at once. If the player shows subtitles in another language, LingoLens loads the English ones for its bar when the lecture has them.
+The LingoLens bar appears over the video. Click a word, or drag across several words, and the save form opens while the video pauses. **Practise** at the top right opens dictation and shadowing with the sentences of the lecture (see [Practising with dictation and shadowing](#practising-with-dictation-and-shadowing)). The example is the full sentence, even when it runs across several subtitle lines, and the source is the lecture link with the time. Saved words and level marks show in the bar, and the settings for hiding the original subtitles and pausing on hover apply too. **Words to learn** at the top right of the video lists the harder words of the lecture that you have not saved yet, so you can save several at once. If the player shows subtitles in another language, LingoLens loads the English ones for its bar when the lecture has them.
 
 LingoLens reads the subtitle file Udemy's player downloads. If Udemy changes how its player works, the bar falls back to the subtitles shown on the video. This was built and tested against a page shaped like a Udemy lecture; please report any lecture where the bar does not appear.
 
@@ -337,6 +357,8 @@ src/shared/srs.js           Spaced repetition scheduling (a simplified SM-2)
 src/shared/practice.js      Review cards that ask for the word: choosing the kind, gaps, hints and checking typed answers
 src/shared/suggest.js       Words worth learning: harder words of a video or PDF that are not saved yet
 src/ui/learn-list.js        The Words worth learning list shared by the reader, YouTube and Udemy
+src/shared/line-practice.js Dictation and shadowing: lining up an attempt with a subtitle line, word by word
+src/ui/line-practice.js     The practice panel shared by YouTube and Udemy
 src/shared/export.js        Anki and CSV export files
 src/shared/common.js        Text normalisation and default settings shared by all parts
 src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word matching

@@ -11,6 +11,8 @@
  * marks are on, harder words are marked the same way as on YouTube. With "Show a translation under
  * each subtitle" on, a translation in the learner's language sits under the line: from Udemy's own
  * subtitles in that language when the lecture has them, or else from Google Translate.
+ * Practise opens the shared practice panel (src/ui/line-practice.js) for dictation and shadowing
+ * with the lecture's sentences.
  */
 (() => {
   'use strict';
@@ -50,13 +52,15 @@
 .toast { padding: 8px 14px; border-radius: 10px; background: #14532d; color: #ffffff; font-size: 14px; pointer-events: none; }
 .toast.info { background: #1f2937; }
 .toast.error { background: #991b1b; }
-.learn-btn { position: absolute; top: 12px; right: 12px; padding: 5px 12px; border: 0; border-radius: 999px; background: rgba(17, 24, 39, 0.82); color: #ffffff; font: 600 13px/1.4 ${FONT}; cursor: pointer; pointer-events: auto; }
+.top-btns { position: absolute; top: 12px; right: 12px; display: flex; gap: 6px; pointer-events: none; }
+.learn-btn { padding: 5px 12px; border: 0; border-radius: 999px; background: rgba(17, 24, 39, 0.82); color: #ffffff; font: 600 13px/1.4 ${FONT}; cursor: pointer; pointer-events: auto; }
 .learn-btn:hover, .learn-btn[aria-pressed="true"] { background: #4f46e5; }
 .learn-panel { position: absolute; top: 50px; right: 12px; bottom: 12px; width: min(380px, calc(100% - 24px)); display: flex; flex-direction: column; border-radius: 12px; background: #ffffff; color: #111111; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); font-family: ${FONT}; pointer-events: auto; overflow: hidden; }
 .learn-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #eef0f3; font-size: 15px; font-weight: 700; }
 .learn-head span { flex: 1; }
 .learn-close { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: #374151; font: 700 18px/1 ${FONT}; cursor: pointer; }
 .learn-close:hover { background: #f3f4f6; }
+.wrap .lp { max-height: 70vh; overflow: auto; }
 .learn-body { flex: 1; overflow-y: auto; padding: 10px 12px; overscroll-behavior: contain; }
 `;
 
@@ -83,8 +87,11 @@
     translationProblem: '', // shown under the line when translations could not be loaded
     lineTranslations: new Map(), // line text -> translation, for lines without a subtitle file
   };
-  const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null, learnButton: null, learnPanel: null, learnBody: null };
+  const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null, learnButton: null, learnPanel: null, learnBody: null, practiceButton: null, practiceSlot: null };
   let shared = null;
+  let practice = null; // the practice panel, once loaded
+  let practiceLoading = null;
+  const practising = () => !!practice?.isOpen();
   let toastTimer = 0;
 
   const isAlive = () => {
@@ -140,6 +147,7 @@
 
   function applySettings() {
     if (!settings.udemy) {
+      practice?.close();
       ui.host?.remove();
       setNativeHidden(false);
       return;
@@ -321,6 +329,7 @@
       state.cueIndex = -1;
       state.lineKey = '';
       state.translationKey = '';
+      practice?.close();
       updateLine();
       loadTranslations();
       refreshLearn();
@@ -402,6 +411,8 @@
     ui.formSlot = h('div', { class: 'form-slot' });
     ui.toast = h('div', { class: 'toast', role: 'status', hidden: true });
     ui.learnButton = h('button', { class: 'learn-btn', type: 'button', title: 'Harder words in this lecture that you have not saved yet', 'aria-pressed': 'false', hidden: true, onclick: () => toggleLearn() }, 'Words to learn');
+    ui.practiceButton = h('button', { class: 'learn-btn', type: 'button', title: 'Dictation and shadowing: type or say the sentences of this lecture', 'aria-pressed': 'false', hidden: true, onclick: () => togglePractice() }, 'Practise');
+    ui.practiceSlot = h('div', { class: 'form-slot' });
     ui.learnBody = h('div', { class: 'learn-body' });
     ui.learnPanel = h(
       'section',
@@ -409,10 +420,14 @@
       h('div', { class: 'learn-head' }, h('span', null, 'Words to learn'), h('button', { class: 'learn-close', type: 'button', title: 'Close', 'aria-label': 'Close', onclick: () => toggleLearn(false) }, '×')),
       ui.learnBody
     );
-    root.append(h('style', null, CSS), h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.bar), ui.learnButton, ui.learnPanel);
+    root.append(h('style', null, CSS), h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.practiceSlot, ui.bar), h('div', { class: 'top-btns' }, ui.learnButton, ui.practiceButton), ui.learnPanel);
     if (shared) {
       root.prepend(h('style', null, shared.css));
       ui.formSlot.append(shared.form.el);
+    }
+    if (practice) {
+      root.prepend(h('style', null, practice.css));
+      ui.practiceSlot.append(practice.el);
     }
     Object.assign(ui, { host, root });
 
@@ -484,6 +499,7 @@
   /** Fills the list from this lecture's subtitles, joined into full sentences for the examples. */
   async function refreshLearn() {
     if (ui.learnButton) ui.learnButton.hidden = !state.cues.length;
+    if (ui.practiceButton) ui.practiceButton.hidden = !state.cues.length;
     if (!ui.learnPanel || ui.learnPanel.hidden) return;
     try {
       const { list, suggest } = await loadLearn();
@@ -499,6 +515,69 @@
     }
   }
 
+  /* ---------- practice: dictation and shadowing (shared module, loaded when first opened) ---------- */
+
+  let practiceLines = { cues: null, lines: [] };
+
+  /** The lecture's subtitles joined into full sentences, the same list for as long as the lecture is open. */
+  function sentencesForPractice() {
+    if (practiceLines.cues !== state.cues) {
+      practiceLines = { cues: state.cues, lines: Captions.buildSentences(state.cues.map(({ start, end, text }) => ({ start, end, text }))) };
+    }
+    return practiceLines.lines;
+  }
+
+  function loadPractice() {
+    if (practice) return Promise.resolve(practice);
+    if (!isAlive()) return Promise.reject(new Error('LingoLens was updated. Please reload this page.'));
+    practiceLoading ||= import(chrome.runtime.getURL('src/ui/line-practice.js'))
+      .then((module) => {
+        const panel = module.createLinePractice({ getVideo: () => state.video, onClose: onPracticeClosed });
+        practice = { ...panel, css: module.PRACTICE_CSS };
+        ui.root?.prepend(h('style', null, practice.css));
+        ui.practiceSlot?.append(practice.el);
+        return practice;
+      })
+      .catch((err) => {
+        practiceLoading = null;
+        throw err;
+      });
+    return practiceLoading;
+  }
+
+  /** Opens the practice panel at the sentence playing now, or closes it. */
+  async function togglePractice() {
+    if (practising()) return practice.close();
+    if (!state.cues.length || !state.video) {
+      toast('Practice needs the subtitles of this lecture. Turn on English subtitles in the player and try again.', 'info');
+      return;
+    }
+    if (state.formOpen) closeForm();
+    toggleLearn(false);
+    try {
+      await loadPractice();
+    } catch {
+      toast('Practice could not be loaded. Please reload this page.', 'error');
+      return;
+    }
+    const lines = sentencesForPractice();
+    if (!practice.open({ lines, index: Captions.findCueIndex(lines, state.video?.currentTime || 0) })) {
+      toast('This lecture has no spoken lines to practise.', 'info');
+      return;
+    }
+    ui.practiceButton?.setAttribute('aria-pressed', 'true');
+    ui.bar?.classList.add('empty');
+    setNativeHidden(true);
+  }
+
+  function onPracticeClosed() {
+    ui.practiceButton?.setAttribute('aria-pressed', 'false');
+    setNativeHidden(!!settings.hideNativeCaptions && state.cues.length > 0);
+    state.lineKey = '';
+    updateLine();
+    renderLine();
+  }
+
   function setNativeHidden(hidden) {
     if (hidden && !ui.nativeStyle) {
       ui.nativeStyle = h('style', null, `${NATIVE_CAPTIONS} { visibility: hidden !important; }`);
@@ -511,8 +590,9 @@
 
   function updateLine() {
     if (!ui.host || !settings.udemy) return;
-    // Keep the line (and the selection) still while the learner is saving a word.
-    if (state.formOpen || state.dragging) return;
+    // Keep the line (and the selection) still while the learner is saving a word. While practising,
+    // the practice panel takes the place of the bar and the subtitles stay hidden.
+    if (state.formOpen || state.dragging || practising()) return;
     const line = currentLine();
     const key = line ? `${line.index}|${line.text}` : '';
     if (key === state.lineKey) return;
@@ -550,6 +630,7 @@
 
   function renderLine() {
     if (!ui.bar) return;
+    if (practising()) return ui.bar.classList.add('empty');
     const line = state.line;
     ui.bar.classList.toggle('empty', !line);
     if (!line) return ui.bar.replaceChildren();
@@ -706,7 +787,10 @@
       return;
     }
     event.stopImmediatePropagation();
-    if (event.type === 'keydown') shared?.form.handleKey(event);
+    if (event.type === 'keydown') {
+      shared?.form.handleKey(event);
+      practice?.handleKey(event);
+    }
   }
   for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, guardKeys, true);
 
@@ -716,6 +800,7 @@
   const timer = setInterval(() => {
     if (!isAlive()) {
       clearInterval(timer);
+      practice?.close();
       ui.host?.remove();
       setNativeHidden(false);
       return;

@@ -79,6 +79,7 @@ globalThis.LV_OVERLAY_CSS = `
 .grip:active { cursor: grabbing; }
 .size-btn { width: 30px; font: inherit; font-weight: 700; font-size: 12px; }
 .size-btn.big { font-size: 15px; }
+.size-btn.practise { width: auto; padding: 0 8px; font-size: 12px; }
 
 .text-col { min-width: 0; padding: 2px 6px; text-align: center; }
 .line { user-select: none; -webkit-user-select: none; }
@@ -147,6 +148,8 @@ globalThis.LV_OVERLAY_CSS = `
 /* Slot for the shared save form */
 .form-slot { pointer-events: auto; display: flex; justify-content: center; width: 100%; }
 .form-slot .sf-card { max-height: calc(var(--lv-player-h, 480px) - 150px); overflow: auto; text-align: left; }
+/* The practice panel (src/ui/line-practice.js) takes the place of the bar while it is open. */
+.form-slot .lp { max-height: calc(var(--lv-player-h, 480px) - 110px); overflow: auto; }
 
 /* Toast */
 .toast {
