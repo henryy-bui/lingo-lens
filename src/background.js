@@ -23,7 +23,7 @@ import {
   saveEntry,
   syncOutbox,
 } from './lib/vocabulary.js';
-import { discardOutbox, readOutbox } from './lib/outbox.js';
+import { discardOutbox, readOutbox, withStorageLock } from './lib/outbox.js';
 import { ipaRepairs, looksBritish, lookupIpa, repairIpa, translateTexts } from './lib/dictionary.js';
 import { lookupInContext } from './lib/context-meaning.js';
 import { speechUrls } from './lib/speech.js';
@@ -554,6 +554,20 @@ const handlers = {
 
   async CLEAR_ERROR_LOG() {
     await chrome.storage.local.remove('errorLog');
+    return {};
+  },
+
+  /**
+   * Removes everything LingoLens keeps in chrome.storage.local on this computer: the cached words,
+   * changes still waiting for the sheet, review history, recent PDFs, the AI check key and the
+   * account, so it also signs out. Settings and the sheet link live in chrome.storage.sync and stay.
+   * Only LingoLens's own pages may ask for this, never a script running on a website.
+   */
+  async CLEAR_LOCAL_DATA(message, sender) {
+    if (!String(sender?.url || '').startsWith(chrome.runtime.getURL(''))) throw new Error('Only LingoLens pages can clear its data.');
+    await signOut();
+    await withStorageLock(() => chrome.storage.local.clear());
+    await updateBadge();
     return {};
   },
 

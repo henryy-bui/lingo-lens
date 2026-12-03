@@ -164,3 +164,45 @@ $('clear-errors').addEventListener('click', async () => {
   if (!$('diagnostics-text').hidden) $('diagnostics-text').textContent = await diagnosticsText();
   showMessage('The problem list was cleared.', 'success');
 });
+
+/* ---------- clear the data on this computer ---------- */
+
+/** What would be lost, so the confirmation can say so plainly. */
+async function describeLocalData() {
+  const { outbox, reviewHistory, vocab, authAccount } = await chrome.storage.local.get(['outbox', 'reviewHistory', 'vocab', 'authAccount']);
+  const lines = [];
+  const waiting = outbox?.items?.length || 0;
+  if (waiting) lines.push(`${plural(waiting, 'change')} not yet sent to your sheet will be lost. Please press Sync now in the popup first if you can.`);
+  const days = Object.keys(reviewHistory || {}).length;
+  if (days) lines.push(`${plural(days, 'day')} of review history, used for your streak and the progress page, will be removed.`);
+  if (vocab?.entries?.length) lines.push(`The copy of your ${plural(vocab.entries.length, 'word')} is removed from this computer. The words stay in your Google Sheet.`);
+  if (authAccount) lines.push('You will be signed out of LingoLens.');
+  if (!lines.length) lines.push('LingoLens keeps very little on this computer right now.');
+  return lines;
+}
+
+$('clear-local').addEventListener('click', async () => {
+  const list = $('clear-warnings');
+  list.replaceChildren(...(await describeLocalData()).map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+  $('clear-confirm').hidden = false;
+  $('message').hidden = true;
+});
+
+$('clear-cancel').addEventListener('click', () => {
+  $('clear-confirm').hidden = true;
+});
+
+$('clear-now').addEventListener('click', (event) =>
+  busy(event.currentTarget, 'Clearing', async () => {
+    try {
+      await send('CLEAR_LOCAL_DATA');
+      pending = null;
+      $('restore-preview').hidden = true;
+      $('clear-confirm').hidden = true;
+      $('diagnostics-text').hidden = true;
+      showMessage('The data on this computer was cleared and you were signed out. Your Google Sheet and settings are unchanged. Open the popup to sign in again.', 'success');
+    } catch (err) {
+      showMessage(err.message, 'error');
+    }
+  })
+);

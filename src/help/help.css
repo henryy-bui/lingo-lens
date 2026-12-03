@@ -65,6 +65,12 @@ main { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width:
 .check { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; font-size: 14px; }
 .check input { margin-top: 4px; }
 
+.preview.danger { border-color: #fecaca; background: #fef2f2; }
+.warnings { margin: 6px 0 10px; padding-left: 20px; font-size: 14px; }
+.warnings li { margin: 4px 0; }
+.btn.danger { border-color: #b91c1c; background: #b91c1c; color: #ffffff; }
+.btn.danger:hover { background: #991b1b; }
+
 .message { padding: 10px 14px; border-radius: 10px; font-size: 14px; }
 .message.success { background: #dcfce7; color: #14532d; }
 .message.error { background: #fee2e2; color: #7f1d1d; }

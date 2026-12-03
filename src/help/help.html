@@ -59,6 +59,24 @@
       <pre id="diagnostics-text" class="diagnostics" hidden></pre>
     </section>
 
+    <section class="panel" id="clear-data">
+      <h2>Clear data on this computer</h2>
+      <p>LingoLens keeps some data in this browser so it works quickly and offline: a copy of your words, changes still waiting for your sheet, your review history, recent PDFs, sentence practice and your AI check key. Clearing it signs you out and removes all of this from this computer. Your Google Sheet, your settings and the link to your sheet are kept.</p>
+      <div class="actions">
+        <button id="clear-local" class="btn" type="button">Clear data on this computer</button>
+      </div>
+
+      <div id="clear-confirm" class="preview danger" hidden>
+        <p class="strong">Are you sure you want to clear the data LingoLens keeps on this computer?</p>
+        <ul id="clear-warnings" class="warnings"></ul>
+        <p class="hint">Your review history is kept only on this computer, so we recommend downloading a backup first. This cannot be undone.</p>
+        <div class="actions">
+          <button id="clear-now" class="btn danger" type="button">Clear the data</button>
+          <button id="clear-cancel" class="btn ghost" type="button">Cancel</button>
+        </div>
+      </div>
+    </section>
+
     <section class="panel" id="questions">
       <h2>Common questions</h2>
       <details>

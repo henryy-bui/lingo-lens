@@ -98,6 +98,28 @@ describe('Help page: backup, restore and diagnostics', { skip: skipReason }, () 
     await page.waitFor(`document.querySelector('#diagnostics-text').textContent.includes('Recent problems: none')`);
   });
 
+  test('clearing the data on this computer asks first, then empties chrome.storage.local and keeps the settings', async () => {
+    await page.eval(`chrome.storage.local.set({ outbox: { items: [{ id: 'a', at: 1, kind: 'save' }] }, authAccount: { email: 'learner@example.com' } }).then(() => true)`);
+    await page.eval(`document.querySelector('#clear-local').click(), true`);
+    await page.waitFor(`!document.querySelector('#clear-confirm').hidden && document.querySelectorAll('#clear-warnings li').length > 0`);
+    const warnings = await page.eval(`[...document.querySelectorAll('#clear-warnings li')].map((li) => li.textContent)`);
+    assert.match(warnings[0], /^1 change not yet sent to your sheet will be lost/);
+    assert.ok(warnings.some((w) => /days? of review history/.test(w)));
+    assert.ok(warnings.includes('You will be signed out of LingoLens.'));
+
+    await page.eval(`document.querySelector('#clear-cancel').click(), true`);
+    assert.equal(await page.eval(`document.querySelector('#clear-confirm').hidden`), true);
+    assert.ok(await page.eval(`chrome.storage.local.get('outbox').then((r) => !!r.outbox)`), 'cancel changes nothing');
+
+    await page.eval(`document.querySelector('#clear-local').click(), true`);
+    await page.waitFor(`!document.querySelector('#clear-confirm').hidden`);
+    await page.eval(`document.querySelector('#clear-now').click(), true`);
+    await page.waitFor(`document.querySelector('#message').textContent.startsWith('The data on this computer was cleared')`);
+    assert.deepEqual(await page.eval(`chrome.storage.local.get(null)`), {});
+    assert.equal(await page.eval(`chrome.storage.sync.get('settings').then((r) => r.settings.newPerDay)`), '30', 'settings are kept');
+    assert.equal(await page.eval(`document.querySelector('#clear-confirm').hidden`), true);
+  });
+
   test('no errors were logged', () => {
     assert.deepEqual(page.errors(), []);
   });
