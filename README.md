@@ -35,6 +35,8 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Hear the word where you met it.** For words saved from YouTube, the review card can play the ten seconds of the video where you found the word, with subtitles on.
 * **Practise saying each word.** On a review card, press **S** or the microphone button and say the word. LingoLens tells you whether it came through clearly, was close, or sounded like another word.
 * **Mark words as known.** Words you already know leave your reviews and get a softer highlight, so the subtitles point you to the words you are still learning.
+* **Sentence practice.** Translate the sentences you saved into your own language, and write them back in English using the saved word. Each sentence comes from a video, PDF or page where you met the word, so you practise each word many times, in real context. An optional AI check (Claude, with your own Anthropic API key) accepts any good wording, points out mistakes and suggests a more natural version.
+* **Bilingual stories (optional, AI).** Claude writes a short story, a conversation or a story from history around your saved words, mixed with everyday words at your level, and translates it sentence by sentence. Read English and Vietnamese (or your language) side by side, save the new words it brings, and keep every story in your own library.
 * **Export to Anki or CSV.** Download your words with their meanings, examples and source links as Anki cards or as a spreadsheet file.
 * **Udemy lectures (optional).** The same clickable subtitle bar on Udemy, with saved words and level marks, and the full sentence as the example.
 * **Your words highlighted on any website (optional).** Saved words get a soft highlight on every page you read, and pointing at one shows its meaning.
@@ -154,6 +156,55 @@ Each day you get every word that is due, plus a few new words in the order you s
 **Known words.** When a word is marked as known, it leaves your reviews, and its highlight in subtitles, transcripts and PDFs becomes a faint dotted line, so it no longer draws your eye. You can also mark a word as known in the save form: click a highlighted word, then **Mark as known**. The same button brings a word back into your reviews.
 
 **Offline and signed out.** Every save and every review answer is stored on your computer first. If Google cannot be reached, or your sign in has expired, LingoLens says so, keeps the change, and tries again every minute (and as soon as you are back online or sign in again). Saved words are highlighted straight away, even before they reach the sheet. The popup shows how many changes are waiting and has a **Sync now** button. Problems that waiting cannot fix, such as a sheet you no longer have edit access to, are shown to you right away instead.
+
+## Sentence practice
+
+Open **Sentence practice** from the popup (under Review), from the top of the review page, or when you finish a review session. Each round has about ten sentences taken from the examples you saved with your words, so every sentence is one you really met in a video, a PDF or on a website. A sentence is used alone, or with the next one when it is very short, and long sentences are cut to the part around the word. Other saved words in the same sentence are marked too, so one sentence often practises two or three words.
+
+There are two kinds of exercise, and by default they take turns (choose **Both ways**, **English to my language** or **My language to English** at the top of the page):
+
+* **English to your language.** The English sentence is shown with the saved word marked. Write it in your language and press **Enter**. LingoLens shows a machine translation next to yours and the meanings you saved for the marked words, and tells you whether your translation uses your meaning. Only you can judge a translation, so this is a comparison, not a mark.
+* **Your language to English.** The sentence is shown in your language, with the saved word to use (for example "Use: high leverage"). Write it in English. LingoLens checks that you used the word, in any of its forms ("gave up" for "give up"), and shows the original sentence with the words you have in common in green. Other wordings can be right too. **Show a hint** gives the first letter of each word of the original.
+
+After each sentence, choose **Missed it** (1), **Partly** (2) or **Got it** (3). The button LingoLens suggests is ready to press. Words you missed or got partly come back first in the next rounds, words you practised today wait, and each round uses another of a word's saved examples where it has more than one. Sentence practice never changes when a word comes back for review, and nothing is written to your sheet.
+
+The sentences in your language come from Google Translate, so they may not be perfect. Each sentence is translated once and kept on your computer, so it is not sent again. Sentence practice needs your language: choose it in the popup, or on the page the first time. Words marked as known are left out.
+
+### Optional AI check
+
+A sentence can be translated in many good ways, and a single machine translation cannot judge them all. For a real second opinion, choose **AI check** at the top of the Sentence practice page and paste your own Anthropic API key (you can create one in the [Claude Console](https://console.anthropic.com/settings/keys)). Chrome then asks once for permission to reach api.anthropic.com.
+
+With the AI check on, every answer you check is also read by Claude. Under the free checks, an **AI review** says whether your answer means the same as the sentence (**Means the same**, **Nearly there** or **Different meaning**), lists real mistakes with a fix and a short reason in your language, underlines them in your answer, and suggests a more natural version that keeps as much of your own wording as possible. Claude's judgement then becomes the suggested button. The free checks still appear at once, and stay on their own when the AI check is off or cannot answer.
+
+* **Model:** Claude Opus 5.5 by default, for the best judgement in both languages. Claude Sonnet 5.5 and Claude Haiku 5.5 cost less. Anthropic charges your own account for each answer, roughly 1 US cent with Opus, half a cent with Sonnet and much less with Haiku for a short sentence. An answer you check twice in the same session is not sent again.
+* **Your key** is kept in this browser only (chrome.storage.local), is read only by the extension's background worker, and is sent only to Anthropic. When you save a new key, LingoLens tries it with Anthropic's free token counting request, so a mistyped key is caught at once. You can pause the AI check and keep the key, or choose **Remove my key**, which also gives back the permission.
+* **Off by default:** nothing is sent to Anthropic until you save a key, and only answers you check are sent, together with their sentence and the saved word with your meaning.
+
+## Bilingual stories
+
+Open **Bilingual stories** from the popup (under Review), or from the top of the review and Sentence practice pages. Meeting your words again in a story, next to everyday words, helps them stick, and reading English next to your own language shows how each sentence is built.
+
+**Writing a story.** LingoLens chooses up to eight of your saved words that need practice most: words you are learning, words due soon and words you missed in Sentence practice, but not words marked as known, and not the words of your last few stories. Leave any out with **×**, choose **Choose other words**, or add a saved word by typing it. Then choose:
+
+* **Kind:** a short story, a conversation between two or three people, or a story from history (true events told simply; Claude is asked to leave out any date or name it is not sure of).
+* **Level:** A2, B1, B2 or C1. The saved words stand out, and the rest is written with common words at that level.
+* **Length:** short (about 150 words), medium (about 300) or long (about 500).
+* **Translation:** your language from the settings, Vietnamese by default.
+* **Topic (optional):** for example "a first job in Ho Chi Minh City" or "the story of Vietnamese coffee".
+
+Choose **Write my story**. Claude uses every saved word you chose, in the meaning you saved, plus up to four useful new words a little above your level, and translates the story sentence by sentence. It takes 20 to 60 seconds, and the story is kept even if you close the page while it is being written.
+
+**Reading.** Choose how to read at the top of the story:
+
+* **Side by side:** each English sentence next to its translation. Click an English sentence to hear it.
+* **English first:** read in English and click a sentence when you want to see it in your language.
+* **Vietnamese first** (or your language): read in your language, then click a sentence to see how it is said in English. This is good practice before you look.
+
+Your saved words are highlighted in yellow, and new words have a dotted underline. Click a word for its meaning, and **Save to my words** for a new one. You can also select any words in the English text and choose **Save to my words**: the save form opens with the sentence from the story as the example. **Listen** reads the whole story aloud and marks each sentence as it goes. Under the story, LingoLens lists your saved words it used (and any it could not fit in) and the new words with their meanings.
+
+**Your library.** Every story is kept on this computer, newest first (up to 60), so you can read it again whenever you like. New stories are marked **New** until you open them. **Write another story with these words** starts a new story with the same words, and **Delete** removes a story.
+
+Stories are written by Claude with your own Anthropic API key, the same key as the AI check (see [Optional AI check](#optional-ai-check)). Choose **AI settings** at the top of the page to add it. A medium story costs roughly 5 US cents with Claude Opus 5.5, 3 cents with Sonnet 5.5 and well under 1 cent with Haiku 5.5, charged to your Anthropic account. Nothing is sent until you ask for a story, and then only the words you chose (with their type and saved meaning), your choices and the topic are sent.
 
 ## Exporting to Anki or CSV
 
@@ -331,6 +382,9 @@ src/lib/outbox.js           Saves and review answers waiting to reach the sheet 
 src/lib/dictionary.js       Dictionary and translation requests
 src/lib/context-meaning.js  Meaning suggestions chosen for the sentence the word came from
 src/lib/speech.js           Online pronunciation links for browsers without a voice of their own
+src/lib/claude.js           Claude with the learner's own Anthropic API key: settings and the request shared by the AI features
+src/lib/ai-check.js         The optional AI check for Sentence practice
+src/lib/ai-story.js         Bilingual stories written by Claude, added to the library in the background
 src/offscreen/              Hidden page that plays the online pronunciation
 src/content/youtube.js      Subtitle bar and save form inside the YouTube player
 src/content/overlay-styles.js  Styles for the overlay (inside a shadow root)
@@ -347,8 +401,11 @@ src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picki
 src/sidepanel/              Side panel opened by the "Save to LingoLens" right click menu
 src/ui/save-form.js         Save form shared by the reader and the side panel
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
+src/ui/ai-settings.js       The AI settings window (Anthropic API key and model) shared by the AI features
 src/popup/                  Sign in, sheet connection, review summary, sync status, PDF shortcuts and settings
 src/review/                 Flashcard review page
+src/sentences/              Sentence practice: translating saved sentences into your language and back into English
+src/stories/                Bilingual stories: writing stories around saved words, the library, and reading in two languages
 src/progress/               Progress page: streak, words per week, reviews per day, forecast, levels, sources
 src/help/                   Help page: backup and restore, common questions and diagnostics
 src/welcome/                Welcome page opened after install, and the sample PDF
@@ -359,6 +416,8 @@ src/shared/suggest.js       Words worth learning: harder words of a video or PDF
 src/ui/learn-list.js        The Words worth learning list shared by the reader, YouTube and Udemy
 src/shared/line-practice.js Dictation and shadowing: lining up an attempt with a subtitle line, word by word
 src/ui/line-practice.js     The practice panel shared by YouTube and Udemy
+src/shared/sentence-practice.js  Sentence practice: picking sentences from saved examples and checking answers
+src/shared/stories.js       Bilingual stories: choosing words, tidying Claude's answer, finding words in the text, the library
 src/shared/export.js        Anki and CSV export files
 src/shared/common.js        Text normalisation and default settings shared by all parts
 src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word matching
@@ -408,14 +467,14 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 * **Sign in** opens a normal Google sign in window, so you can use any Google account, whether or not Chrome itself is signed in. Google access tokens last about an hour. LingoLens renews them quietly in the background while you are still signed in to Google in the browser, and asks you to sign in again only if that is no longer possible. It works in Chrome, Edge and Brave (each browser has the same redirect address because the extension ID is fixed).
 * **Subtitles come from YouTube's player.** If a video has no subtitles, there are no words to pick. Auto generated subtitles work, although they have little punctuation, so you may want to tidy the example before saving.
 * **Meaning suggestions are hints.** English definitions come from Google's dictionary data and the free [Dictionary API](https://dictionaryapi.dev/). LingoLens ranks them for your sentence with simple rules: the words just before the term show whether it is a verb or a noun ("to run", "your address"), and senses that share words with the sentence move up. This picks the right sense most of the time, but not always, so the other senses stay one click away under **more**. The meaning in your language is a machine translation of the chosen definition. Google's translate endpoint is unofficial and may stop working. You can always type your own meaning.
-* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions, and the dictionary definition it chose, to translate it into your language. The sentence is used only inside your browser to choose that definition. When you choose Translate, the example goes to the translation service. When you choose to listen in a browser without a voice of its own, the word or example goes to Google's speech service. When you practise saying a word on a review card, Chrome sends that short recording to Google's speech recognition to turn it into text. LingoLens never records anything until you press the microphone button, and it keeps no recording. A video clip on a review card is loaded from YouTube's privacy enhanced player (youtube-nocookie.com), and only when you press **Watch the clip**.
+* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions, and the dictionary definition it chose, to translate it into your language. The sentence is used only inside your browser to choose that definition. When you choose Translate, the example goes to the translation service. When you choose to listen in a browser without a voice of its own, the word or example goes to Google's speech service. When you practise saying a word on a review card, or say a subtitle line in shadowing practice, Chrome sends that short recording to Google's speech recognition to turn it into text. What you type in dictation practice stays in your browser. Sentence practice sends the saved sentences of a round to the translation service once, to show them in your language, and keeps the translations on your computer. What you write there is checked in your browser and never sent, unless you turn on the optional AI check: then each answer you check is sent to Anthropic (api.anthropic.com) with its sentence and the saved word, using your own API key. Bilingual stories send the saved words you chose for a story (with their type and meaning), your choices and the topic to Anthropic when you ask for a story, and keep the stories on your computer. LingoLens never records anything until you press the microphone button, and it keeps no recording. A video clip on a review card is loaded from YouTube's privacy enhanced player (youtube-nocookie.com), with the video's picture (i.ytimg.com) while it loads, and only when you press **Watch the clip**.
 * **Pronunciation in Brave and other browsers without voices.** Chrome includes Google's voices, so pronunciation works offline. Brave on Linux has no voice unless it is started with `--enable-speech-dispatcher`, so LingoLens plays online audio from Google's public speech endpoint instead, which is unofficial and may stop working. To use the voices on your computer, start Brave with `brave-browser --enable-speech-dispatcher` (or add the flag to the `Exec=` line of its launcher).
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
 * **Phrases split across two lines** are saved and highlighted correctly. A single word broken with a hyphen at the end of a line ("vocabu-" and "lary") is saved correctly, but it is not highlighted on the page.
 * **Large PDFs:** the reader draws only the pages and thumbnails near what you are reading, and lets go of pages far away, so long books stay fast. The **Words** panel reads the text of every page in the background after the PDF opens, so on a very long PDF its list fills in over a few seconds.
 * **PDFs from your computer** are kept only inside your browser (in the reader's own storage), never uploaded anywhere.
 * **Level marks** come from two open word lists bundled with LingoLens: the CEFR-J Wordlist 1.5 (A1 to B2, compiled by Yukio Tono, Tokyo University of Foreign Studies) and the Octanove Vocabulary Profile C1/C2 1.0 (Octanove Labs, CC BY-SA 4.0). A word form takes the easier of its own level and its base word's level, so "trying" counts as a form of "try". Names in the middle of a sentence and words shorter than three letters are never marked.
-* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets LingoLens retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. `declarativeNetRequestWithHostAccess` is used only when you switch on opening PDF links in the reader, to send links that end in .pdf there. Access to udemy.com is optional and asked for only when you switch on Udemy. Chrome does not show a warning when LingoLens is installed for any of these. The extension's content security policy allows WebAssembly (`wasm-unsafe-eval`), which PDF.js uses to decode some kinds of images inside PDFs. It does not allow any code from outside the extension.
+* **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets LingoLens retry waiting changes and update the review count on the toolbar icon. The `offscreen` permission lets it play online pronunciation from a hidden page. `declarativeNetRequestWithHostAccess` is used only when you switch on opening PDF links in the reader, to send links that end in .pdf there. Access to udemy.com is optional and asked for only when you switch on Udemy. Chrome does not show a warning when LingoLens is installed for any of these. The extension's content security policy allows WebAssembly (`wasm-unsafe-eval`), which PDF.js uses to decode some kinds of images inside PDFs. It does not allow any code from outside the extension. Access to www.youtube-nocookie.com lets LingoLens tell YouTube which app shows the clip on a review card: YouTube refuses to play an embedded video without that ("Error 153"), and Chrome does not send it from an extension page by itself, so a network rule adds it to the clip player's requests from LingoLens's own pages, and to nothing else. Access to api.anthropic.com is optional and asked for only when you add your key for the AI check or Bilingual stories.
 * **Scope:** LingoLens asks only for `drive.file`, which reaches the sheets LingoLens creates and the sheets you choose for it in Google's file chooser, and nothing else in your Drive. Google does not treat it as a sensitive scope, so the extension can be published without Google's OAuth verification for sensitive scopes. The file chooser opens inside Google's own window (the `trigger_onepick` option of Google sign in), so no web page outside the extension is needed.
 
 ## Ideas for next steps

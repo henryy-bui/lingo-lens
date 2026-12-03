@@ -1,6 +1,6 @@
 # LingoLens Privacy Policy
 
-Last updated: 2 December 2026
+Last updated: 3 December 2026
 
 LingoLens is a Chrome extension that helps you learn English words from YouTube, Udemy, PDFs and web pages, and saves them to a Google Sheet that you own. This policy explains what LingoLens reads, where it sends it, and what it keeps. In short, your words go to your own Google Sheet and nowhere else, LingoLens has no servers of its own, and nothing is sold, shared for advertising or used to track you.
 
@@ -18,6 +18,9 @@ LingoLens is published by **[publisher name]**. If you have a question about thi
 | A Google access token | Chrome's session storage, cleared when Chrome closes | To call the Google Sheets API on your behalf. |
 | Your settings | Chrome sync storage, which Chrome syncs between your own computers when Chrome sync is on | So LingoLens works the same way on each of your computers. |
 | Your review history (how many words you reviewed each day, for about 400 days) | Chrome's local extension storage | For your streak and the progress page. |
+| Sentence practice: how each word went (missed, partly or got it, and when), and the translations of the practised sentences | Chrome's local extension storage | To choose the words for the next rounds, and so a sentence is not sent for translation twice. What you write in the exercises is not kept. |
+| Bilingual stories: the stories you ask Claude to write, with their translation and the saved words they use, and your choices for the next story | Chrome's local extension storage | So you can read your stories again. Up to 60 are kept, and you can delete any of them. |
+| Only if you turn on the AI check or Bilingual stories: your Anthropic API key and the model you chose | Chrome's local extension storage on your computer | So Claude can check your answers with your own Anthropic account. The key is read only by the extension's background worker and sent only to Anthropic. It is deleted when you choose Remove my key or remove the extension. |
 | PDFs you open from your computer, and a list of recent PDFs | The reader's own storage inside your browser | So you can reopen them with one click. They are never uploaded. |
 | A short list of recent problems, with email addresses, links, sheet IDs and file paths removed | Chrome's local extension storage | So you can copy it into a problem report from the Help page if you choose to. It is never sent anywhere by LingoLens. |
 
@@ -29,10 +32,11 @@ LingoLens has no servers of its own and does not collect any data. To work, it t
 
 * **Google sign in and Google Sheets** (accounts.google.com, oauth2.googleapis.com, www.googleapis.com, sheets.googleapis.com). Used to sign you in and to read and write the sheet you chose. LingoLens asks only for the `drive.file` permission, which reaches the sheets LingoLens creates and the sheets you choose in Google's file chooser, and nothing else in your Google Drive. It also reads your email address, name and picture to show who is signed in.
 * **Dictionary services** (api.dictionaryapi.dev and api.datamuse.com). When the save form opens, the word or phrase you picked is sent to fetch definitions and its pronunciation. The sentence it came from is not sent.
-* **Google Translate** (translate.googleapis.com). To show a meaning in your language, LingoLens sends the picked word and the English definition it chose. When you press Translate in the save form, the example sentence is sent. When translations under YouTube or Udemy subtitles are on and the video has no subtitles of its own in your language, the subtitle lines are sent.
+* **Google Translate** (translate.googleapis.com). To show a meaning in your language, LingoLens sends the picked word and the English definition it chose. When you press Translate in the save form, the example sentence is sent. When translations under YouTube or Udemy subtitles are on and the video has no subtitles of its own in your language, the subtitle lines are sent. When you start a round of sentence practice, the saved example sentences of that round that were not translated before are sent.
 * **Google's speech service** (translate.googleapis.com). Only in browsers that have no voice of their own, the word or example you choose to listen to is sent to get the audio.
-* **Speech recognition in Chrome.** When you press the microphone button on a review card to practise saying a word, Chrome sends that short recording to Google's speech recognition to turn it into text. Nothing is recorded until you press the button, and LingoLens keeps no recording.
-* **YouTube** (www.youtube-nocookie.com). When you press Watch the clip on a review card, the few seconds of the video where you found the word are loaded from YouTube's privacy enhanced player.
+* **Speech recognition in Chrome.** When you press the microphone button on a review card to practise saying a word, or press Say the line in shadowing practice on YouTube or Udemy, Chrome sends that short recording to Google's speech recognition to turn it into text. Nothing is recorded until you press the button, and LingoLens keeps no recording.
+* **Anthropic** (api.anthropic.com), only if you save your own Anthropic API key for the optional AI features. When you ask for a bilingual story, the saved words you chose for it (with their type and the meaning you saved), the kind, level, length and language you chose and your topic are sent, so Claude can write the story. With the AI check in Sentence practice on, each answer you check is sent to Anthropic with its sentence (in English and in your language) and the saved word with the meaning you saved, so Claude can say whether it means the same and suggest a more natural version. Saving a new key sends one short sample sentence to check that the key works. Nothing is sent to Anthropic until you save a key, and then only when you check an answer with the AI check on or ask for a story. Anthropic charges your own account for these requests, and handles them under its own [privacy policy](https://www.anthropic.com/legal/privacy).
+* **YouTube** (www.youtube-nocookie.com and i.ytimg.com). When you press Watch the clip on a review card, the few seconds of the video where you found the word are loaded from YouTube's privacy enhanced player, and the video's picture is shown while it loads. YouTube plays an embedded video only when the request names the app that shows it, so LingoLens adds its own name and extension ID to that request. It holds nothing about you.
 
 What these services do with the requests is covered by their own privacy policies, such as the [Google Privacy Policy](https://policies.google.com/privacy).
 
@@ -55,6 +59,8 @@ LingoLens's use and transfer of information received from Google APIs adheres to
 * **See and change your words** in your Google Sheet at any time.
 * **Make a backup or move your words** from the Help page in LingoLens.
 * **Sign out** from the LingoLens popup. This removes the access token and the account details stored by LingoLens. You can also remove LingoLens's access to your Google account at [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
+* **Delete stories** from the Bilingual stories page at any time.
+* **Turn the AI check off** in Sentence practice, or choose Remove my key in the AI settings, which deletes your Anthropic API key from your browser and gives back the permission to reach Anthropic.
 * **Turn off website access** by switching off the website options in the popup, or in Chrome's extension settings.
 * **Remove everything stored in your browser** by removing the extension from Chrome. Your Google Sheet stays in your Google Drive until you delete it.
 

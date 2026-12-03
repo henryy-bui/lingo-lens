@@ -477,6 +477,7 @@ function renderFinished() {
   const newLeft = [...store.byKey.values()].filter(isNew).length;
   const actions = [];
   if (newLeft > 0) actions.push(button(`Learn ${Math.min(EXTRA_NEW, newLeft)} more new words`, () => buildSession({ moreNew: EXTRA_NEW }), true));
+  actions.push(button('Practise with sentences', () => location.assign('../sentences/sentences.html'), newLeft === 0));
   actions.push(button('Close', () => window.close()));
 
   if (session.done === 0) {

@@ -32,6 +32,9 @@ Everything needed to fill in the Chrome Web Store developer dashboard for LingoL
 > REMEMBER THEM
 > • Spaced repetition flashcards with your own example sentences.
 > • Practise saying each word, and replay the moment in the video where you found it.
+> • Dictation and shadowing: type or say each line of a video and see which words you got right.
+> • Sentence practice: translate your saved sentences into your language and back into English with the saved word, with an optional AI check by Claude using your own Anthropic API key.
+> • Bilingual stories (optional, with your own Anthropic API key): short stories and conversations written around your saved words, in English and Vietnamese side by side.
 > • A progress page with your streak, words per week, reviews per day and what is coming up.
 >
 > YOUR WORDS STAY YOURS
@@ -80,6 +83,7 @@ A screenshot of the YouTube subtitle bar must be taken by hand, on a real video 
 | Host: sheets.googleapis.com, www.googleapis.com, oauth2.googleapis.com | Google sign in and the Google Sheets API, to save words to the user's own sheet. |
 | Host: api.dictionaryapi.dev, translate.googleapis.com | Definitions, pronunciation and translations of the word the user picked, and translations of YouTube and Udemy subtitle lines when the user turns on translations and the video has none in their language. |
 | Optional host: all websites | Asked for only when the user turns on the Save button on websites, highlighting of saved words on websites, or opening PDF links in the reader. Also used by the reader to download a PDF from the website it is on. |
+| Optional host: api.anthropic.com | Asked for only when the user adds their own Anthropic API key for the optional AI features. Used to send the answers the user checks in Sentence practice to Claude for feedback, and the saved words the user chooses for a bilingual story so Claude can write it. |
 | Optional host: udemy.com | Asked for only when the user turns on the subtitle bar for Udemy lectures. Used to read the lecture's subtitles, including the ones in the user's language for the translation under each line. |
 
 **Remote code:** No, LingoLens does not use remote code. All code is included in the package. The content security policy allows WebAssembly (`wasm-unsafe-eval`) for the bundled PDF.js image decoders only.
@@ -87,7 +91,7 @@ A screenshot of the YouTube subtitle bar must be taken by hand, on a real video 
 **Data usage** (what to tick in the dashboard):
 
 * Personally identifiable information: **yes** (the Google account email address and name, to show who is signed in).
-* Authentication information: **yes** (the Google access token, kept in session storage).
+* Authentication information: **yes** (the Google access token, kept in session storage, and the user's own Anthropic API key if they turn on the AI check, kept in local storage and sent only to Anthropic).
 * Website content: **yes** (the words and sentences the user chooses to save, and the link of the page or video they came from, saved to the user's own sheet).
 * Health, financial and payment information, personal communications, location, web history, user activity: **no**.
 

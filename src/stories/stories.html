@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LingoLens Bilingual stories</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="../review/review.css">
+  <link rel="stylesheet" href="../ui/save-form.css">
+  <link rel="stylesheet" href="../ui/ai-settings.css">
+  <link rel="stylesheet" href="stories.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-32.png" width="26" height="26" alt="">
+    <h1>Bilingual stories</h1>
+    <span class="spacer"></span>
+    <button id="ai-settings" class="ai-switch" type="button" title="Your Anthropic API key and the model Claude uses">AI settings</button>
+    <a class="top-link" href="../sentences/sentences.html">Sentence practice</a>
+    <a class="top-link" href="../review/review.html">Review</a>
+  </header>
+
+  <main class="stories-main">
+    <p id="loading" class="muted center">Opening your stories</p>
+
+    <!-- The library: a new story, and the stories written before -->
+    <div id="library-view" hidden>
+      <section id="builder" class="panel builder" aria-labelledby="builder-title">
+        <h2 id="builder-title">Write a new story</h2>
+        <p class="muted">Claude writes a story around some of your saved words, mixed with everyday words and a few useful new ones, and translates it sentence by sentence, so you can read English and your language side by side.</p>
+
+        <div id="builder-empty" class="builder-empty" hidden></div>
+
+        <div id="builder-form">
+          <div class="field-label">Your words in the story</div>
+          <div id="word-chips" class="word-chips" aria-live="polite"></div>
+          <div class="word-tools">
+            <button id="shuffle" class="btn small" type="button">Choose other words</button>
+            <form id="add-word-form" class="add-word" autocomplete="off">
+              <input id="add-word" class="text-input" type="text" list="saved-words" placeholder="Add a saved word" aria-label="Add a saved word">
+              <button class="btn small" type="submit">Add</button>
+            </form>
+            <datalist id="saved-words"></datalist>
+          </div>
+
+          <div class="options">
+            <label class="option"><span>Kind</span><select id="kind"></select></label>
+            <label class="option"><span>Level</span><select id="level"></select></label>
+            <label class="option"><span>Length</span><select id="length"></select></label>
+            <label class="option"><span>Translation</span><select id="lang"></select></label>
+          </div>
+          <label class="option wide"><span>Topic (optional)</span>
+            <input id="topic" class="text-input" type="text" maxlength="160" placeholder="For example: a first job in Ho Chi Minh City, or the story of Vietnamese coffee">
+          </label>
+
+          <div class="write-row">
+            <button id="write" class="btn primary" type="button">Write my story</button>
+            <p id="write-note" class="muted small"></p>
+          </div>
+          <p id="writing" class="writing" role="status" hidden><span class="clip-spinner" aria-hidden="true"></span>Claude is writing your story. This usually takes 20 to 60 seconds, and the story is kept even if you close this page.</p>
+          <div id="write-error" class="error" role="alert" hidden></div>
+        </div>
+      </section>
+
+      <section class="library" aria-labelledby="library-title">
+        <h2 id="library-title">Your stories</h2>
+        <p id="library-empty" class="muted">The stories you write are kept here on your computer, so you can read them again whenever you like.</p>
+        <ul id="story-list" class="story-list"></ul>
+      </section>
+    </div>
+
+    <!-- Reading one story -->
+    <div id="reader-view" hidden>
+      <button id="back" class="link back" type="button">All stories</button>
+      <article class="panel story">
+        <div class="story-head">
+          <div class="story-chips"><span id="story-kind" class="chip"></span><span id="story-level" class="chip level"></span></div>
+          <h2 id="story-title" lang="en"></h2>
+          <p id="story-title-tr" class="story-title-tr"></p>
+          <p id="story-meta" class="muted small"></p>
+        </div>
+
+        <div class="story-tools">
+          <div id="modes" class="modes" role="group" aria-label="How to read">
+            <button type="button" data-mode="both">Side by side</button>
+            <button type="button" data-mode="en">English first</button>
+            <button type="button" data-mode="tr"></button>
+          </div>
+          <span class="spacer"></span>
+          <button id="listen" class="btn small" type="button" title="Read the English text aloud">Listen</button>
+        </div>
+        <p id="mode-help" class="muted small mode-help"></p>
+
+        <div id="story-body" class="story-body"></div>
+
+        <section class="story-words">
+          <h3>Your saved words in this story</h3>
+          <ul id="saved-list" class="word-list"></ul>
+          <div id="new-box">
+            <h3>New words to learn</h3>
+            <ul id="new-list" class="word-list"></ul>
+          </div>
+        </section>
+
+        <div class="story-foot">
+          <button id="again" class="btn" type="button">Write another story with these words</button>
+          <span class="spacer"></span>
+          <button id="delete-story" class="link danger" type="button">Delete this story</button>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <div id="word-pop" class="word-pop" role="dialog" hidden></div>
+  <button id="save-bubble" class="save-bubble" type="button" hidden>Save to my words</button>
+  <div id="form-layer" class="form-layer"></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script type="module" src="stories.js"></script>
+</body>
+</html>

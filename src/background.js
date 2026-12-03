@@ -34,6 +34,8 @@ import { buildBackup, mergeHistory, parseBackup, restorableSettings } from './sh
 import { addToErrorLog, errorEntry } from './shared/diagnostics.js';
 import { CLIP_RULE_ID, clipRefererRule } from './shared/clip.js';
 import { entryFromLookup } from './shared/suggest.js';
+import { AiError, checkTranslation, getAiStatus, removeAiConfig, saveAiConfig } from './lib/ai-check.js';
+import { writeStory } from './lib/ai-story.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
@@ -388,7 +390,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
-const EXTENSION_PAGES = { review: 'src/review/review.html', progress: 'src/progress/progress.html', help: 'src/help/help.html', welcome: 'src/welcome/welcome.html' };
+const EXTENSION_PAGES = { review: 'src/review/review.html', sentences: 'src/sentences/sentences.html', stories: 'src/stories/stories.html', progress: 'src/progress/progress.html', help: 'src/help/help.html', welcome: 'src/welcome/welcome.html' };
 
 async function openExtensionPage(page) {
   const path = EXTENSION_PAGES[page];
@@ -403,6 +405,12 @@ async function openExtensionPage(page) {
     await chrome.tabs.create({ url });
   }
   return {};
+}
+
+/** Runs task only for a message from one of LingoLens's own pages (not a content script in a website). */
+function ownPage(sender, task) {
+  if (!String(sender?.url || '').startsWith(chrome.runtime.getURL(''))) throw new AiError('AI_PAGE', 'The AI check works only in LingoLens Sentence practice.');
+  return task();
 }
 
 const handlers = {
@@ -534,6 +542,8 @@ const handlers = {
   },
 
   OPEN_REVIEW: () => openExtensionPage('review'),
+  OPEN_SENTENCES: () => openExtensionPage('sentences'),
+  OPEN_STORIES: () => openExtensionPage('stories'),
 
   /** A problem on one of LingoLens's own pages (reader, review, popup and others). */
   async LOG_ERROR({ where, message }, sender) {
@@ -627,6 +637,14 @@ const handlers = {
 
   TRANSLATE: ({ texts, lang }) => translateTexts(texts, lang),
 
+  /* The AI features (the AI check in Sentence practice and Bilingual stories). The API key stays in
+     this worker, and only LingoLens's own pages may use it, never a script running on a website. */
+  AI_CHECK_STATUS: (message, sender) => ownPage(sender, () => getAiStatus()),
+  AI_CHECK_SAVE: ({ apiKey, model, enabled, access }, sender) => ownPage(sender, () => saveAiConfig({ apiKey, model, enabled, access })),
+  AI_CHECK_REMOVE: (message, sender) => ownPage(sender, () => removeAiConfig()),
+  AI_CHECK: ({ input }, sender) => ownPage(sender, () => checkTranslation(input)),
+  AI_STORY: ({ input }, sender) => ownPage(sender, () => writeStory(input)),
+
   async OPEN_READER({ file, tabId }) {
     if (tabId != null) await chrome.tabs.update(tabId, { url: readerUrl(file) });
     else await chrome.tabs.create({ url: readerUrl(file) });
@@ -689,6 +707,7 @@ async function speakOnline(text) {
 
 function toResponseError(err) {
   if (err instanceof AuthError) return { code: 'AUTH', error: err.message };
+  if (err instanceof AiError) return { code: err.code, error: err.message };
   if (err instanceof VocabError) return { code: err.code, error: err.message, ...(err.spreadsheetId ? { spreadsheetId: err.spreadsheetId } : {}) };
   if (err instanceof ApiError) {
     const text = `${err.reason} ${err.message}`.toLowerCase();
@@ -709,7 +728,8 @@ function toResponseError(err) {
   return { code: 'UNKNOWN', error: err?.message || String(err) };
 }
 
-const QUIET_CODES = new Set(['EMPTY', 'NO_SHEET', 'BAD_BACKUP']);
+// Expected AI check answers (a wrong key, no credit, a busy service) are shown to the learner, not logged.
+const QUIET_CODES = new Set(['EMPTY', 'NO_SHEET', 'BAD_BACKUP', 'NO_KEY', 'BAD_KEY', 'AI_OFF', 'AI_EMPTY', 'AI_PERMISSION', 'AI_AUTH', 'AI_BILLING', 'AI_BUSY', 'AI_OFFLINE', 'AI_TIMEOUT', 'AI_REFUSED']);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message?.type];

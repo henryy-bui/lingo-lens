@@ -105,7 +105,7 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .toggle { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
 .toggle input { margin: 3px 0 0; accent-color: var(--accent); }
 .select-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; }
-.select-row .input { width: auto; padding: 6px 8px; }
+.select-row .input { width: auto; padding: 6px 8px; max-width: 60%; }
 
 .site-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0 0 26px; }
 kbd {
@@ -135,6 +135,7 @@ kbd {
 /* Review and sync */
 .review-row { display: flex; align-items: center; gap: 12px; }
 .review-row h2 { margin-bottom: 2px; }
+.review-more { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 #review-summary { color: var(--text); }
 #review-progress:not(:empty) { margin-top: 8px; }
 .sync-card { border-color: #fcd34d; background: #fffbeb; }

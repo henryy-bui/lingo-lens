@@ -345,6 +345,24 @@ function bindEvents() {
     }
   });
 
+  $('open-sentences').addEventListener('click', async () => {
+    try {
+      await send('OPEN_SENTENCES');
+      window.close();
+    } catch (err) {
+      handleError(err);
+    }
+  });
+
+  $('open-stories').addEventListener('click', async () => {
+    try {
+      await send('OPEN_STORIES');
+      window.close();
+    } catch (err) {
+      handleError(err);
+    }
+  });
+
   $('sync-now').addEventListener('click', (event) =>
     busy(event.currentTarget, 'Syncing', async () => {
       try {

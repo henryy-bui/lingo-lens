@@ -21,7 +21,11 @@ export const skipReason = findChrome() ? false : 'Chrome was not found. Set CHRO
  * which a learner would grant in Chrome's permission prompt, and the Udemy scripts also run on
  * the local test server, so the Udemy support can be tested against a page shaped like Udemy's.
  */
-export function extensionCopy() {
+/**
+ * A copy of the extension for the tests. With anthropicOrigin, the AI check talks to that local server
+ * instead of api.anthropic.com, so no test ever calls the real API.
+ */
+export function extensionCopy({ anthropicOrigin = '' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lingolens-ext-'));
   for (const part of ['manifest.json', 'icons', 'src', 'vendor']) cpSync(join(ROOT, part), join(dir, part), { recursive: true });
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
@@ -33,6 +37,12 @@ export function extensionCopy() {
   const udemy = "const UDEMY_MATCHES = ['https://*.udemy.com/*'];";
   if (!code.includes(udemy)) throw new Error('UDEMY_MATCHES was not found in background.js');
   writeFileSync(background, code.replace(udemy, "const UDEMY_MATCHES = ['https://*.udemy.com/*', 'http://127.0.0.1/*'];"));
+  if (anthropicOrigin) {
+    const aiCheck = join(dir, 'src', 'lib', 'claude.js');
+    const source = readFileSync(aiCheck, 'utf8');
+    if (!source.includes("'https://api.anthropic.com/v1/")) throw new Error('The Anthropic API address was not found in claude.js');
+    writeFileSync(aiCheck, source.replaceAll("'https://api.anthropic.com/v1/", `'${anthropicOrigin}/v1/`));
+  }
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -64,8 +74,8 @@ export async function startServer() {
  * A new install opens the welcome page in a tab of its own. It is closed (unless keepWelcome is
  * set), because it would become the active tab and Chrome pauses drawing in background tabs.
  */
-export async function startBrowser({ keepWelcome = false, ...options } = {}) {
-  const ext = extensionCopy();
+export async function startBrowser({ keepWelcome = false, anthropicOrigin = '', ...options } = {}) {
+  const ext = extensionCopy({ anthropicOrigin });
   const browser = await launch({ extensionPath: ext.dir, ...options });
   const started = Date.now();
   let welcome = null;

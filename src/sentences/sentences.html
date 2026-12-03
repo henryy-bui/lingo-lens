@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LingoLens Sentence practice</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="../review/review.css">
+  <link rel="stylesheet" href="../ui/ai-settings.css">
+  <link rel="stylesheet" href="sentences.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-32.png" width="26" height="26" alt="">
+    <h1>Sentence practice</h1>
+    <span id="progress" class="progress" hidden></span>
+    <span class="spacer"></span>
+    <label class="card-style" title="Translate your saved sentences into your language, write them in English, or both">
+      <span>Practise</span>
+      <select id="direction">
+        <option value="both">Both ways</option>
+        <option value="to-mine">English to my language</option>
+        <option value="to-english">My language to English</option>
+      </select>
+    </label>
+    <button id="ai-settings" class="ai-switch" type="button" title="Let Claude check your answers, with your own Anthropic API key">AI check: Off</button>
+    <a class="top-link" href="../stories/stories.html">Stories</a>
+    <a class="top-link" href="../review/review.html">Review</a>
+    <a class="top-link" href="../progress/progress.html">My progress</a>
+  </header>
+
+  <main>
+    <p id="loading" class="muted center">Preparing your sentences</p>
+
+    <!-- Shown when there is nothing to practise, at the end of a round, or when something is missing -->
+    <section id="notice" class="panel center" hidden>
+      <h2 id="notice-title"></h2>
+      <div id="notice-text" class="muted notice-text"></div>
+      <div id="notice-actions" class="actions center"></div>
+    </section>
+
+    <!-- One exercise -->
+    <section id="card" class="panel card" hidden aria-live="polite">
+      <div class="card-top">
+        <span id="card-kind" class="chip"></span>
+        <span class="spacer"></span>
+        <button id="listen" class="icon-btn" type="button" title="Listen to the English sentence (L)" aria-label="Listen to the English sentence">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+        </button>
+      </div>
+
+      <p id="sentence" class="sentence"></p>
+      <div id="use-words" class="use-words" hidden></div>
+      <p id="task" class="prompt muted"></p>
+
+      <form id="answer-form" class="answer-form" autocomplete="off">
+        <textarea id="answer" class="answer-input sentence-input" rows="2" spellcheck="false" aria-label="Your answer"></textarea>
+        <button id="check" class="btn primary" type="submit">Check <kbd>Enter</kbd></button>
+        <div class="answer-help">
+          <button id="hint" class="link" type="button"></button>
+          <span class="spacer"></span>
+          <button id="give-up" class="link" type="button">I don't know</button>
+        </div>
+        <div id="hint-text" class="hint-box" hidden></div>
+      </form>
+
+      <!-- After checking -->
+      <div id="feedback" class="feedback" hidden>
+        <div id="word-check" class="word-check"></div>
+        <!-- The optional AI check: filled in when Claude answers -->
+        <section id="ai-review" class="ai-review" hidden aria-live="polite">
+          <div class="ai-head">
+            <span class="compare-label">AI review</span>
+            <span id="ai-verdict" class="ai-verdict"></span>
+          </div>
+          <p id="ai-status" class="ai-status"><span class="clip-spinner" aria-hidden="true"></span>Claude is reading your answer</p>
+          <p id="ai-feedback" class="ai-feedback" hidden></p>
+          <ul id="ai-mistakes" class="ai-mistakes" hidden></ul>
+          <div id="ai-better-box" hidden>
+            <div class="compare-label">A more natural way to say it</div>
+            <p id="ai-better" class="compare-text"></p>
+          </div>
+          <p id="ai-note" class="muted small" hidden></p>
+        </section>
+        <div class="compare">
+          <div class="compare-label" id="yours-label">Your answer</div>
+          <p id="yours" class="compare-text"></p>
+          <div class="compare-label" id="model-label"></div>
+          <p id="model" class="compare-text model"></p>
+          <p id="model-note" class="muted small"></p>
+          <p id="ai-nudge" class="muted small" hidden>Sentences can be translated in many good ways. For a second opinion that accepts any good wording, <button id="ai-nudge-open" class="link" type="button">turn on the AI check</button>.</p>
+        </div>
+        <div id="meanings" class="meanings"></div>
+        <a id="source" class="source" target="_blank" rel="noopener" hidden>Open where you found it</a>
+        <p class="muted small center rate-ask">How did it go?</p>
+        <div class="ratings three">
+          <button class="rate again" type="button" data-rating="missed"><span>Missed it</span><kbd>1</kbd></button>
+          <button class="rate hard" type="button" data-rating="partly"><span>Partly</span><kbd>2</kbd></button>
+          <button class="rate good" type="button" data-rating="right"><span>Got it</span><kbd>3</kbd></button>
+        </div>
+      </div>
+    </section>
+
+    <div id="error" class="error" role="alert" hidden></div>
+
+    <p class="keys muted small">Keys: Enter checks your answer (Shift+Enter starts a new line), 1 to 3 say how it went, L reads the English sentence aloud. Practising here never changes when a word comes back for review.</p>
+  </main>
+
+  <script type="module" src="sentences.js"></script>
+</body>
+</html>
