@@ -25,6 +25,16 @@ describe('Review page', { skip: skipReason }, () => {
   });
   after(() => session?.close());
 
+  test('the rule that lets YouTube clips play is in place', async () => {
+    const page = await session.page('src/review/review.html');
+    const rules = await page.eval(`chrome.declarativeNetRequest.getDynamicRules()`);
+    const extId = await page.eval(`chrome.runtime.id`);
+    const clip = rules.find((rule) => rule.id === 2);
+    assert.equal(clip?.action.requestHeaders[0].value, `https://lingolens.${extId}/`);
+    assert.deepEqual(clip.condition.initiatorDomains, [extId]);
+    await page.close();
+  });
+
   test('shows due words first, then new words, and moves on after an answer', async () => {
     const page = await session.page('src/review/review.html');
     await page.waitFor(`!document.querySelector('#card').hidden`);

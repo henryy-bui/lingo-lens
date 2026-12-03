@@ -31,7 +31,7 @@ describe('Opening PDF links in the reader', { skip: skipReason }, () => {
 
   test('with the setting on, a PDF link opens in the reader with its whole query', async () => {
     await setSettings(popup, { openPdfInReader: true });
-    await popup.waitFor(`chrome.declarativeNetRequest.getDynamicRules().then((rules) => rules.length === 1)`);
+    await popup.waitFor(`chrome.declarativeNetRequest.getDynamicRules().then((rules) => rules.some((rule) => rule.id === 1))`);
     const page = await session.browser.open(`${server.origin}/links.html`);
     await page.waitFor(`document.readyState === 'complete'`);
     await page.eval(`document.querySelector('#pdf').click(), true`);
@@ -76,6 +76,6 @@ describe('Opening PDF links in the reader', { skip: skipReason }, () => {
 
   test('turning the setting off removes the rule', async () => {
     await setSettings(popup, { openPdfInReader: false });
-    await popup.waitFor(`chrome.declarativeNetRequest.getDynamicRules().then((rules) => rules.length === 0)`);
+    await popup.waitFor(`chrome.declarativeNetRequest.getDynamicRules().then((rules) => !rules.some((rule) => rule.id === 1))`);
   });
 });

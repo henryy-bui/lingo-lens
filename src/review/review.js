@@ -16,6 +16,7 @@ import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
 import { buildQueue, describeInterval, isNew, previewIntervals, todayStr } from '../shared/srs.js';
 import { judgeAttempt } from '../shared/speaking.js';
 import { latestClip } from '../shared/clip.js';
+import { createClipPlayer } from '../ui/clip-player.js';
 import { SUGGESTED_RATING, checkAnswer, gapExample, letterHint, maskWord, pickKind } from '../shared/practice.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
@@ -183,7 +184,7 @@ function renderCard() {
       )
     )
   );
-  showClip(latestClip(entry.sources));
+  showClip(latestClip(entry.sources, { origin: location.origin }));
   const source = [...(entry.sources || [])].reverse().find(isWebLink);
   $('card-source').hidden = !source;
   if (source) $('card-source').href = source;
@@ -334,28 +335,21 @@ async function fillIpa(key) {
 
 /* ---------- the video clip ---------- */
 
+const clipPlayer = createClipPlayer({ stage: $('clip-stage'), frame: $('clip-frame') });
+
 /** Shows the button for the card's clip. The player is only loaded when the learner presses it. */
 function showClip(clip) {
   session.clip = clip;
   $('clip').hidden = !clip;
-  $('clip-frame').replaceChildren();
-  $('clip-frame').hidden = true;
+  clipPlayer.reset();
   $('clip-label').textContent = clip ? `Watch the clip at ${clip.label}` : 'Watch the clip';
 }
 
-/** Plays the few seconds around the word, with subtitles. Pressing again plays it from the start. */
+/** Plays the few seconds around the word, with subtitles. Pressing again plays it from the start, in the same player. */
 function playClip() {
   const clip = session.clip;
   if (!clip || !session.revealed) return;
-  const frame = h('iframe', {
-    src: clip.embedUrl,
-    title: `Video clip at ${clip.label}`,
-    allow: 'autoplay; encrypted-media; picture-in-picture',
-    referrerpolicy: 'strict-origin-when-cross-origin',
-    allowfullscreen: '',
-  });
-  $('clip-frame').replaceChildren(frame);
-  $('clip-frame').hidden = false;
+  clipPlayer.play(clip);
   $('clip-label').textContent = 'Play the clip again';
 }
 
@@ -599,18 +593,22 @@ async function renderSync() {
   const el = $('sync');
   const count = outbox?.items?.length || 0;
   el.className = 'sync';
+  // One line, cut short with the whole message on hover, so the header never grows and moves the card.
+  const show = (text, ...extra) => {
+    el.replaceChildren(h('span', { class: 'sync-text' }, text), ...extra.filter(Boolean));
+    el.title = text;
+  };
   if (!count) {
-    el.textContent = store.configured ? 'All changes saved to your sheet' : '';
+    show(store.configured ? 'All changes saved to your sheet' : '');
     return;
   }
   const changes = `${count} ${count === 1 ? 'change' : 'changes'}`;
   if (outbox.error && outbox.error.code !== 'BUSY') {
     el.classList.add('problem');
-    el.textContent = `${changes} waiting. ${outbox.error.message}`;
-    if (outbox.error.code !== 'AUTH') el.append(button('Try again', syncNow));
+    show(`${changes} waiting. ${outbox.error.message}`, outbox.error.code !== 'AUTH' ? button('Try again', syncNow) : null);
   } else {
     el.classList.add('waiting');
-    el.textContent = `Saving ${changes} to your sheet`;
+    show(`Saving ${changes} to your sheet`);
   }
 }
 

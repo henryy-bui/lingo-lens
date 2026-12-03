@@ -32,6 +32,7 @@ import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
 import { addToHistory, pruneHistory } from './shared/progress.js';
 import { buildBackup, mergeHistory, parseBackup, restorableSettings } from './shared/backup.js';
 import { addToErrorLog, errorEntry } from './shared/diagnostics.js';
+import { CLIP_RULE_ID, clipRefererRule } from './shared/clip.js';
 import { entryFromLookup } from './shared/suggest.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
@@ -178,6 +179,18 @@ async function syncPdfRule() {
   }
 }
 
+/**
+ * Lets the review card play the YouTube clip. Without a Referer, YouTube shows "Error 153", and
+ * Chrome sends none from an extension page, so this rule adds one (see clip.js).
+ */
+async function syncClipRule() {
+  try {
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [CLIP_RULE_ID], addRules: [clipRefererRule(chrome.runtime.id)] });
+  } catch (err) {
+    logError('Clip rule', err);
+  }
+}
+
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -303,6 +316,7 @@ async function startup() {
   repairSavedIpaSoon();
   await syncWebScript();
   await syncPdfRule();
+  await syncClipRule();
   await syncUdemyScripts();
   chrome.alarms.create(DAILY_ALARM, { periodInMinutes: 60 });
   await updateSyncAlarm();
