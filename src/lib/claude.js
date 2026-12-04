@@ -1,35 +1,45 @@
 /*
- * Claude, with the learner's own Anthropic API key: the settings and the request shared by the AI
- * features (the AI check in Sentence practice, src/lib/ai-check.js, and Bilingual stories,
- * src/lib/ai-story.js). Every AI feature is off until the learner saves a key.
+ * Claude, with the learner's own key: the settings and the request shared by the AI features (the AI
+ * check in Sentence practice, src/lib/ai-check.js, and Bilingual stories, src/lib/ai-story.js). Every
+ * AI feature is off until the learner saves a key.
+ *
+ * The key comes from one of two services (src/shared/ai-providers.js): Anthropic, or Amazon Bedrock,
+ * which bills an AWS account. Both take the same Messages API request.
  *
  * The key stays in chrome.storage.local on this computer. Only this background worker reads it, and
- * it is sent only to api.anthropic.com. The pages get a status without the key (see getAiStatus).
+ * it is sent only to the chosen service. The pages get a status without the key (see getAiStatus).
  *
  * Plain fetch() is used on purpose: the extension has no build step, so it cannot bundle the
- * @anthropic-ai/sdk package, and each feature makes a single Messages API request.
+ * @anthropic-ai/sdk or @anthropic-ai/bedrock-sdk packages, and each feature makes a single request.
  * API reference: https://platform.claude.com/docs/en/api/messages
  */
+import {
+  ANTHROPIC_MODELS,
+  DEFAULT_PROVIDER,
+  DEFAULT_REGION,
+  apiUrl,
+  cleanKey,
+  isRegion,
+  looksLikeKey,
+  modelOf,
+  modelsFor,
+  originFor,
+  otherBedrockModels,
+  providerOf,
+} from '../shared/ai-providers.js';
+import { readPasted } from '../shared/claude-paste.js';
 
-export const STORAGE_KEY = 'aiCheck'; // { apiKey, model, enabled }; enabled is for the AI check only
+export { cleanKey, looksLikeKey, modelOf };
+
+// { provider, apiKey, model, region (Bedrock only), enabled }; enabled is for the AI check only.
+export const STORAGE_KEY = 'aiCheck';
 export const API_ORIGIN = 'https://api.anthropic.com/*';
-const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
-const COUNT_URL = 'https://api.anthropic.com/v1/messages/count_tokens';
 const API_VERSION = '2026-10-21';
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 const TIMEOUT_MS = 45_000;
 
-/*
- * Claude Opus 5.5 is the default because judging and writing in two languages needs good judgement.
- * The learner can pick a cheaper model. The costs are rough: a short sentence, and a medium story.
- */
-export const AI_MODELS = Object.freeze([
-  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', cost: 'about 1 US cent per answer', storyCost: 'about 5 US cents per story', fallback: true },
-  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', cost: 'about half a US cent per answer', storyCost: 'about 3 US cents per story', fallback: true },
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', cost: 'well under a tenth of a US cent per answer', storyCost: 'well under 1 US cent per story', fallback: false },
-]);
+export const AI_MODELS = ANTHROPIC_MODELS;
 export const DEFAULT_MODEL = AI_MODELS[0].id;
-export const modelOf = (id) => AI_MODELS.find((m) => m.id === id) || AI_MODELS[0];
 
 export class AiError extends Error {
   constructor(code, message) {
@@ -46,41 +56,45 @@ const settingsListeners = new Set();
 export const onSettingsChange = (fn) => settingsListeners.add(fn);
 const settingsChanged = () => settingsListeners.forEach((fn) => fn());
 
+const serviceName = (config) => providerOf(config?.provider).name;
+
 /* ---------- settings ---------- */
 
-/**
- * Removes what often comes along when a key is copied: quotes, the ANTHROPIC_API_KEY= variable name,
- * a "Bearer " prefix, and spaces or line breaks from wrapped text.
- */
-export function cleanKey(value) {
-  return String(value ?? '')
-    .trim()
-    .replace(/^(export\s+)?ANTHROPIC_API_KEY\s*=\s*/i, '')
-    .replace(/^["'`]+|["'`]+$/g, '')
-    .replace(/^bearer\s+/i, '')
-    .replace(/\s+/g, '');
-}
-
-export const looksLikeKey = (key) => /^sk-ant-[A-Za-z0-9_-]{20,}$/.test(String(key || ''));
-
+/** The saved settings, tidied, or null without a key. Settings from before Bedrock count as Anthropic. */
 export async function readConfig() {
   const { [STORAGE_KEY]: config } = await chrome.storage.local.get(STORAGE_KEY);
   if (!config?.apiKey) return null;
-  return { enabled: true, ...config, model: modelOf(config.model).id };
+  const provider = providerOf(config.provider).id;
+  const tidy = { enabled: true, ...config, provider, model: modelOf(config.model, provider).id };
+  if (provider === 'bedrock') tidy.region = isRegion(config.region) ? config.region : DEFAULT_REGION;
+  else delete tidy.region;
+  return tidy;
 }
 
-export const hasPermission = () => chrome.permissions.contains({ origins: [API_ORIGIN] }).catch(() => false);
+export const hasPermission = (config) => chrome.permissions.contains({ origins: [originFor(config || {})] }).catch(() => false);
+
+/**
+ * The settings a feature needs before it sends anything: a key, and Chrome's permission to reach the
+ * service. off: the message when no key is saved (or, with needEnabled, when the AI check is off).
+ */
+export async function requireConfig({ off, needEnabled = false }) {
+  const config = await readConfig();
+  if (!config || (needEnabled && !config.enabled)) throw new AiError('AI_OFF', off);
+  if (!(await hasPermission(config))) throw new AiError('AI_PERMISSION', `Please open the AI settings and save again, so Chrome lets LingoLens reach ${serviceName(config)}.`);
+  return config;
+}
 
 /**
  * What the pages may know. The key itself never leaves this worker, only its last four characters.
- * ready: the AI check runs. canUse: a key is saved and Chrome lets LingoLens reach Anthropic, which is
- * all that Bilingual stories need.
+ * ready: the AI check runs. canUse: a key is saved and Chrome lets LingoLens reach the service, which
+ * is all that Bilingual stories need.
  */
 export async function getAiStatus() {
   const config = await readConfig();
-  const models = AI_MODELS.map(({ id, label, cost, storyCost }) => ({ id, label, cost, storyCost }));
-  if (!config) return { saved: false, ready: false, canUse: false, model: DEFAULT_MODEL, models };
-  const granted = await hasPermission();
+  const provider = providerOf(config?.provider || DEFAULT_PROVIDER);
+  const info = { provider: provider.id, service: provider.name, billedTo: provider.billedTo, models: modelsFor(provider.id).map((m) => ({ ...m })) };
+  if (!config) return { saved: false, ready: false, canUse: false, model: modelsFor(provider.id)[0].id, region: DEFAULT_REGION, ...info };
+  const granted = await hasPermission(config);
   return {
     saved: true,
     enabled: !!config.enabled,
@@ -88,71 +102,121 @@ export async function getAiStatus() {
     canUse: granted,
     needsPermission: !granted,
     model: config.model,
+    region: config.region || DEFAULT_REGION,
     keyEnd: config.apiKey.slice(-4),
-    models,
+    ...info,
   };
 }
 
 /**
- * Saves the settings. A new key is tried first with the free token counting request, so a mistyped
- * key is caught here and not on the learner's first request. access: the page asked Chrome for the
- * permission to reach Anthropic, which must then be there.
+ * Saves the settings. A new key (or, for Bedrock, a new region or model) is tried first, so a mistake
+ * is caught here and not on the learner's first request. access: the page asked Chrome for the
+ * permission to reach the service, which must then be there. A key is kept only for its own service.
  */
-export async function saveAiConfig({ apiKey, model, enabled, access = false } = {}) {
+export async function saveAiConfig({ provider, apiKey, model, region, enabled, access = false } = {}) {
   const current = (await readConfig()) || {};
+  const service = providerOf(provider || current.provider).id;
+  const same = service === (current.provider || service);
   const typed = cleanKey(apiKey);
   const next = {
-    apiKey: typed || current.apiKey || '',
-    model: modelOf(model || current.model).id,
+    provider: service,
+    apiKey: typed || (same ? current.apiKey : '') || '',
+    model: modelOf(model || (same ? current.model : ''), service).id,
     enabled: enabled ?? current.enabled ?? true,
   };
-  if (!next.apiKey) throw new AiError('NO_KEY', 'Please paste your Anthropic API key.');
-  if (typed && !looksLikeKey(typed)) throw new AiError('BAD_KEY', 'This does not look like an Anthropic API key. Keys start with sk-ant- and are about a hundred characters long.');
-  const changed = typed && typed !== current.apiKey;
-  if ((next.enabled || changed || access) && !(await hasPermission())) throw new AiError('AI_PERMISSION', 'Chrome did not allow LingoLens to reach Anthropic. Please save again and choose Allow.');
-  if (changed) await tryKey(next);
+  if (service === 'bedrock') next.region = region || (same ? current.region : '') || DEFAULT_REGION;
+  const name = providerOf(service).name;
+
+  if (!next.apiKey) throw new AiError('NO_KEY', `Please paste your ${providerOf(service).keyLabel}.`);
+  if (service === 'bedrock' && !isRegion(next.region)) throw new AiError('BAD_REGION', 'Please choose the AWS region for Amazon Bedrock.');
+  if (typed && !looksLikeKey(typed, service)) {
+    throw new AiError(
+      'BAD_KEY',
+      service === 'bedrock'
+        ? typed.startsWith('sk-ant-')
+          ? 'This is an Anthropic API key. Choose Anthropic as the service, or paste an Amazon Bedrock API key.'
+          : 'This does not look like an Amazon Bedrock API key. Please copy the whole key from the Amazon Bedrock console.'
+        : 'This does not look like an Anthropic API key. Keys start with sk-ant- and are about a hundred characters long.'
+    );
+  }
+
+  const keyChanged = !!typed && typed !== current.apiKey;
+  const moved = !same || (service === 'bedrock' && next.region !== current.region);
+  if ((next.enabled || keyChanged || moved || access) && !(await hasPermission(next))) throw new AiError('AI_PERMISSION', `Chrome did not allow LingoLens to reach ${name}. Please save again and choose Allow.`);
+  // Amazon Bedrock opens each model to an account separately, so a new model is tried there too.
+  if (keyChanged || moved || (service === 'bedrock' && next.model !== current.model)) await tryKey(next);
+
   await chrome.storage.local.set({ [STORAGE_KEY]: next });
   settingsChanged();
+  // The permission for the service that is no longer used is given back.
+  if (current.apiKey && originFor(current) !== originFor(next)) await chrome.permissions.remove({ origins: [originFor(current)] }).catch(() => {});
   return getAiStatus();
 }
 
 export async function removeAiConfig() {
+  const current = await readConfig();
   await chrome.storage.local.remove(STORAGE_KEY);
   settingsChanged();
   // The permission was asked for only for the AI features, so it is given back too.
-  await chrome.permissions.remove({ origins: [API_ORIGIN] }).catch(() => {});
+  await chrome.permissions.remove({ origins: [originFor(current || {})] }).catch(() => {});
   return getAiStatus();
 }
 
 /* ---------- the request ---------- */
 
 /**
- * A Messages API request that asks for JSON in the given schema: { url, init }.
- * effort: low for short, well defined tasks, which keeps them quick and cheap.
+ * A Messages API request: { url, init }. With schema, Claude answers in JSON of that shape.
+ * effort: low for short, well defined tasks, which keeps them quick and cheap. model: another model
+ * of the same service (the Bedrock fallback), instead of the saved one.
  */
-export function messagesRequest(config, { system, user, schema, effort = 'low', maxTokens = 16000 }) {
-  const model = modelOf(config.model);
+export function messagesRequest(config, { system, user, schema, effort = 'low', maxTokens = 16000, model } = {}) {
+  const provider = providerOf(config.provider).id;
+  const info = modelOf(model || config.model, provider);
   const body = {
-    model: model.id,
+    model: info.id,
     max_tokens: maxTokens,
-    output_config: { effort, format: { type: 'json_schema', schema } },
+    output_config: schema ? { effort, format: { type: 'json_schema', schema } } : { effort },
     system,
     messages: [{ role: 'user', content: user }],
   };
-  const headers = {
-    'content-type': 'application/json',
-    'anthropic-version': API_VERSION,
-    'x-api-key': config.apiKey,
+  const headers = { 'content-type': 'application/json', 'anthropic-version': API_VERSION };
+  if (provider === 'bedrock') {
+    // An Amazon Bedrock API key is a bearer token, so the request needs no AWS signature.
+    headers.authorization = `Bearer ${config.apiKey}`;
+  } else {
+    headers['x-api-key'] = config.apiKey;
     // Needed for requests that come from a browser, which includes an extension's worker.
-    'anthropic-dangerous-direct-browser-access': 'true',
-  };
-  if (model.fallback) {
-    // If the model declines, the API asks the model Anthropic recommends instead, in the same request.
-    body.fallbacks = 'default';
-    headers['anthropic-beta'] = FALLBACK_BETA;
+    headers['anthropic-dangerous-direct-browser-access'] = 'true';
+    if (info.fallback) {
+      // If the model declines, the API asks the model Anthropic recommends instead, in the same request.
+      body.fallbacks = 'default';
+      headers['anthropic-beta'] = FALLBACK_BETA;
+    }
   }
-  return { url: MESSAGES_URL, init: { method: 'POST', headers, body: JSON.stringify(body) } };
+  return { url: apiUrl(config, 'messages'), init: { method: 'POST', headers, body: JSON.stringify(body) } };
 }
+
+/**
+ * Sends a request built from options (see messagesRequest) and returns Claude's answer. Amazon
+ * Bedrock has no server side fallback, so when a Bedrock model declines, the same request goes once to
+ * the model Anthropic suggests instead (answer.servedBy names it). If that fails too, the first
+ * answer stands and readJson explains it.
+ */
+export async function ask(config, options, timeoutMs = TIMEOUT_MS) {
+  const { url, init } = messagesRequest(config, options);
+  const answer = await post(url, init, timeoutMs, config);
+  const fallback = providerOf(config.provider).id === 'bedrock' && answer?.stop_reason === 'refusal' ? modelOf(config.model, 'bedrock').fallbackModel : '';
+  if (!fallback) return answer;
+  try {
+    const retry = messagesRequest(config, { ...options, model: fallback });
+    return { ...(await post(retry.url, retry.init, timeoutMs, config)), servedBy: fallback };
+  } catch {
+    return answer;
+  }
+}
+
+/** The name of the model that wrote the answer. */
+export const answeredBy = (config, answer) => modelOf(answer?.servedBy || config.model, providerOf(config.provider).id).label;
 
 /** The JSON in Claude's answer. refused: the message to show when Claude declines. */
 export function readJson(data, { refused = 'Claude could not do this. Please try again.' } = {}) {
@@ -166,7 +230,18 @@ export function readJson(data, { refused = 'Claude could not do this. Please try
   }
 }
 
-export function describeHttpError(status, message) {
+/** The JSON in a reply the learner pasted from their own Claude chat (see claude-paste.js). */
+export function readPastedJson(text) {
+  try {
+    return readPasted(text);
+  } catch (err) {
+    throw new AiError('AI_PASTE', err.message);
+  }
+}
+
+/** A clear message for an error from the service. config: the settings used (Anthropic if left out). */
+export function describeHttpError(status, message, config = {}) {
+  if (providerOf(config.provider).id === 'bedrock') return describeBedrockError(status, message, config);
   const said = message ? ` Anthropic said: "${message}"` : '';
   if (status === 401) return new AiError('AI_AUTH', `Anthropic did not accept this API key (error 401). Please check the key in the AI settings, or make a new one in the Claude Console.${said}`);
   if (status === 403) return new AiError('AI_FORBIDDEN', `Anthropic accepted the key but refused the request (error 403). The key may not be allowed to use this model.${said}`);
@@ -177,36 +252,88 @@ export function describeHttpError(status, message) {
   return new AiError('AI_API', `Anthropic returned an error (${status}).${said}`);
 }
 
+function describeBedrockError(status, message, config) {
+  const said = message ? ` Amazon Bedrock said: "${message}"` : '';
+  const region = config.region || DEFAULT_REGION;
+  const model = modelOf(config.model, 'bedrock');
+  if (status === 401) {
+    return new AiError(
+      'AI_AUTH',
+      `Amazon Bedrock did not accept this API key (error 401). The key may have expired (short term keys last at most 12 hours), or it may be a short term key made in another region: those work only where they were made, and this request went to ${region}.${said}`
+    );
+  }
+  if (status === 403 && /not available for this account|access to (the|this) model|don't have access|do not have access|model access/i.test(message)) {
+    return new AiError(
+      'AI_MODEL_ACCESS',
+      `Your key works, but Amazon Bedrock does not let your AWS account use ${model.label}. AWS decides which Claude models each account may use. Please choose another model in the AI settings, such as ${otherBedrockModels(model.id).join(' or ')}, or see which models your account can use in the Amazon Bedrock console.${said}`
+    );
+  }
+  if (status === 403) {
+    return new AiError(
+      'AI_FORBIDDEN',
+      `Amazon Bedrock accepted the key but refused the request (error 403). Please check that the IAM user behind the key is allowed bedrock-mantle:CallWithBearerToken and bedrock-mantle:CreateInference.${said}`
+    );
+  }
+  if (status === 404 || (status === 400 && /model/i.test(message))) {
+    return new AiError('AI_MODEL', `${model.label} is not available to your AWS account in ${region}. Please choose another model or region in the AI settings.${said}`);
+  }
+  if (status === 429) return new AiError('AI_BUSY', 'Amazon Bedrock is receiving too many requests right now. Please try again in a moment.');
+  if (status >= 500) return new AiError('AI_BUSY', 'Amazon Bedrock is busy right now. Please try again in a moment.');
+  return new AiError('AI_API', `Amazon Bedrock returned an error (${status}).${said}`);
+}
+
+/** Anthropic and AWS put the reason in different places of an error answer. */
 async function readErrorMessage(res) {
+  let message = '';
   try {
     const text = await res.text();
     try {
-      return clean(JSON.parse(text)?.error?.message, 300);
+      const data = JSON.parse(text);
+      message = data?.error?.message || data?.message || data?.Message || '';
     } catch {
-      return clean(text, 300);
+      message = text;
     }
   } catch {
-    return '';
+    /* no body */
   }
+  message = clean(message, 300);
+  const type = clean(res.headers?.get?.('x-amzn-errortype')?.split(':')[0], 80);
+  if (type && !message.includes(type)) message = message ? `${type}: ${message}` : type;
+  return message;
 }
 
-export async function post(url, init, timeoutMs = TIMEOUT_MS) {
+export async function post(url, init, timeoutMs = TIMEOUT_MS, config = {}) {
   let res;
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     if (err?.name === 'TimeoutError') throw new AiError('AI_TIMEOUT', 'Claude took too long to answer. Please try again.');
-    throw new AiError('AI_OFFLINE', 'LingoLens could not reach Anthropic. Please check your internet connection.');
+    throw new AiError(
+      'AI_OFFLINE',
+      providerOf(config.provider).id === 'bedrock'
+        ? 'LingoLens could not reach Amazon Bedrock. Please check your internet connection and the region in the AI settings.'
+        : 'LingoLens could not reach Anthropic. Please check your internet connection.'
+    );
   }
-  if (!res.ok) throw describeHttpError(res.status, await readErrorMessage(res));
+  if (!res.ok) throw describeHttpError(res.status, await readErrorMessage(res), config);
   return res.json();
 }
 
-/* Counting tokens is free, so it checks the key and the model without costing the learner anything. */
+/**
+ * Checks the key before it is saved. With Anthropic, counting tokens is free and checks the key and
+ * the model. With Amazon Bedrock, a tiny request (a few tokens, a tiny fraction of a cent) also shows
+ * whether the account may use the model in that region.
+ */
 async function tryKey(config) {
-  const { init } = messagesRequest(config, { system: 'Reply with OK.', user: 'Hello.', schema: { type: 'object' } });
+  if (config.provider === 'bedrock') {
+    const { url, init } = messagesRequest(config, { system: 'Reply with OK.', user: 'Hello.', maxTokens: 16 });
+    await post(url, init, TIMEOUT_MS, config);
+    return;
+  }
+  const { init } = messagesRequest(config, { system: 'Reply with OK.', user: 'Hello.' });
   const { model, system, messages } = JSON.parse(init.body);
   const headers = { ...init.headers };
   delete headers['anthropic-beta'];
-  await post(COUNT_URL, { ...init, headers, body: JSON.stringify({ model, system, messages }) });
+  await post(apiUrl(config, 'messages/count_tokens'), { ...init, headers, body: JSON.stringify({ model, system, messages }) }, TIMEOUT_MS, config);
 }
+

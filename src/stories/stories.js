@@ -1,8 +1,9 @@
 /*
  * Bilingual stories page.
  *
- *   Library  write a new story with some saved words (Claude, with the learner's own API key), and
- *            open the stories written before, which are kept on this computer
+ *   Library  write a new story with some saved words (Claude, with the learner's own API key, or in
+ *            the learner's own Claude chat by copy and paste), and open the stories written
+ *            before, which are kept on this computer
  *   Reader   one story, each English sentence with its translation: side by side, or one language
  *            first with the other a click away. Saved words are marked, new words can be saved,
  *            and any words can be selected and saved with their sentence as the example.
@@ -14,6 +15,7 @@ import '../shared/common.js';
 import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { createSaveForm, speak } from '../ui/save-form.js';
+import { createPastePanel } from '../ui/claude-paste.js';
 import { createAiSettings } from '../ui/ai-settings.js';
 import { todayStr } from '../shared/srs.js';
 import { hash, languageName } from '../shared/sentence-practice.js';
@@ -40,7 +42,7 @@ const { normalizeTerm } = globalThis.LV;
 const LIBRARY_KEY = 'stories';
 const PREFS_KEY = 'storyPrefs'; // { kind, level, length, lang, mode }
 const LANGUAGE_CHOICES = ['vi', 'ja', 'ko', 'zh-CN', 'th', 'id', 'es', 'fr', 'de', 'pt'];
-const FIXABLE = new Set(['AI_OFF', 'AI_AUTH', 'AI_FORBIDDEN', 'AI_MODEL', 'AI_PERMISSION', 'AI_BILLING']);
+const FIXABLE = new Set(['AI_OFF', 'AI_AUTH', 'AI_FORBIDDEN', 'AI_MODEL', 'AI_MODEL_ACCESS', 'AI_PERMISSION', 'AI_BILLING']);
 
 let stories = [];
 let prefs = { kind: 'story', level: 'B1', length: 'medium', lang: '', mode: 'both' };
@@ -86,10 +88,11 @@ function showWriteNote() {
   const model = (ai.models || []).find((m) => m.id === ai.model);
   if (!ai.saved || !ai.canUse) {
     $('write').textContent = 'Set up AI to write stories';
-    note.textContent = 'Stories are written by Claude with your own Anthropic API key. Nothing is sent until you add a key and ask for a story.';
+    note.textContent = 'Stories are written by Claude with your own API key, from Anthropic or Amazon Bedrock. Nothing is sent until you add a key and ask for a story. Without a key, you can ask Claude in your own chat, below.';
   } else {
     $('write').textContent = 'Write my story';
-    note.textContent = model ? `Written by ${model.label}, ${model.storyCost}, charged to your Anthropic account.` : '';
+    const cost = model?.storyCost ? `, ${model.storyCost},` : ` in ${ai.service},`;
+    note.textContent = model ? `Written by ${model.label}${cost} charged to ${ai.billedTo}.` : '';
   }
 }
 
@@ -186,13 +189,9 @@ function showBuilder() {
   $('saved-words').replaceChildren(...[...store.byKey.values()].map((e) => h('option', { value: e.word })));
 }
 
-async function write() {
-  if (writing) return;
-  if (!ai.saved || !ai.canUse) {
-    aiSettings.open();
-    return;
-  }
-  const input = {
+/** The story the learner asks for, from the form (see storyRequest in ai-story.js). */
+function storyInput() {
+  return {
     lang: $('lang').value,
     kind: $('kind').value,
     level: $('level').value,
@@ -203,16 +202,29 @@ async function write() {
       return { key, word: entry.word || key, type: entry.type || '', meaning: entry.meaning || '' };
     }),
   };
+}
+
+/** A new story is in the library: open it. */
+function openNewStory(story) {
+  stories = [story, ...stories.filter((s) => s.id !== story.id)];
+  $('topic').value = '';
+  seed += 1;
+  location.hash = `read=${story.id}`;
+}
+
+async function write() {
+  if (writing) return;
+  if (!ai.saved || !ai.canUse) {
+    aiSettings.open();
+    return;
+  }
+  const input = storyInput();
   writing = true;
   $('write').disabled = true;
   $('writing').hidden = false;
   $('write-error').hidden = true;
   try {
-    const story = await send('AI_STORY', { input });
-    stories = [story, ...stories.filter((s) => s.id !== story.id)];
-    $('topic').value = '';
-    seed += 1;
-    location.hash = `read=${story.id}`;
+    openNewStory(await send('AI_STORY', { input }));
   } catch (err) {
     const box = $('write-error');
     box.replaceChildren(`${err.message} `, FIXABLE.has(err.code) ? h('button', { class: 'link', type: 'button', onclick: () => aiSettings.open() }, 'Open the AI settings') : null);
@@ -223,6 +235,29 @@ async function write() {
     $('write').disabled = !picked.length;
   }
 }
+
+/* The story asked for in the learner's own Claude chat. The request is kept as it was copied, so
+ * the story is listed with the words it was written for, even if the form changed meanwhile. */
+let pasteInput = null;
+const paste = createPastePanel({
+  id: 'paste-story-panel',
+  readLabel: 'Add the story',
+  getPrompt: async () => {
+    const input = storyInput();
+    const prompt = await send('AI_STORY_PROMPT', { input });
+    pasteInput = input;
+    return prompt;
+  },
+  onReply: async (reply) => {
+    if (!pasteInput) throw new Error('Please copy the request first, so LingoLens knows which words the story is for.');
+    const story = await send('AI_STORY_PASTE', { input: pasteInput, reply });
+    pasteInput = null;
+    $('paste-story').open = false;
+    paste.reset();
+    openNewStory(story);
+  },
+});
+$('paste-story-slot').replaceWith(paste.el);
 
 /* ---------- reading a story ---------- */
 

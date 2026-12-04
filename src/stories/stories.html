@@ -15,7 +15,7 @@
     <img src="../../icons/icon-32.png" width="26" height="26" alt="">
     <h1>Bilingual stories</h1>
     <span class="spacer"></span>
-    <button id="ai-settings" class="ai-switch" type="button" title="Your Anthropic API key and the model Claude uses">AI settings</button>
+    <button id="ai-settings" class="ai-switch" type="button" title="Your API key (Anthropic or Amazon Bedrock) and the model Claude uses">AI settings</button>
     <a class="top-link" href="../sentences/sentences.html">Sentence practice</a>
     <a class="top-link" href="../review/review.html">Review</a>
   </header>
@@ -59,6 +59,14 @@
           </div>
           <p id="writing" class="writing" role="status" hidden><span class="clip-spinner" aria-hidden="true"></span>Claude is writing your story. This usually takes 20 to 60 seconds, and the story is kept even if you close this page.</p>
           <div id="write-error" class="error" role="alert" hidden></div>
+          <!-- The free way without an API key: ask Claude in the learner's own chat (src/ui/claude-paste.js) -->
+          <details id="paste-story" class="ai-paste">
+            <summary>Ask Claude in your own chat instead, free with your Claude plan</summary>
+            <div class="ai-paste-body">
+              <p class="muted small">The request holds the words, kind, level, length and topic chosen above. If you change them, please copy the request again.</p>
+              <div id="paste-story-slot"></div>
+            </div>
+          </details>
         </div>
       </section>
 

@@ -42,7 +42,7 @@ const {
   wordCount,
   wordsInStory,
 } = await import('../src/shared/stories.js');
-const { STORY_SCHEMA, storyRequest, storySystemPrompt, storyUserPrompt, writeStory } = await import('../src/lib/ai-story.js');
+const { STORY_SCHEMA, savePastedStory, storyPrompt, storyRequest, storySystemPrompt, storyUserPrompt, writeStory } = await import('../src/lib/ai-story.js');
 const { buildTermIndex } = globalThis.LV;
 
 const KEY = `sk-ant-api03-${'k'.repeat(40)}abcd`;
@@ -196,5 +196,31 @@ describe('asking Claude for a story', () => {
     reply = () => ({ status: 200, body: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ paragraphs: [] }) }] } });
     await assert.rejects(writeStory(input), { code: 'AI_FORMAT' });
     assert.equal(local.stories, undefined);
+  });
+});
+
+describe('a story from the learner\'s own Claude chat, without a key', () => {
+  const input = { lang: 'vi', kind: 'story', level: 'B1', length: 'short', topic: 'health', words: [{ key: 'give up', word: 'give up', meaning: 'từ bỏ' }] };
+
+  test('the request holds the same instructions, the words and the JSON shape, and sends nothing', () => {
+    const prompt = storyPrompt(input);
+    const request = storyRequest(input);
+    assert.ok(prompt.startsWith(storySystemPrompt(request)));
+    assert.ok(prompt.includes(storyUserPrompt(request)));
+    assert.ok(prompt.endsWith(JSON.stringify(STORY_SCHEMA)));
+    assert.throws(() => storyPrompt({ ...input, words: [] }), { code: 'AI_EMPTY' });
+    assert.equal(requests.length, 0);
+  });
+
+  test('the pasted story is kept in the library, and a reply that is not a story is explained', async () => {
+    await assert.rejects(savePastedStory(input, JSON.stringify({ verdict: 'right' })), { code: 'AI_PASTE', message: /story for this request/ });
+    await assert.rejects(savePastedStory(input, 'I would love to write that story!'), { code: 'AI_PASTE' });
+    assert.equal(local.stories, undefined);
+    const story = await savePastedStory(input, `\`\`\`json\n${JSON.stringify(RAW)}\n\`\`\``);
+    assert.equal(story.model, 'Claude in your own chat');
+    assert.equal(story.title.en, 'The Last Cigarette');
+    assert.deepEqual(story.words, ['give up']);
+    assert.deepEqual(local.stories.map((s) => s.id), [story.id]);
+    assert.equal(requests.length, 0, 'nothing is sent, and no key is needed');
   });
 });

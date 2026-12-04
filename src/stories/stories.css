@@ -26,6 +26,7 @@
 .option.wide .text-input { width: 100%; }
 .write-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .write-row p { margin: 0; flex: 1; min-width: 220px; }
+.builder .ai-paste { margin-top: 16px; }
 .writing { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; padding: 10px 14px; border-radius: 10px; background: #eef2ff; color: #312e81; }
 .writing .clip-spinner, .story .clip-spinner { flex-shrink: 0; width: 16px; height: 16px; border-color: #c7d2fe; border-top-color: var(--accent); }
 #write-error { margin-top: 12px; }

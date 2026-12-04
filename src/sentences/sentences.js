@@ -13,15 +13,16 @@
  * The sentences are translated by the background worker (Google Translate), once per sentence and
  * language, and kept in a small cache so a sentence is not sent twice.
  *
- * The AI check is optional and off until the learner saves their own Anthropic API key. When it is on,
- * Claude also reviews each answer (src/lib/ai-check.js): any good wording counts, real mistakes are
- * pointed out and a more natural version is suggested. The free checks always run first, so the
+ * The AI check is optional and off until the learner saves their own key (from Anthropic or Amazon
+ * Bedrock). When it is on, Claude also reviews each answer (src/lib/ai-check.js): any good wording
+ * counts, real mistakes are pointed out and a more natural version is suggested. The free checks always run first, so the
  * learner sees them at once and keeps them when the AI check is off or cannot answer.
  */
 import '../ui/report-errors.js';
 import '../shared/common.js';
 import { h, send } from '../ui/dom.js';
 import { createAiSettings } from '../ui/ai-settings.js';
+import { createPastePanel } from '../ui/claude-paste.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { speak } from '../ui/save-form.js';
 import { todayStr } from '../shared/srs.js';
@@ -60,7 +61,7 @@ const round = {
 let saved = { stats: {}, direction: 'both' };
 let ai = { saved: false, ready: false, models: [] }; // AI status from the background worker, never the key
 let aiRun = 0; // the AI check on screen, so a late answer for an earlier sentence is ignored
-let nudged = false; // the "turn on the AI check" line is shown once per visit
+let pasteFor = null; // { item, answer, target } of the answer on screen, for "Ask Claude in your own chat"
 
 /* ---------- small helpers ---------- */
 
@@ -230,6 +231,7 @@ function showItem() {
   $('answer-form').hidden = false;
   $('feedback').hidden = true;
   $('ai-review').hidden = true;
+  closePaste();
   aiRun += 1;
   showOnly('card');
   answer.focus();
@@ -365,11 +367,12 @@ function check({ gaveUp = false } = {}) {
   document.querySelector(`.rate[data-rating="${suggested}"]`)?.focus();
 
   $('ai-review').hidden = true;
-  $('ai-nudge').hidden = true;
+  closePaste();
   if (answer && ai.ready) reviewWithAi(item, answer, target);
-  else if (answer && !ai.saved && !nudged) {
-    nudged = true;
-    $('ai-nudge').hidden = false;
+  else if (answer) {
+    // Without the AI check, the learner can still ask Claude in their own chat.
+    pasteFor = { item, answer, target };
+    $('ai-paste').hidden = false;
   }
 }
 
@@ -405,10 +408,21 @@ function markMistakes(answer, mistakes) {
   return out;
 }
 
+/** What the background worker needs to check one answer (see checkTranslation in ai-check.js). */
+function aiInput(item, answer, target) {
+  return {
+    direction: item.direction,
+    lang: lang(),
+    text: item.text,
+    translation: item.translation,
+    answer,
+    word: { word: target.word || target.key, type: target.type || '', meaning: target.meaning || '' },
+  };
+}
+
 async function reviewWithAi(item, answer, target) {
   const run = aiRun;
   const box = $('ai-review');
-  const toMine = item.direction === 'to-mine';
   box.className = 'ai-review';
   box.hidden = false;
   $('ai-verdict').className = 'ai-verdict';
@@ -419,20 +433,11 @@ async function reviewWithAi(item, answer, target) {
 
   let result;
   try {
-    result = await send('AI_CHECK', {
-      input: {
-        direction: item.direction,
-        lang: lang(),
-        text: item.text,
-        translation: item.translation,
-        answer,
-        word: { word: target.word || target.key, type: target.type || '', meaning: target.meaning || '' },
-      },
-    });
+    result = await send('AI_CHECK', { input: aiInput(item, answer, target) });
   } catch (err) {
     if (run !== aiRun) return;
     box.className = 'ai-review problem';
-    const fixable = ['AI_AUTH', 'AI_FORBIDDEN', 'AI_MODEL', 'AI_PERMISSION', 'AI_OFF', 'AI_BILLING'].includes(err.code);
+    const fixable = ['AI_AUTH', 'AI_FORBIDDEN', 'AI_MODEL', 'AI_MODEL_ACCESS', 'AI_PERMISSION', 'AI_OFF', 'AI_BILLING'].includes(err.code);
     $('ai-status').replaceChildren(
       `${err.message} `,
       fixable ? h('button', { class: 'link', type: 'button', onclick: openAiSettings }, 'Open AI check settings') : h('button', { class: 'link', type: 'button', onclick: () => reviewWithAi(item, answer, target) }, 'Try again')
@@ -440,7 +445,14 @@ async function reviewWithAi(item, answer, target) {
     return;
   }
   if (run !== aiRun) return;
+  showAiReview(item, answer, target, result);
+}
 
+/** Claude's review of the answer on screen, from the AI check or from the learner's own chat. */
+function showAiReview(item, answer, target, result) {
+  const toMine = item.direction === 'to-mine';
+  $('ai-review').className = 'ai-review';
+  $('ai-review').hidden = false;
   $('ai-status').hidden = true;
   $('ai-verdict').className = `ai-verdict ${result.verdict}`;
   $('ai-verdict').textContent = AI_VERDICT[result.verdict];
@@ -487,9 +499,38 @@ const aiSettings = createAiSettings({
   onChange: (status) => {
     ai = status;
     showAiSwitch();
+    $('ai-nudge-open').textContent = ai.saved ? 'turn the AI check on' : 'add an API key';
   },
 });
 const openAiSettings = () => aiSettings.open();
+
+/* ---------- Ask Claude in your own chat, without the AI check ---------- */
+
+const paste = createPastePanel({
+  id: 'ai-paste-panel',
+  readLabel: 'Show the review',
+  getPrompt: () => {
+    if (!pasteFor) throw new Error('Please check an answer first.');
+    const { item, answer, target } = pasteFor;
+    return send('AI_CHECK_PROMPT', { input: aiInput(item, answer, target) });
+  },
+  onReply: async (reply) => {
+    if (!pasteFor) throw new Error('Please check an answer first.');
+    const { item, answer, target } = pasteFor;
+    const result = await send('AI_CHECK_PASTE', { input: aiInput(item, answer, target), reply });
+    if (current() !== item || !round.checked) return;
+    showAiReview(item, answer, target, result);
+    $('ai-paste').open = false;
+  },
+});
+$('ai-paste-slot').replaceWith(paste.el);
+
+function closePaste() {
+  pasteFor = null;
+  paste.reset();
+  $('ai-paste').open = false;
+  $('ai-paste').hidden = true;
+}
 
 async function rate(rating) {
   const item = current();

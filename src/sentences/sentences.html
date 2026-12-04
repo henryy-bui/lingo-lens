@@ -23,7 +23,7 @@
         <option value="to-english">My language to English</option>
       </select>
     </label>
-    <button id="ai-settings" class="ai-switch" type="button" title="Let Claude check your answers, with your own Anthropic API key">AI check: Off</button>
+    <button id="ai-settings" class="ai-switch" type="button" title="Let Claude check your answers, with your own key from Anthropic or Amazon Bedrock">AI check: Off</button>
     <a class="top-link" href="../stories/stories.html">Stories</a>
     <a class="top-link" href="../review/review.html">Review</a>
     <a class="top-link" href="../progress/progress.html">My progress</a>
@@ -88,8 +88,15 @@
           <div class="compare-label" id="model-label"></div>
           <p id="model" class="compare-text model"></p>
           <p id="model-note" class="muted small"></p>
-          <p id="ai-nudge" class="muted small" hidden>Sentences can be translated in many good ways. For a second opinion that accepts any good wording, <button id="ai-nudge-open" class="link" type="button">turn on the AI check</button>.</p>
         </div>
+        <!-- Without the AI check: ask Claude in the learner's own chat (src/ui/claude-paste.js) -->
+        <details id="ai-paste" class="ai-paste" hidden>
+          <summary>Ask Claude for a second opinion, free in your own Claude chat</summary>
+          <div class="ai-paste-body">
+            <p class="muted small">Sentences can be translated in many good ways, and Claude accepts any good wording. To skip these steps, <button id="ai-nudge-open" class="link" type="button">add an API key</button> and Claude checks every answer by itself.</p>
+            <div id="ai-paste-slot"></div>
+          </div>
+        </details>
         <div id="meanings" class="meanings"></div>
         <a id="source" class="source" target="_blank" rel="noopener" hidden>Open where you found it</a>
         <p class="muted small center rate-ask">How did it go?</p>

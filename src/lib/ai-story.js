@@ -1,5 +1,6 @@
 /*
- * Bilingual stories, written by Claude with the learner's own Anthropic API key (see claude.js).
+ * Bilingual stories, written by Claude with the learner's own key, from Anthropic or Amazon Bedrock
+ * (see claude.js).
  *
  * The learner picks some of their saved words, a kind of text (a short story, a conversation or a
  * story from history), a level, a length and an optional topic. Claude writes the text around those
@@ -9,11 +10,15 @@
  *
  * The story is added to the library here in the background worker, so it is kept even if the
  * learner closes the page while Claude is still writing.
+ *
+ * Without a key, the learner can copy the same request into their own Claude chat and paste the
+ * reply back (storyPrompt and savePastedStory, see claude-paste.js).
  */
 import '../shared/common.js';
 import { languageName } from '../shared/sentence-practice.js';
 import { MAX_WORDS_PER_STORY, STORY_KINDS, STORY_LEVELS, addStory, lengthOf, makeStory, normalizeStory } from '../shared/stories.js';
-import { AiError, clean, hasPermission, messagesRequest, modelOf, post, readConfig, readJson } from './claude.js';
+import { OWN_CHAT, pastePrompt } from '../shared/claude-paste.js';
+import { AiError, answeredBy, ask, clean, readJson, readPastedJson, requireConfig } from './claude.js';
 
 export const LIBRARY_KEY = 'stories';
 const STORY_TIMEOUT_MS = 180_000; // a long story in two languages takes Claude a while to write
@@ -109,22 +114,37 @@ export function storyRequest(input = {}) {
   };
 }
 
-/** Asks Claude for a story, keeps it in the library and returns it. */
-export async function writeStory(input) {
-  const request = storyRequest(input);
-  const config = await readConfig();
-  if (!config) throw new AiError('AI_OFF', 'Stories are written by Claude with your own Anthropic API key. Please add your key in the AI settings first.');
-  if (!(await hasPermission())) throw new AiError('AI_PERMISSION', 'Please open the AI settings and save again, so Chrome lets LingoLens reach Anthropic.');
-  const { url, init } = messagesRequest(config, { system: storySystemPrompt(request), user: storyUserPrompt(request), schema: STORY_SCHEMA, maxTokens: 16000 });
-  const answer = readJson(await post(url, init, STORY_TIMEOUT_MS), { refused: 'Claude could not write this story. Please try other words or another topic.' });
+/** Claude's JSON answer as a story in the library. Returns the story. */
+async function keepStory(request, answer, model, problem = 'AI_FORMAT') {
   let written;
   try {
     written = normalizeStory(answer);
   } catch (err) {
-    throw new AiError('AI_FORMAT', err.message);
+    throw new AiError(problem, problem === 'AI_PASTE' ? 'This reply does not look like a story for this request. Please copy the request again, paste it into a new Claude chat, and paste the whole reply here.' : err.message);
   }
-  const story = makeStory(request, written, { model: modelOf(config.model).label });
+  const story = makeStory(request, written, { model });
   const { [LIBRARY_KEY]: stories } = await chrome.storage.local.get(LIBRARY_KEY);
   await chrome.storage.local.set({ [LIBRARY_KEY]: addStory(stories, story) });
   return story;
+}
+
+/** Asks Claude for a story, keeps it in the library and returns it. */
+export async function writeStory(input) {
+  const request = storyRequest(input);
+  const config = await requireConfig({ off: 'Stories are written by Claude with your own API key, from Anthropic or Amazon Bedrock. Please add your key in the AI settings first.' });
+  const data = await ask(config, { system: storySystemPrompt(request), user: storyUserPrompt(request), schema: STORY_SCHEMA, maxTokens: 16000 }, STORY_TIMEOUT_MS);
+  const answer = readJson(data, { refused: 'Claude could not write this story. Please try other words or another topic.' });
+  return keepStory(request, answer, answeredBy(config, data));
+}
+
+/** The story request as one message to paste into the learner's own Claude chat. input: as for writeStory. */
+export function storyPrompt(input) {
+  const request = storyRequest(input);
+  return pastePrompt({ system: storySystemPrompt(request), user: storyUserPrompt(request), schema: STORY_SCHEMA });
+}
+
+/** Keeps the story the learner pasted from their own Claude chat, like writeStory, and returns it. */
+export async function savePastedStory(input, reply) {
+  const request = storyRequest(input);
+  return keepStory(request, readPastedJson(reply), OWN_CHAT, 'AI_PASTE');
 }

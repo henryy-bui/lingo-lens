@@ -10,6 +10,7 @@ import { seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
  */
 const GOOD_KEY = `sk-ant-api03-${'g'.repeat(40)}good`;
 const BAD_KEY = `sk-ant-api03-${'b'.repeat(40)}bad1`;
+const BEDROCK_KEY = `ABSK${'R'.repeat(60)}aws1`;
 
 const WORDS = [
   { key: 'high leverage', word: 'high leverage', type: 'collocation', meaning: 'hiệu quả cao', status: 'learning', due: '2000-01-01', interval: 3, ease: 2.5, row: 2, examples: 1, examplesText: ['Ads are one of the most high leverage things that you can do to get initial traction.'], sources: [] },
@@ -42,7 +43,8 @@ function startFakeAnthropic() {
       const body = JSON.parse(raw || '{}');
       requests.push({ path: req.url, headers: req.headers, body });
       const send = (status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
-      if (req.headers['x-api-key'] !== GOOD_KEY) return send(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+      const authorized = req.url.startsWith('/bedrock/') ? req.headers.authorization === `Bearer ${BEDROCK_KEY}` : req.headers['x-api-key'] === GOOD_KEY;
+      if (!authorized) return send(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
       if (req.url === '/v1/messages/count_tokens') return send(200, { input_tokens: 420 });
       if (state.busyOnce) {
         state.busyOnce = false;
@@ -96,12 +98,44 @@ describe('AI check in Sentence practice', { skip: skipReason }, () => {
     await api?.close();
   });
 
-  test('it is off at first: only the free checks run, and a short line offers the AI check', async () => {
+  test('it is off at first: only the free checks run, and Claude in your own chat is offered', async () => {
     await page.waitFor(visible('#card'));
     assert.equal(await text('#ai-settings'), 'AI check: Off');
     await answerWith('Quảng cáo là cách hiệu quả cao để có sức hút ban đầu');
     assert.equal(await page.eval(visible('#ai-review')), false);
-    assert.equal(await page.eval(visible('#ai-nudge')), true);
+    assert.equal(await page.eval(visible('#ai-paste')), true);
+    assert.equal(await page.eval(`document.querySelector('#ai-paste').open`), false, 'folded until the learner asks');
+    assert.equal(api.requests.length, 0, 'nothing is sent to Anthropic');
+  });
+
+  test('without a key, the learner copies the check into their own Claude chat and pastes the reply back', async () => {
+    await page.eval(`(() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text) => { window.copied = text; } });
+      document.querySelector('#ai-paste').open = true;
+      document.querySelector('#ai-paste-panel-copy').click();
+      return true;
+    })()`);
+    await page.waitFor(visible('#ai-paste-panel-status'));
+    assert.match(await text('#ai-paste-panel-status'), /^Copied\./);
+    const copied = await page.eval(`window.copied`);
+    assert.match(copied, /whose own language is Vietnamese/);
+    assert.match(copied, /<answer>Quảng cáo là cách hiệu quả cao để có sức hút ban đầu<\/answer>/);
+    assert.match(copied, /Reply with only one JSON object/);
+
+    await typeInto('#ai-paste-panel-reply', 'Looks good to me!');
+    await page.eval(`document.querySelector('#ai-paste-panel-read').click(), true`);
+    await page.waitFor(`document.querySelector('#ai-paste-panel-status').classList.contains('problem')`);
+    assert.match(await text('#ai-paste-panel-status'), /copy Claude's whole reply/);
+
+    const reply = { verdict: 'right', word_use: 'used', feedback: 'Bản dịch đúng nghĩa.', mistakes: [], better: 'Quảng cáo là một trong những cách hiệu quả cao nhất để tạo sức hút ban đầu.' };
+    await typeInto('#ai-paste-panel-reply', '```json\n' + JSON.stringify(reply) + '\n```');
+    await page.eval(`document.querySelector('#ai-paste-panel-read').click(), true`);
+    await page.waitFor(`document.querySelector('#ai-verdict').textContent !== ''`);
+    assert.equal(await text('#ai-verdict'), 'Means the same');
+    assert.equal(await text('#ai-feedback'), 'Bản dịch đúng nghĩa.');
+    assert.match(await text('#ai-note'), /^Checked by Claude in your own chat\./);
+    assert.equal(await page.eval(`document.querySelector('.rate.suggested').dataset.rating`), 'right');
+    assert.equal(await page.eval(`document.querySelector('#ai-paste').open`), false);
     assert.equal(api.requests.length, 0, 'nothing is sent to Anthropic');
   });
 
@@ -193,6 +227,48 @@ describe('AI check in Sentence practice', { skip: skipReason }, () => {
     await page.waitFor(`document.querySelector('#ai-form-status').textContent.startsWith('Your key was removed')`);
     assert.equal(await page.eval(`chrome.storage.local.get('aiCheck').then((s) => s.aiCheck ?? null)`), null);
     await page.eval(`document.querySelector('#ai-close').click(), true`);
+  });
+
+  test('Amazon Bedrock can run the check instead, with a Bedrock key and an AWS region', async () => {
+    await page.eval(`document.querySelector('#ai-settings').click(), true`);
+    await page.waitFor(`document.querySelector('#ai-dialog').open`);
+    assert.equal(await page.eval(visible('#ai-region')), false, 'no region for Anthropic');
+    await page.eval(`(() => { const s = document.querySelector('#ai-provider'); s.value = 'bedrock'; s.dispatchEvent(new Event('change')); return true; })()`);
+    assert.equal(await page.eval(visible('#ai-region')), true);
+    assert.equal(await page.eval(`document.querySelector('#ai-key').closest('label').querySelector('span').textContent`), 'Amazon Bedrock API key');
+    assert.match(await text('#ai-billing'), /your AWS account is charged/);
+    assert.deepEqual(await page.eval(`[...document.querySelector('#ai-model').options].map((o) => o.textContent)`), [
+      'Claude Opus 5.5',
+      'Claude Sonnet 5.5',
+      'Claude Haiku 5.5',
+      'Claude Opus 4.8',
+      'Claude Sonnet 5',
+    ]);
+    await page.eval(`(() => { const s = document.querySelector('#ai-region'); s.value = 'ap-southeast-1'; return true; })()`);
+    const before = api.requests.length;
+    await typeInto('#ai-key', BEDROCK_KEY);
+    await page.key('Enter', { text: '\r' });
+    await page.waitFor(`document.querySelector('#ai-form-status').classList.contains('done')`);
+    const tried = api.requests.slice(before);
+    assert.deepEqual(tried.map((r) => r.path), ['/bedrock/ap-southeast-1/anthropic/v1/messages']);
+    assert.equal(tried[0].headers.authorization, `Bearer ${BEDROCK_KEY}`);
+    assert.equal(tried[0].headers['x-api-key'], undefined);
+    assert.equal(tried[0].body.max_tokens, 16);
+    const saved = await page.eval(`chrome.storage.local.get('aiCheck').then((s) => s.aiCheck)`);
+    assert.deepEqual({ ...saved, apiKey: saved.apiKey === BEDROCK_KEY }, { provider: 'bedrock', apiKey: true, model: 'anthropic.claude-opus-5-5', region: 'ap-southeast-1', enabled: true });
+    await page.eval(`document.querySelector('#ai-close').click(), true`);
+
+    await page.eval(`(() => { const s = document.querySelector('#direction'); s.value = 'to-mine'; s.dispatchEvent(new Event('change')); return true; })()`);
+    await page.waitFor(visible('#card'));
+    const sentBefore = api.requests.length;
+    await answerWith('Một câu trả lời');
+    await page.waitFor(`document.querySelector('#ai-verdict').textContent !== ''`);
+    assert.match(await text('#ai-note'), /^Checked by Claude Opus 5\.5\./);
+    const sent = api.requests.slice(sentBefore);
+    assert.deepEqual(sent.map((r) => r.path), ['/bedrock/ap-southeast-1/anthropic/v1/messages']);
+    assert.equal(sent[0].body.model, 'anthropic.claude-opus-5-5');
+    assert.equal(sent[0].body.fallbacks, undefined);
+    assert.equal(sent[0].body.output_config.format.type, 'json_schema');
   });
 
   test('no errors were logged', async () => {

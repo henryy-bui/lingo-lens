@@ -7,8 +7,29 @@
 .ai-field { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; font-weight: 600; }
 .ai-field input, .ai-field select { padding: 8px 10px; border: 1px solid #9ca3af; border-radius: 8px; background: #ffffff; color: var(--text); font: inherit; font-weight: 400; }
 .ai-field input:focus, .ai-field select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ai-field[hidden] { display: none; }
 .ai-check-line { display: flex; align-items: center; gap: 8px; }
 .ai-form-status { min-height: 1.5em; font-size: 14px; }
 .ai-form-status.problem { color: var(--again); }
 .ai-form-status.done { color: var(--good); }
 .ai-actions { display: flex; align-items: center; gap: 8px; }
+
+/* "Ask Claude in your own chat" (claude-paste.js): the free way without an API key. */
+.ai-paste { border: 1px solid var(--line); border-radius: 12px; background: #ffffff; }
+.ai-paste > summary { padding: 10px 14px; color: var(--text); font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.ai-paste > summary:hover { color: var(--accent); }
+.ai-paste[open] > summary { border-bottom: 1px solid var(--line); }
+.ai-paste-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; }
+.ai-paste-body p { margin: 0; }
+.ai-paste-body p .link { font: inherit; }
+.paste-panel { display: flex; flex-direction: column; gap: 10px; }
+.paste-steps { display: flex; flex-direction: column; gap: 12px; margin: 0; padding-left: 22px; font-size: 14.5px; }
+.paste-steps li { display: flex; flex-direction: column; gap: 8px; }
+.paste-steps a { color: var(--accent); font-weight: 600; }
+.paste-actions { display: flex; align-items: center; gap: 8px; }
+.paste-box { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #9ca3af; border-radius: 8px; background: #ffffff; color: var(--text); font: inherit; font-size: 14px; resize: vertical; }
+.paste-box:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.paste-box[hidden] { display: none; }
+.paste-status { margin: 0; font-size: 14px; }
+.paste-status.problem { color: var(--again); }
+.paste-status.done { color: var(--good); }

@@ -1,14 +1,18 @@
 /*
- * The optional AI check for Sentence practice, written by Claude with the learner's own Anthropic API key.
+ * The optional AI check for Sentence practice, written by Claude with the learner's own key (from
+ * Anthropic or Amazon Bedrock).
  *
  * A sentence can be translated in many good ways, so a single machine translation is a weak answer key.
  * When the learner turns this on, each answer they check is sent to Claude together with the sentence,
  * and Claude says whether it means the same, points out real mistakes and suggests a more natural
  * version. It is off until the learner saves a key, and the free checks on the page always run as well.
  * The key, the settings and the request itself are shared with the other AI features: see claude.js.
+ * Without a key, the learner can copy the same check into their own Claude chat and paste the reply
+ * back (checkPrompt and readPastedCheck, see claude-paste.js).
  */
 import { languageName } from '../shared/sentence-practice.js';
-import { AiError, clean, hasPermission, messagesRequest, modelOf, onSettingsChange, post, readConfig, readJson } from './claude.js';
+import { OWN_CHAT, pastePrompt } from '../shared/claude-paste.js';
+import { AiError, answeredBy, ask, clean, messagesRequest, onSettingsChange, readJson, readPastedJson, requireConfig } from './claude.js';
 
 export {
   AI_MODELS,
@@ -91,15 +95,16 @@ export function userPrompt({ direction, text, translation, answer, word }) {
   return lines.join('\n');
 }
 
+const requestOptions = (input) => ({ system: systemPrompt(input), user: userPrompt(input), schema: SCHEMA });
+
 /** The Messages API request for one check: { url, init }. */
 export function buildRequest(config, input) {
-  return messagesRequest(config, { system: systemPrompt(input), user: userPrompt(input), schema: SCHEMA });
+  return messagesRequest(config, requestOptions(input));
 }
 
-/** Reads Claude's answer into { verdict, wordUse, feedback, mistakes, better }. */
-export function readVerdict(data, answer = '') {
-  const raw = readJson(data, { refused: 'Claude could not check this answer. The free check below still applies.' });
-  if (!VERDICTS.includes(raw?.verdict)) throw new AiError('AI_FORMAT', 'Claude returned an answer LingoLens could not read. Please try again.');
+/** Claude's JSON answer, checked and tidied into { verdict, wordUse, feedback, mistakes, better }. */
+function verdictFrom(raw, answer, { code, message }) {
+  if (!VERDICTS.includes(raw?.verdict)) throw new AiError(code, message);
   const mistakes = (Array.isArray(raw.mistakes) ? raw.mistakes : [])
     .map((m) => ({ wrong: clean(m?.wrong, 200), fix: clean(m?.fix, 200), why: clean(m?.why, 400) }))
     .filter((m) => m.wrong || m.fix)
@@ -114,6 +119,36 @@ export function readVerdict(data, answer = '') {
   };
 }
 
+/** Reads Claude's answer from the API into { verdict, wordUse, feedback, mistakes, better }. */
+export function readVerdict(data, answer = '') {
+  const raw = readJson(data, { refused: 'Claude could not check this answer. The free check below still applies.' });
+  return verdictFrom(raw, answer, { code: 'AI_FORMAT', message: 'Claude returned an answer LingoLens could not read. Please try again.' });
+}
+
+/** The input from the page, tidied: the answer is required. */
+function checkInput(input = {}) {
+  const direction = input.direction === 'to-english' ? 'to-english' : 'to-mine';
+  const answer = clean(input.answer, 1200);
+  if (!answer) throw new AiError('AI_EMPTY', 'Write an answer first.');
+  return { ...input, direction, answer, lang: input.lang || 'en' };
+}
+
+/** The check as one message to paste into the learner's own Claude chat. input: as for checkTranslation. */
+export function checkPrompt(input) {
+  return pastePrompt(requestOptions(checkInput(input)));
+}
+
+/** Reads the reply the learner pasted from their own Claude chat, like readVerdict. */
+export function readPastedCheck(input, reply) {
+  const request = checkInput(input);
+  const raw = readPastedJson(reply);
+  const result = verdictFrom(raw, request.answer, {
+    code: 'AI_PASTE',
+    message: 'This reply does not look like an answer to this check. Please copy the request again, paste it into a new Claude chat, and paste the whole reply here.',
+  });
+  return { ...result, model: OWN_CHAT };
+}
+
 /* Checks are kept for this browser session, so checking the same answer again costs nothing. */
 const cache = new Map();
 onSettingsChange(() => cache.clear());
@@ -123,19 +158,15 @@ onSettingsChange(() => cache.clear());
  * translation (the sentence in the learner's language), answer, word: { word, type, meaning } }.
  */
 export async function checkTranslation(input = {}) {
-  const config = await readConfig();
-  if (!config?.enabled) throw new AiError('AI_OFF', 'The AI check is off. Turn it on in the AI settings.');
-  if (!(await hasPermission())) throw new AiError('AI_PERMISSION', 'Please open the AI settings and save again, so Chrome lets LingoLens reach Anthropic.');
-  const direction = input.direction === 'to-english' ? 'to-english' : 'to-mine';
-  const answer = clean(input.answer, 1200);
-  if (!answer) throw new AiError('AI_EMPTY', 'Write an answer first.');
-  const request = { ...input, direction, answer, lang: input.lang || 'en' };
+  const config = await requireConfig({ off: 'The AI check is off. Turn it on in the AI settings.', needEnabled: true });
+  const request = checkInput(input);
+  const { direction, answer } = request;
 
-  const key = JSON.stringify([config.model, direction, request.lang, clean(input.text, 1200), clean(input.translation, 1200), answer, input.word?.word || '', input.word?.meaning || '']);
+  const key = JSON.stringify([config.provider, config.model, direction, request.lang, clean(input.text, 1200), clean(input.translation, 1200), answer, input.word?.word || '', input.word?.meaning || '']);
   if (cache.has(key)) return cache.get(key);
 
-  const { url, init } = buildRequest(config, request);
-  const result = { ...readVerdict(await post(url, init), answer), model: modelOf(config.model).label };
+  const data = await ask(config, requestOptions(request));
+  const result = { ...readVerdict(data, answer), model: answeredBy(config, data) };
   if (cache.size > 200) cache.clear();
   cache.set(key, result);
   return result;

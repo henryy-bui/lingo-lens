@@ -22,8 +22,8 @@ export const skipReason = findChrome() ? false : 'Chrome was not found. Set CHRO
  * the local test server, so the Udemy support can be tested against a page shaped like Udemy's.
  */
 /**
- * A copy of the extension for the tests. With anthropicOrigin, the AI check talks to that local server
- * instead of api.anthropic.com, so no test ever calls the real API.
+ * A copy of the extension for the tests. With anthropicOrigin, the AI features talk to that local server
+ * instead of api.anthropic.com or Amazon Bedrock (under /bedrock/{region}/), so no test ever calls a real API.
  */
 export function extensionCopy({ anthropicOrigin = '' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lingolens-ext-'));
@@ -38,10 +38,12 @@ export function extensionCopy({ anthropicOrigin = '' } = {}) {
   if (!code.includes(udemy)) throw new Error('UDEMY_MATCHES was not found in background.js');
   writeFileSync(background, code.replace(udemy, "const UDEMY_MATCHES = ['https://*.udemy.com/*', 'http://127.0.0.1/*'];"));
   if (anthropicOrigin) {
-    const aiCheck = join(dir, 'src', 'lib', 'claude.js');
-    const source = readFileSync(aiCheck, 'utf8');
-    if (!source.includes("'https://api.anthropic.com/v1/")) throw new Error('The Anthropic API address was not found in claude.js');
-    writeFileSync(aiCheck, source.replaceAll("'https://api.anthropic.com/v1/", `'${anthropicOrigin}/v1/`));
+    const providers = join(dir, 'src', 'shared', 'ai-providers.js');
+    const source = readFileSync(providers, 'utf8');
+    const anthropic = "'https://api.anthropic.com/v1/'";
+    const bedrock = '`https://bedrock-mantle.${region}.api.aws/anthropic/v1/`';
+    if (!source.includes(anthropic) || !source.includes(bedrock)) throw new Error('The API addresses were not found in ai-providers.js');
+    writeFileSync(providers, source.replace(anthropic, `'${anthropicOrigin}/v1/'`).replace(bedrock, `\`${anthropicOrigin}/bedrock/\${region}/anthropic/v1/\``));
   }
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }

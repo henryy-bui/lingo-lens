@@ -41,17 +41,20 @@ const {
   DEFAULT_MODEL,
   SCHEMA,
   buildRequest,
+  checkPrompt,
   checkTranslation,
   cleanKey,
   describeHttpError,
   getAiStatus,
   looksLikeKey,
+  readPastedCheck,
   readVerdict,
   removeAiConfig,
   saveAiConfig,
   systemPrompt,
   userPrompt,
 } = await import('../src/lib/ai-check.js');
+const { pastePrompt, readPasted } = await import('../src/shared/claude-paste.js');
 
 const KEY = `sk-ant-api03-${'a'.repeat(40)}wxyz`;
 const claudeSays = (answer, extra = {}) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(answer) }], ...extra });
@@ -200,7 +203,7 @@ describe('settings', () => {
     assert.equal(requests[0].url, 'https://api.anthropic.com/v1/messages/count_tokens');
     assert.deepEqual(Object.keys(requests[0].body).sort(), ['messages', 'model', 'system']);
     assert.equal(requests[0].body.model, 'claude-sonnet-5-5');
-    assert.deepEqual(local.aiCheck, { apiKey: KEY, model: 'claude-sonnet-5-5', enabled: true });
+    assert.deepEqual(local.aiCheck, { provider: 'anthropic', apiKey: KEY, model: 'claude-sonnet-5-5', enabled: true });
     assert.equal(status.ready, true);
     assert.equal(status.keyEnd, 'wxyz');
     assert.ok(!JSON.stringify(status).includes(KEY));
@@ -268,5 +271,150 @@ describe('checking an answer', () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+describe('Amazon Bedrock', () => {
+  const BEDROCK_KEY = `ABSK${'Q'.repeat(60)}k9z=`;
+  const bedrock = (extra = {}) => ({ provider: 'bedrock', apiKey: BEDROCK_KEY, model: 'anthropic.claude-opus-5-5', region: 'ap-southeast-1', enabled: true, ...extra });
+
+  test('the request goes to bedrock-mantle in the chosen region, with the key as a bearer token and no server side fallback', () => {
+    const { url, init } = buildRequest(bedrock(), TO_ENGLISH);
+    const body = JSON.parse(init.body);
+    assert.equal(url, 'https://bedrock-mantle.ap-southeast-1.api.aws/anthropic/v1/messages');
+    assert.equal(init.headers.authorization, `Bearer ${BEDROCK_KEY}`);
+    assert.equal(init.headers['anthropic-version'], '2026-10-21');
+    assert.equal(init.headers['x-api-key'], undefined);
+    assert.equal(init.headers['anthropic-beta'], undefined);
+    assert.equal(init.headers['anthropic-dangerous-direct-browser-access'], undefined);
+    assert.equal(body.model, 'anthropic.claude-opus-5-5');
+    assert.equal(body.fallbacks, undefined);
+    assert.deepEqual(body.output_config, { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } });
+    // A model of the other service falls back to the Bedrock default.
+    assert.equal(JSON.parse(buildRequest(bedrock({ model: 'claude-sonnet-5-5' }), TO_ENGLISH).init.body).model, 'anthropic.claude-opus-5-5');
+  });
+
+  test('a copied Bedrock key is tidied, and an Anthropic key is not taken for one', () => {
+    assert.equal(cleanKey(`export AWS_BEARER_TOKEN_BEDROCK="${BEDROCK_KEY}"\n`), BEDROCK_KEY);
+    assert.ok(looksLikeKey(BEDROCK_KEY, 'bedrock'));
+    assert.ok(looksLikeKey(`bedrock-api-key-${'Yml'.repeat(20)}`, 'bedrock'));
+    assert.ok(!looksLikeKey(KEY, 'bedrock'));
+    assert.ok(!looksLikeKey('short', 'bedrock'));
+    assert.ok(!looksLikeKey(BEDROCK_KEY), 'not an Anthropic key');
+  });
+
+  test('a new key is tried with a tiny request in its region, then saved, and the Anthropic permission is given back', async () => {
+    await saveAiConfig({ apiKey: KEY });
+    requests.length = 0;
+    const status = await saveAiConfig({ provider: 'bedrock', apiKey: BEDROCK_KEY, model: 'anthropic.claude-sonnet-5-5', region: 'ap-southeast-1' });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, 'https://bedrock-mantle.ap-southeast-1.api.aws/anthropic/v1/messages');
+    assert.equal(requests[0].body.max_tokens, 16);
+    assert.equal(requests[0].body.output_config.format, undefined);
+    assert.deepEqual(local.aiCheck, { provider: 'bedrock', apiKey: BEDROCK_KEY, model: 'anthropic.claude-sonnet-5-5', enabled: true, region: 'ap-southeast-1' });
+    assert.deepEqual(removedOrigins, ['https://api.anthropic.com/*']);
+    assert.equal(status.provider, 'bedrock');
+    assert.equal(status.service, 'Amazon Bedrock');
+    assert.equal(status.billedTo, 'your AWS account');
+    assert.equal(status.region, 'ap-southeast-1');
+    assert.equal(status.models[0].id, 'anthropic.claude-opus-5-5');
+    assert.ok(!JSON.stringify(status).includes(BEDROCK_KEY));
+
+    // A new model is tried again, because AWS opens each model to an account separately.
+    requests.length = 0;
+    await saveAiConfig({ model: 'anthropic.claude-opus-4-8' });
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.model, 'anthropic.claude-opus-4-8');
+  });
+
+  test('switching service needs a key for it, and wrong keys or regions are caught before anything is sent', async () => {
+    await saveAiConfig({ apiKey: KEY });
+    requests.length = 0;
+    await assert.rejects(saveAiConfig({ provider: 'bedrock', region: 'us-east-1' }), { code: 'NO_KEY', message: /Amazon Bedrock API key/ });
+    await assert.rejects(saveAiConfig({ provider: 'bedrock', apiKey: KEY }), { code: 'BAD_KEY', message: /This is an Anthropic API key/ });
+    await assert.rejects(saveAiConfig({ provider: 'bedrock', apiKey: BEDROCK_KEY, region: 'mars-north-1' }), { code: 'BAD_REGION' });
+    assert.equal(requests.length, 0);
+    assert.equal(local.aiCheck.provider, 'anthropic');
+  });
+
+  test('when a Bedrock model declines, the same request goes once to the suggested model', async () => {
+    local.aiCheck = bedrock();
+    reply = (url, init) => ({ status: 200, body: JSON.parse(init.body).model === 'anthropic.claude-opus-5-5' ? { stop_reason: 'refusal', content: [] } : claudeSays(GOOD) });
+    const result = await checkTranslation({ ...TO_ENGLISH, answer: 'bedrock fallback answer' });
+    assert.equal(result.verdict, 'partly');
+    assert.equal(result.model, 'Claude Opus 4.8');
+    assert.deepEqual(requests.map((r) => r.body.model), ['anthropic.claude-opus-5-5', 'anthropic.claude-opus-4-8']);
+  });
+
+  test('if the suggested model fails too, the refusal is explained; Haiku is not retried', async () => {
+    local.aiCheck = bedrock();
+    reply = (url, init) => (JSON.parse(init.body).model === 'anthropic.claude-opus-5-5' ? { status: 200, body: { stop_reason: 'refusal', content: [] } } : { status: 403, body: { message: 'no access' } });
+    await assert.rejects(checkTranslation({ ...TO_ENGLISH, answer: 'refused twice' }), { code: 'AI_REFUSED' });
+    requests.length = 0;
+    local.aiCheck = bedrock({ model: 'anthropic.claude-haiku-5-5' });
+    reply = () => ({ status: 200, body: { stop_reason: 'refusal', content: [] } });
+    await assert.rejects(checkTranslation({ ...TO_ENGLISH, answer: 'haiku refused' }), { code: 'AI_REFUSED' });
+    assert.equal(requests.length, 1);
+  });
+
+  test('Bedrock errors say what to check in AWS', () => {
+    const config = bedrock();
+    const auth = describeHttpError(401, 'Invalid API key', config);
+    assert.equal(auth.code, 'AI_AUTH');
+    assert.match(auth.message, /ap-southeast-1/);
+    assert.match(auth.message, /Amazon Bedrock said: "Invalid API key"/);
+    const access = describeHttpError(403, "You don't have access to the model with the specified model ID.", config);
+    assert.equal(access.code, 'AI_MODEL_ACCESS');
+    assert.match(access.message, /such as Claude Sonnet 5 or Claude Sonnet 5\.5/);
+    const sonnet = describeHttpError(403, 'anthropic.claude-sonnet-5 is not available for this account.', bedrock({ model: 'anthropic.claude-sonnet-5' }));
+    assert.equal(sonnet.code, 'AI_MODEL_ACCESS');
+    assert.match(sonnet.message, /cannot use|does not let your AWS account use Claude Sonnet 5\./);
+    assert.ok(!/such as Claude Sonnet 5 or/.test(sonnet.message), 'the refused model is not suggested');
+    assert.match(describeHttpError(403, 'User is not authorized', config).message, /bedrock-mantle:CreateInference/);
+    assert.equal(describeHttpError(404, '', config).code, 'AI_MODEL');
+    assert.equal(describeHttpError(429, '', config).code, 'AI_BUSY');
+    assert.equal(describeHttpError(503, '', config).code, 'AI_BUSY');
+  });
+
+  test('a network problem names Bedrock and the region', async () => {
+    local.aiCheck = bedrock();
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    try {
+      await assert.rejects(checkTranslation({ ...TO_ENGLISH, answer: 'offline bedrock' }), { code: 'AI_OFFLINE', message: /Amazon Bedrock.*region/ });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+});
+
+describe('asking Claude in your own chat, without a key', () => {
+  test('the request holds the same instructions, the material and the JSON shape, and sends nothing', () => {
+    const prompt = checkPrompt(TO_ENGLISH);
+    assert.ok(prompt.startsWith(systemPrompt({ direction: 'to-english', lang: 'vi' })));
+    assert.ok(prompt.includes(userPrompt({ ...TO_ENGLISH })));
+    assert.match(prompt, /Reply with only one JSON object/);
+    assert.ok(prompt.endsWith(JSON.stringify(SCHEMA)));
+    assert.equal(prompt, pastePrompt({ system: systemPrompt(TO_ENGLISH), user: userPrompt(TO_ENGLISH), schema: SCHEMA }));
+    assert.equal(requests.length, 0);
+    assert.throws(() => checkPrompt({ ...TO_ENGLISH, answer: '  ' }), { code: 'AI_EMPTY' });
+  });
+
+  test('a pasted reply is read like an answer from the API, with or without a code block around it', () => {
+    const expected = { ...readVerdict(claudeSays(GOOD), TO_ENGLISH.answer), model: 'Claude in your own chat' };
+    assert.deepEqual(readPastedCheck(TO_ENGLISH, JSON.stringify(GOOD, null, 2)), expected);
+    assert.deepEqual(readPastedCheck(TO_ENGLISH, `\`\`\`json\n${JSON.stringify(GOOD)}\n\`\`\``), expected);
+    assert.deepEqual(readPastedCheck(TO_ENGLISH, `Here is my check:\n\n${JSON.stringify(GOOD)}\n\nGood luck!`), expected);
+    assert.equal(requests.length, 0);
+  });
+
+  test('an empty paste, text without JSON and JSON of another shape are explained', () => {
+    assert.throws(() => readPastedCheck(TO_ENGLISH, ' '), { code: 'AI_PASTE', message: /paste Claude's reply first/ });
+    assert.throws(() => readPastedCheck(TO_ENGLISH, 'Sure, your sentence looks great!'), { code: 'AI_PASTE', message: /whole reply/ });
+    assert.throws(() => readPastedCheck(TO_ENGLISH, JSON.stringify({ title_en: 'A story' })), { code: 'AI_PASTE', message: /answer to this check/ });
+    assert.throws(() => readPasted('x'.repeat(70_000)), { code: 'AI_PASTE', message: /much longer/ });
+    assert.throws(() => readPasted('[1, 2]'), { code: 'AI_PASTE' });
   });
 });

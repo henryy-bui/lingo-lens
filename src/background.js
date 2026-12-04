@@ -34,8 +34,8 @@ import { buildBackup, mergeHistory, parseBackup, restorableSettings } from './sh
 import { addToErrorLog, errorEntry } from './shared/diagnostics.js';
 import { CLIP_RULE_ID, clipRefererRule } from './shared/clip.js';
 import { entryFromLookup } from './shared/suggest.js';
-import { AiError, checkTranslation, getAiStatus, removeAiConfig, saveAiConfig } from './lib/ai-check.js';
-import { writeStory } from './lib/ai-story.js';
+import { AiError, checkPrompt, checkTranslation, getAiStatus, readPastedCheck, removeAiConfig, saveAiConfig } from './lib/ai-check.js';
+import { savePastedStory, storyPrompt, writeStory } from './lib/ai-story.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
@@ -640,10 +640,15 @@ const handlers = {
   /* The AI features (the AI check in Sentence practice and Bilingual stories). The API key stays in
      this worker, and only LingoLens's own pages may use it, never a script running on a website. */
   AI_CHECK_STATUS: (message, sender) => ownPage(sender, () => getAiStatus()),
-  AI_CHECK_SAVE: ({ apiKey, model, enabled, access }, sender) => ownPage(sender, () => saveAiConfig({ apiKey, model, enabled, access })),
+  AI_CHECK_SAVE: ({ provider, apiKey, model, region, enabled, access }, sender) => ownPage(sender, () => saveAiConfig({ provider, apiKey, model, region, enabled, access })),
   AI_CHECK_REMOVE: (message, sender) => ownPage(sender, () => removeAiConfig()),
   AI_CHECK: ({ input }, sender) => ownPage(sender, () => checkTranslation(input)),
   AI_STORY: ({ input }, sender) => ownPage(sender, () => writeStory(input)),
+  // Without a key: the request to copy into the learner's own Claude chat, and the reply pasted back.
+  AI_CHECK_PROMPT: ({ input }, sender) => ownPage(sender, () => checkPrompt(input)),
+  AI_CHECK_PASTE: ({ input, reply }, sender) => ownPage(sender, () => readPastedCheck(input, reply)),
+  AI_STORY_PROMPT: ({ input }, sender) => ownPage(sender, () => storyPrompt(input)),
+  AI_STORY_PASTE: ({ input, reply }, sender) => ownPage(sender, () => savePastedStory(input, reply)),
 
   async OPEN_READER({ file, tabId }) {
     if (tabId != null) await chrome.tabs.update(tabId, { url: readerUrl(file) });
@@ -729,7 +734,7 @@ function toResponseError(err) {
 }
 
 // Expected AI check answers (a wrong key, no credit, a busy service) are shown to the learner, not logged.
-const QUIET_CODES = new Set(['EMPTY', 'NO_SHEET', 'BAD_BACKUP', 'NO_KEY', 'BAD_KEY', 'AI_OFF', 'AI_EMPTY', 'AI_PERMISSION', 'AI_AUTH', 'AI_BILLING', 'AI_BUSY', 'AI_OFFLINE', 'AI_TIMEOUT', 'AI_REFUSED']);
+const QUIET_CODES = new Set(['EMPTY', 'NO_SHEET', 'BAD_BACKUP', 'NO_KEY', 'BAD_KEY', 'BAD_REGION', 'AI_OFF', 'AI_EMPTY', 'AI_PERMISSION', 'AI_AUTH', 'AI_MODEL_ACCESS', 'AI_BILLING', 'AI_BUSY', 'AI_OFFLINE', 'AI_TIMEOUT', 'AI_REFUSED', 'AI_PASTE']);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message?.type];
