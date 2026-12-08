@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LingoLens Text reader</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="../review/review.css">
+  <link rel="stylesheet" href="../ui/save-form.css">
+  <link rel="stylesheet" href="text.css">
+  <script src="../ui/theme.js"></script>
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-32.png" width="26" height="26" alt="">
+    <h1>Text reader</h1>
+    <span class="spacer"></span>
+    <a class="top-link" href="../words/words.html">My words</a>
+    <a class="top-link" href="../review/review.html">Review</a>
+  </header>
+
+  <main class="text-main">
+    <p id="loading" class="muted center">Opening the text reader</p>
+
+    <!-- The library: paste a new text, and the texts read before -->
+    <div id="library-view" hidden>
+      <section class="panel" aria-labelledby="paste-title">
+        <h2 id="paste-title">Read a text</h2>
+        <p class="muted">Paste any English text: an article, an email, a transcript or a page of a book. LingoLens shows it with your saved words marked, and you can save new words together with their sentence.</p>
+        <form id="paste-form" class="paste-form" autocomplete="off">
+          <label class="field">
+            <span>Text</span>
+            <textarea id="paste-text" rows="10" placeholder="Paste the text here" required></textarea>
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span>Title (optional)</span>
+              <input id="paste-title-input" class="text-input" type="text" maxlength="120" placeholder="The first words of the text are used">
+            </label>
+            <label class="field">
+              <span>Link to where it comes from (optional)</span>
+              <input id="paste-link" class="text-input" type="url" maxlength="2000" placeholder="https://">
+            </label>
+          </div>
+          <div class="paste-actions">
+            <button class="btn primary" type="submit">Read this text</button>
+            <span id="paste-note" class="muted small" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section id="recent" class="panel" aria-labelledby="recent-title" hidden>
+        <h2 id="recent-title">Your texts</h2>
+        <p class="muted">The newest twelve texts are kept on this computer only.</p>
+        <ul id="recent-list" class="recent-list"></ul>
+      </section>
+    </div>
+
+    <!-- The reader: one text -->
+    <div id="reader-view" hidden>
+      <div class="reader-top">
+        <button id="back" class="btn small" type="button">All texts</button>
+        <span class="spacer"></span>
+        <button id="learn-toggle" class="btn small" type="button" aria-pressed="false">Words to learn</button>
+      </div>
+      <article class="panel reading">
+        <h2 id="text-title"></h2>
+        <p id="text-meta" class="muted small"></p>
+        <p class="muted small hint-line">Double click a word to save it, or select a few words and press the round button. Click a marked word to see what you saved.</p>
+        <div id="text-body" class="text-body" lang="en"></div>
+      </article>
+      <aside id="learn-panel" class="panel learn" aria-label="Words to learn" hidden></aside>
+    </div>
+  </main>
+
+  <button id="save-bubble" class="save-bubble" type="button" hidden aria-label="Save to my words" title="Save to my words"></button>
+  <div id="form-layer" class="form-layer"></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script type="module" src="text.js"></script>
+</body>
+</html>

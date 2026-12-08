@@ -214,6 +214,7 @@ export function sourceLabel(source) {
   if (!text) return '';
   const local = text.match(/^(.+?\.pdf) \(local file\)/i);
   if (local) return local[1];
+  if (text.startsWith('Pasted text: ')) return 'Pasted text';
   let url;
   try {
     url = new URL(text);
