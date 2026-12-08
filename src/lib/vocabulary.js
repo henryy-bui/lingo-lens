@@ -9,7 +9,7 @@ import '../shared/common.js';
 import '../shared/vocab-cache.js';
 import { ApiError, AuthError, getAccount } from './auth.js';
 import * as api from './sheets.js';
-import { STATUS_LABELS, normalizeDate, normalizeEase, normalizeInterval, normalizeStatus } from '../shared/srs.js';
+import { STATUS_LABELS, normalizeDate, normalizeEase, normalizeLapses, normalizeInterval, normalizeStatus } from '../shared/srs.js';
 import { addToOutbox, overlayOutbox, readOutbox, removeFromOutbox, setOutboxError, withStorageLock } from './outbox.js';
 
 const { normalizeTerm, normalizeSentence, formatIpa } = globalThis.LV;
@@ -22,7 +22,9 @@ export const FIELDS = ['word', 'meaning', 'type', 'example', 'source', 'added'];
 export const IPA_FIELD = 'ipa';
 /* Review columns. They are only added to the sheet the first time a word is reviewed or marked as known. */
 export const REVIEW_FIELDS = ['status', 'due', 'interval', 'ease'];
-const ALL_FIELDS = [...FIELDS, IPA_FIELD, ...REVIEW_FIELDS];
+/* How many times a learned word was forgotten. The column is only added with the first lapse. */
+export const LAPSES_FIELD = 'lapses';
+const ALL_FIELDS = [...FIELDS, IPA_FIELD, ...REVIEW_FIELDS, LAPSES_FIELD];
 /* The columns of a new sheet, with the IPA next to the word. */
 const NEW_SHEET_FIELDS = ['word', IPA_FIELD, 'meaning', 'type', 'example', 'source', 'added'];
 
@@ -38,6 +40,7 @@ export const DEFAULT_HEADERS = {
   due: 'Next Review',
   interval: 'Interval (days)',
   ease: 'Ease',
+  lapses: 'Lapses',
 };
 
 /* How many examples and sources the local cache keeps per word, for review cards. */
@@ -59,6 +62,7 @@ const ALIASES = {
   due: ['next review', 'next review date', 'review date', 'due', 'due date', 'ôn tập', 'ngày ôn', '次の復習', '복습일'],
   interval: ['interval', 'interval days', 'interval (days)', 'khoảng cách', '間隔', '간격'],
   ease: ['ease', 'ease factor', 'độ dễ', '易しさ', '난이도'],
+  lapses: ['lapses', 'lapse', 'times forgotten', 'forgotten', 'số lần quên', '忘れた回数', '잊은 횟수'],
 };
 
 export class VocabError extends Error {
@@ -233,6 +237,7 @@ export function buildEntries(rows, columns, { full = false } = {}) {
       due: normalizeDate(cell(row, columns.due)),
       interval: normalizeInterval(cell(row, columns.interval)),
       ease: normalizeEase(cell(row, columns.ease)),
+      lapses: normalizeLapses(cell(row, columns.lapses)),
       row: i + 2,
     });
   });
@@ -667,6 +672,7 @@ export async function queueReviewUpdate(key, fields) {
   if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the LingoLens popup first.');
   const clean = {};
   for (const field of REVIEW_FIELDS) if (field in fields) clean[field] = fields[field] ?? (field === 'interval' || field === 'ease' ? null : '');
+  if (LAPSES_FIELD in fields) clean.lapses = normalizeLapses(fields.lapses);
   await addToOutbox({ sheetKey: sheetKey(config), kind: 'update', key, fields: clean });
   return patchCachedEntry(key, clean);
 }
@@ -709,6 +715,7 @@ async function writeUpdates(config, items) {
   const required = [...FIELDS];
   if (touched.has(IPA_FIELD)) required.push(IPA_FIELD);
   if (REVIEW_FIELDS.some((f) => touched.has(f))) required.push(...REVIEW_FIELDS);
+  if (touched.has(LAPSES_FIELD)) required.push(LAPSES_FIELD);
   const { rows, columns } = await readSheet(config, required);
   const rowByKey = new Map();
   rows.forEach((row, i) => {
@@ -806,7 +813,7 @@ export function importEntries(input) {
 
     const entries = (input || []).filter((entry) => normalizeTerm(entry?.word));
     const needsReview = entries.some((entry) => entry.status || entry.due);
-    const required = [...FIELDS, ...(entries.some((entry) => entry.ipa) ? [IPA_FIELD] : []), ...(needsReview ? REVIEW_FIELDS : [])];
+    const required = [...FIELDS, ...(entries.some((entry) => entry.ipa) ? [IPA_FIELD] : []), ...(needsReview ? REVIEW_FIELDS : []), ...(entries.some((entry) => normalizeLapses(entry.lapses)) ? [LAPSES_FIELD] : [])];
     const { rows, columns } = await readSheet(config, required);
     const seen = new Set(rows.map((row) => normalizeTerm(cell(row, columns.word))).filter(Boolean));
 
@@ -833,6 +840,7 @@ export function importEntries(input) {
       put('source', lines(entry.sources));
       put('added', normalizeDate(entry.added) || today());
       for (const field of REVIEW_FIELDS) put(field, reviewCell(field, entry[field]));
+      put(LAPSES_FIELD, reviewCell(LAPSES_FIELD, normalizeLapses(entry.lapses) || ''));
       fresh.push(row);
     }
 

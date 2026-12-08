@@ -24,6 +24,7 @@
 .tag.learning { background: var(--lv-accent-soft); color: var(--lv-accent-ink); }
 .tag.known { background: var(--lv-good-soft); color: var(--lv-good-ink); }
 .tag.due { background: var(--lv-warn-soft); color: var(--lv-warn-ink); }
+.tag.hard { background: var(--lv-bad-soft); color: var(--lv-bad-ink); }
 
 .pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 4px 0 8px; }
 .page-btn { min-width: 36px; }

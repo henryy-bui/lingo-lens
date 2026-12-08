@@ -29,6 +29,7 @@ export function backupWord(entry) {
     due: text(entry.due),
     interval: Number.isFinite(entry.interval) ? entry.interval : null,
     ease: Number.isFinite(entry.ease) ? entry.ease : null,
+    ...(entry.lapses > 0 ? { lapses: Math.round(entry.lapses) } : {}), // only for words that were forgotten
   };
 }
 

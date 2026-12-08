@@ -14,8 +14,8 @@ import { h, icon, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { speak } from '../ui/speak.js';
 import { resultMessage } from '../ui/save-form.js';
-import { todayStr } from '../shared/srs.js';
-import { dueText, listWords, pageButtons, pageOf, pageWith, statusOf } from '../shared/words-list.js';
+import { isLeech, todayStr } from '../shared/srs.js';
+import { dueText, lapsesText, listWords, pageButtons, pageOf, pageWith, statusOf } from '../shared/words-list.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEAKER_ICON = 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'; // the same speaker as on the save form
@@ -55,6 +55,7 @@ function tags(entry, today) {
   const out = [h('span', { class: `tag ${status}` }, STATUS_TEXT[status])];
   const due = status === 'learning' ? dueText(entry, today) : '';
   if (due) out.push(h('span', { class: `tag${due === 'Due today' ? ' due' : ''}` }, due));
+  if (isLeech(entry)) out.push(h('span', { class: 'tag hard', title: `${lapsesText(entry)}. Sentence practice or a clearer meaning may help.` }, 'Hard for me'));
   const level = entry.key.includes(' ') ? '' : levelOf(entry.key);
   if (level) out.push(h('span', { class: 'tag' }, level));
   return out;
@@ -167,6 +168,7 @@ function details(entry, today) {
   if (entry.added) notes.push(`Saved on ${entry.added}`);
   const due = dueText(entry, today);
   if (due) notes.push(status === 'learning' && entry.due > today ? `${due} (${entry.due})` : due);
+  if (lapsesText(entry)) notes.push(lapsesText(entry));
   if (entry.pending) notes.push('Waiting to be added to your sheet');
   if (notes.length) out.append(h('p', { class: 'detail-note' }, `${notes.join('. ')}.`));
   if (view.problem) out.append(h('p', { class: 'problem', role: 'alert' }, view.problem));

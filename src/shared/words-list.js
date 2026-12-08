@@ -4,10 +4,10 @@
  *
  * Pure functions only, so they run on the page and in Node tests.
  */
-import { isDue, isKnown, isNew, todayStr } from './srs.js';
+import { isDue, isKnown, isLeech, isNew, todayStr } from './srs.js';
 
-export const STATUS_FILTERS = Object.freeze(['all', 'new', 'learning', 'due', 'known']);
-export const SORTS = Object.freeze(['newest', 'oldest', 'az', 'due']);
+export const STATUS_FILTERS = Object.freeze(['all', 'new', 'learning', 'due', 'hard', 'known']);
+export const SORTS = Object.freeze(['newest', 'oldest', 'az', 'due', 'lapses']);
 export const PAGE_SIZE = 50; // words on one page of the list
 
 const fold = (text) => String(text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
@@ -18,10 +18,11 @@ export function statusOf(entry) {
   return isNew(entry) ? 'new' : 'learning';
 }
 
-/** True when the word matches the status filter. 'due' means it is in today's reviews. */
+/** True when the word matches the status filter. 'due' means it is in today's reviews, 'hard' that it keeps being forgotten. */
 export function matchesStatus(entry, status, today = todayStr()) {
   if (!status || status === 'all') return true;
   if (status === 'due') return isDue(entry, today);
+  if (status === 'hard') return isLeech(entry);
   return statusOf(entry) === status;
 }
 
@@ -42,6 +43,7 @@ const ORDER = {
   newest: (a, b) => (b.added || '').localeCompare(a.added || '') || byRow(b, a),
   oldest: (a, b) => (a.added || '').localeCompare(b.added || '') || byRow(a, b),
   az: (a, b) => a.word.localeCompare(b.word, 'en', { sensitivity: 'base' }) || byRow(a, b),
+  lapses: (a, b) => (b.lapses || 0) - (a.lapses || 0) || byRow(a, b),
 };
 
 /**
@@ -107,4 +109,10 @@ export function pageButtons(page, pages) {
     out.push(n);
   }
   return out;
+}
+
+/** "Forgotten once", "Forgotten 5 times", or '' for a word that was never forgotten. */
+export function lapsesText(entry) {
+  const n = entry?.lapses || 0;
+  return n <= 0 ? '' : n === 1 ? 'Forgotten once' : `Forgotten ${n} times`;
 }

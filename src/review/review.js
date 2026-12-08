@@ -14,7 +14,7 @@ import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { speak, speechLang } from '../ui/speak.js';
 import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
-import { KNOWN_CHECKS_PER_DAY, buildQueue, describeInterval, isKnown, isNew, knownChecks, previewIntervals, todayStr } from '../shared/srs.js';
+import { KNOWN_CHECKS_PER_DAY, buildQueue, describeInterval, isKnown, isLeech, isNew, knownChecks, previewIntervals, todayStr } from '../shared/srs.js';
 import { judgeAttempt } from '../shared/speaking.js';
 import { latestClip } from '../shared/clip.js';
 import { createClipPlayer } from '../ui/clip-player.js';
@@ -162,6 +162,10 @@ function renderCard() {
   const fresh = isNew(entry);
   $('card-kind').textContent = fresh ? 'New word' : isKnown(entry) ? 'Still known?' : 'Review';
   $('card-kind').className = `chip${fresh ? ' new' : ''}`;
+  // A word that keeps being forgotten says so, as a nudge to look at it more closely this time.
+  $('card-hard').hidden = !isLeech(entry);
+  $('card-hard').textContent = isLeech(entry) ? `Forgotten ${entry.lapses} times` : '';
+  $('card-hard').title = 'This word keeps slipping away. Read its examples aloud, or use it in Sentence practice.';
   $('card-type').textContent = entry.type || '';
   $('card-word').textContent = entry.word;
   $('card-word').hidden = asks;

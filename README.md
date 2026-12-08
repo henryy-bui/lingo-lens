@@ -128,7 +128,7 @@ For a word that is already in your sheet, the saved meaning and type are locked 
 
 ## My words
 
-**My words** (in the popup and on the review page) lists every word you saved. Type in the search box to find a word by the word itself, its meaning, its type or one of its examples. Capital letters and accents make no difference, and the **/** key jumps to the search box. The filters show only the words that are not started, being learned, due today or known, or the words of one CEFR level, and you can sort by date, by alphabet or by the next review. A long list is shown fifty words to a page, with page buttons under the list.
+**My words** (in the popup and on the review page) lists every word you saved. Type in the search box to find a word by the word itself, its meaning, its type or one of its examples. Capital letters and accents make no difference, and the **/** key jumps to the search box. The filters show only the words that are not started, being learned, due today, hard for you or known, or the words of one CEFR level, and you can sort by date, by alphabet, by the next review or by how often you forgot a word. **Hard for me** lists the words you forgot four times or more, which are good candidates for a clearer meaning, a better example or a round of sentence practice. A long list is shown fifty words to a page, with page buttons under the list.
 
 Click a word to see its pronunciation, its newest examples, its sources and when it comes back for review. From there you can:
 
@@ -312,15 +312,16 @@ Phrasal verbs, collocations and idioms get an IPA too, for example `/ɡɪv ʌp/`
 
 ### Review columns
 
-The first time you review a word or mark one as known, LingoLens adds four more columns at the end of row 1:
+The first time you review a word or mark one as known, LingoLens adds four more columns at the end of row 1, and a fifth one, **Lapses**, the first time you forget a word you had learned:
 
-| Status | Next Review | Interval (days) | Ease |
-|--------|-------------|-----------------|------|
-| Learning | 2026-12-02 | 5 | 2.5 |
+| Status | Next Review | Interval (days) | Ease | Lapses |
+|--------|-------------|-----------------|------|--------|
+| Learning | 2026-12-02 | 5 | 2.5 | 1 |
 
 * **Status** is empty for words you have not reviewed yet, **Learning** once you have started, and **Known** for words you marked as known. You can type these values yourself.
 * **Next Review** is the date the word is due again. Change it to bring a word back sooner. For a word marked as known, it is the date of its next check.
 * **Interval** and **Ease** are used to plan the next review. Ease starts at 2.5, goes down when a word is hard for you and up when it is easy.
+* **Lapses** counts how many times you forgot a word after you had learned it: **Again** on a word that was due after a day or more, or on the check of a known word. **Again** on a new word does not count. A word forgotten four times or more is marked **Hard for me**. You can change the number yourself, or clear it to start again.
 * Review answers are matched to rows by the word, not the row number, so you can sort or filter the sheet freely.
 
 ## Setup

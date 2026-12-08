@@ -6,6 +6,8 @@
  *   due       date of the next review, as YYYY-MM-DD in the learner's time zone
  *   interval  days between the last review and the next one (0 means "again today")
  *   ease      how fast the interval grows after a "Good" answer (starts at 2.5)
+ * and a fifth one that only counts:
+ *   lapses    how many times the learner forgot the word after having learned it
  *
  * Pure functions only, so the same code runs in the service worker, the review page and Node tests.
  */
@@ -56,6 +58,12 @@ export function normalizeEase(value) {
   return Number.isFinite(n) && n > 0 ? clamp(n, MIN_EASE, MAX_EASE) : null;
 }
 
+/** Reads the Lapses cell: a whole number from 0, or 0 for anything else. */
+export function normalizeLapses(value) {
+  const n = Number.parseInt(String(value ?? '').trim(), 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : 0;
+}
+
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -67,6 +75,21 @@ export function isDue(entry, today = todayStr()) {
   if (!entry || isKnown(entry) || isNew(entry)) return false;
   return !entry.due || entry.due <= today;
 }
+
+/*
+ * A lapse is a word that was learned and then forgotten: "Again" on a word that had left its first
+ * day (an interval of a day or more), or on the check of a known word. "Again" on a new word, or on
+ * a word that is still being repeated today, is part of learning it and does not count.
+ */
+export const LEECH_LAPSES = 4; // from here on a word is one the learner keeps forgetting
+
+export function isLapse(entry, rating) {
+  if (rating !== 'again' || !entry) return false;
+  return isKnown(entry) || (!isNew(entry) && (entry.interval ?? 0) >= 1);
+}
+
+/** A word forgotten so often that the plain reviews are not enough for it. */
+export const isLeech = (entry) => !isKnown(entry) && (entry?.lapses || 0) >= LEECH_LAPSES;
 
 /*
  * Words marked as known come back for a quick check now and then, so a word marked by mistake, or
@@ -147,9 +170,11 @@ function nextState(entry, rating) {
 /** Returns the review fields to store after the learner answers a card. */
 export function schedule(entry, rating, today = todayStr()) {
   if (!RATINGS.includes(rating)) throw new Error(`Unknown rating "${rating}".`);
-  if (isKnown(entry)) return checkKnown(entry, rating, today);
+  // The count is only among the fields when it changes, so a sheet gets its Lapses column with the first lapse.
+  const lapse = isLapse(entry, rating) ? { lapses: (entry.lapses || 0) + 1 } : {};
+  if (isKnown(entry)) return { ...checkKnown(entry, rating, today), ...lapse };
   const { interval, ease } = nextState(entry, rating);
-  return { status: 'learning', due: addDays(today, interval), interval, ease };
+  return { status: 'learning', due: addDays(today, interval), interval, ease, ...lapse };
 }
 
 /** "today", "1 day", "3 days", "2 wk", "4 mo" for the answer buttons. */

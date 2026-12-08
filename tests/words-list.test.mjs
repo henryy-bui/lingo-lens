@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PAGE_SIZE, dueText, listWords, matchesQuery, matchesStatus, pageButtons, pageOf, pageWith, statusOf } from '../src/shared/words-list.js';
+import { lapsesText, PAGE_SIZE, dueText, listWords, matchesQuery, matchesStatus, pageButtons, pageOf, pageWith, statusOf } from '../src/shared/words-list.js';
 
 const TODAY = '2026-12-08';
 const word = (key, extra = {}) => ({ key, word: key, meaning: '', type: '', examplesText: [], status: '', due: '', row: 2, added: '2026-11-01', ...extra });
@@ -77,4 +77,17 @@ test('the page buttons keep the first, the last and the pages around the current
   assert.deepEqual(pageButtons(4, 20), [1, 2, 3, 4, 5, null, 20], 'one missing page is shown instead of dots');
   assert.deepEqual(pageButtons(17, 20), [1, null, 16, 17, 18, 19, 20]);
   assert.deepEqual(pageButtons(20, 20), [1, null, 19, 20]);
+});
+
+test('words that keep being forgotten can be listed and sorted', () => {
+  const words = [
+    { key: 'a', word: 'a', status: 'learning', due: '2026-12-20', interval: 3, lapses: 4, row: 2 },
+    { key: 'b', word: 'b', status: 'learning', due: '2026-12-20', interval: 3, lapses: 1, row: 3 },
+    { key: 'c', word: 'c', status: 'learning', due: '2026-12-20', interval: 3, lapses: 7, row: 4 },
+    { key: 'd', word: 'd', status: 'known', due: '2027-01-01', lapses: 6, row: 5 },
+    { key: 'e', word: 'e', status: '', due: '', row: 6 },
+  ];
+  assert.deepEqual(listWords(words, { status: 'hard', sort: 'az' }).map((w) => w.key), ['a', 'c']);
+  assert.deepEqual(listWords(words, { sort: 'lapses' }).map((w) => w.key), ['c', 'd', 'a', 'b', 'e']);
+  assert.deepEqual([words[4], words[1], words[2]].map(lapsesText), ['', 'Forgotten once', 'Forgotten 7 times']);
 });

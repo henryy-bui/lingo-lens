@@ -627,3 +627,30 @@ test('edited examples are not written over examples that changed in the sheet me
   await assert.rejects(setExamples('run', ['x'], examples), (err) => err.code === 'SHEET_OFFLINE');
   assert.deepEqual(cleanExamples(['a', null, ' a ', 'A!', 'b']), ['a', 'b']);
 });
+
+test('the Lapses column is added with the first lapse, read back, and taken back by an undo', async () => {
+  const header = ['Word', 'Meaning', 'Type', 'Example', 'Source', 'Date Added'];
+  const fake = createFakeSheets({ tabs: { Words: [header, ['run', 'to move fast', 'verb', '', '', ''], ['walk', 'to go on foot', 'verb', '', '', '']] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+
+  await queueReviewUpdate('run', { status: 'learning', due: '2026-12-10', interval: 2, ease: 2.5 });
+  await syncOutbox();
+  assert.deepEqual(fake.tab('Words')[0].slice(6), ['Status', 'Next Review', 'Interval (days)', 'Ease'], 'no Lapses column while nothing was forgotten');
+  assert.equal(cached('run').lapses, 0);
+
+  await queueReviewUpdate('run', { status: 'learning', due: '2026-12-10', interval: 0, ease: 2.3, lapses: 1 });
+  assert.equal(cached('run').lapses, 1, 'counted at once on this computer');
+  await syncOutbox();
+  assert.deepEqual(fake.tab('Words')[0].slice(6), ['Status', 'Next Review', 'Interval (days)', 'Ease', 'Lapses']);
+  assert.equal(fake.tab('Words')[1][10], '1');
+  assert.equal(fake.tab('Words')[2][10] || '', '', 'other words keep an empty cell');
+
+  fake.tab('Words')[2][10] = '5';
+  await refreshVocabulary();
+  assert.deepEqual([cached('run').lapses, cached('walk').lapses], [1, 5], 'a number typed in the sheet is read');
+
+  await queueReviewUpdate('run', { status: 'learning', due: '2026-12-10', interval: 2, ease: 2.5, lapses: 0 });
+  await syncOutbox();
+  assert.equal(fake.tab('Words')[1][10], '0');
+});

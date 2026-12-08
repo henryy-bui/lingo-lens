@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import { isLapse, isLeech, normalizeLapses, LEECH_LAPSES,
   addDays,
   buildQueue,
   countToday,
@@ -145,10 +145,28 @@ test('a check keeps the word known after Good or Easy, and brings it back to the
   const known = fresh({ status: 'known', due: TODAY, interval: 30, ease: 2.5 });
   assert.deepEqual(schedule(known, 'good', TODAY), { status: 'known', due: '2027-05-26' });
   assert.deepEqual(schedule(known, 'easy', TODAY), { status: 'known', due: '2027-11-27' });
-  assert.deepEqual(schedule(known, 'again', TODAY), { status: 'learning', due: TODAY, interval: 0, ease: 2.3 });
+  assert.deepEqual(schedule(known, 'again', TODAY), { status: 'learning', due: TODAY, interval: 0, ease: 2.3, lapses: 1 }, 'forgetting a known word is a lapse');
   assert.deepEqual(schedule(known, 'hard', TODAY), { status: 'learning', due: '2026-11-28', interval: 1, ease: 2.35 });
-  assert.deepEqual(schedule(fresh({ status: 'known' }), 'again', TODAY), { status: 'learning', due: TODAY, interval: 0, ease: 2.3 }, 'a known word that was never reviewed');
+  assert.deepEqual(schedule(fresh({ status: 'known' }), 'again', TODAY), { status: 'learning', due: TODAY, interval: 0, ease: 2.3, lapses: 1 }, 'a known word that was never reviewed');
   assert.deepEqual(previewIntervals(known), { again: 0, hard: 1, good: 180, easy: 365 });
   assert.equal(describeInterval(180), '6 mo');
   assert.equal(describeInterval(365), '1 yr');
+});
+
+test('a lapse is Again on a word that was learned, and four of them make a word hard', () => {
+  const learned = fresh({ status: 'learning', due: TODAY, interval: 6, ease: 2.5 });
+  assert.deepEqual(schedule(learned, 'again', TODAY), { status: 'learning', due: TODAY, interval: 0, ease: 2.3, lapses: 1 });
+  assert.equal(schedule({ ...learned, lapses: 2 }, 'again', TODAY).lapses, 3);
+  for (const rating of ['hard', 'good', 'easy']) assert.ok(!('lapses' in schedule({ ...learned, lapses: 2 }, rating, TODAY)), `${rating} leaves the count alone`);
+
+  assert.equal(isLapse(fresh(), 'again'), false, 'a new word is still being learned');
+  assert.equal(isLapse(fresh({ status: 'learning', due: TODAY, interval: 0, ease: 2.3 }), 'again'), false, 'so is a word repeated on the same day');
+  assert.ok(!('lapses' in schedule(fresh(), 'again', TODAY)));
+  assert.equal(isLapse(fresh({ status: 'learning', due: TODAY, interval: 1 }), 'again'), true);
+
+  assert.equal(LEECH_LAPSES, 4);
+  assert.equal(isLeech({ ...learned, lapses: 3 }), false);
+  assert.equal(isLeech({ ...learned, lapses: 4 }), true);
+  assert.equal(isLeech({ ...learned, status: 'known', lapses: 9 }), false, 'a word marked as known is out of the reviews');
+  assert.deepEqual(['', '3', ' 2 ', 'x', '-1', '2.9', 5000].map(normalizeLapses), [0, 3, 2, 0, 0, 2, 999]);
 });

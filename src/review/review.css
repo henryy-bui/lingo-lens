@@ -198,6 +198,7 @@ main {
   font-weight: 600;
 }
 .chip.new { background: var(--lv-new-soft); color: var(--lv-good-ink-2); }
+.chip.hard { background: var(--lv-bad-soft); color: var(--lv-bad-ink); }
 .type { color: var(--muted); font-style: italic; }
 
 .word {

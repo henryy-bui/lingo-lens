@@ -15,10 +15,11 @@ export const reviewHandlers = {
     const wasNew = isNew(entry);
     const wasCheck = isKnown(entry); // a known word, checked to see whether it is still known
     const fields = schedule(entry, rating, todayStr());
+    if ('lapses' in fields) previous.lapses = entry.lapses || 0; // so that Undo takes the lapse back too
     await queueReviewUpdate(key, fields);
     await bumpReviewLog({ fresh: wasNew ? 1 : 0, reviewed: 1, checked: wasCheck ? 1 : 0 });
     syncSoon();
-    return { fields, previous, wasNew, wasCheck };
+    return { fields, previous, wasNew, wasCheck, lapsed: 'lapses' in fields };
   },
 
   async SET_STATUS({ key, status }) {

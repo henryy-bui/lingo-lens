@@ -119,6 +119,7 @@ export function overlayOutbox(entries, items, sheetKey, { maxExamples = 3 } = {}
           due: '',
           interval: null,
           ease: null,
+          lapses: 0,
           row: nextRow++,
           pending: true,
         };
