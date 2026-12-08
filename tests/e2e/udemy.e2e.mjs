@@ -33,6 +33,7 @@ describe('Udemy subtitle bar', { skip: skipReason }, () => {
   test('shows the current subtitle line from the WebVTT file, with saved words marked', async () => {
     const text = await page.waitFor(inBar(`root.querySelector('.bar:not(.empty) .line')?.textContent`));
     assert.equal(text, 'In this lecture we will remember the most profound');
+    assert.equal(await page.eval(inBar(`root.querySelector('.bar').textContent`)), text, 'nothing else is in the bar when there is no translation');
     assert.deepEqual(await page.eval(inBar(`[...root.querySelectorAll('.w.known')].map((w) => w.textContent)`)), ['remember']);
     assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-purpose="captions-cue-text"]')).visibility`), 'hidden', "Udemy's own subtitles are hidden");
   });
@@ -76,7 +77,6 @@ describe('Udemy subtitle bar', { skip: skipReason }, () => {
     await page.eval(`document.querySelector('video').play(), true`);
   });
 
-  test('marks harder words when level marks are on', async () => {
   test('the panels are dark on a dark computer, and follow Appearance', async () => {
     const shots = process.env.LINGOLENS_SHOTS;
     const panel = inBar(`getComputedStyle(root.querySelector('.learn-panel')).backgroundColor`);
@@ -99,6 +99,7 @@ describe('Udemy subtitle bar', { skip: skipReason }, () => {
     await page.eval(`document.querySelector('video').play(), true`);
   });
 
+  test('marks harder words when level marks are on', async () => {
     await setSettings(popup, { levelMarks: 'C1' });
     const marked = await page.waitFor(inBar(`(() => { const l = [...root.querySelectorAll('.w.lvl')].map((w) => w.textContent); return l.length && l; })()`));
     assert.deepEqual(marked, ['profound']);

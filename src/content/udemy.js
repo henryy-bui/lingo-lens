@@ -595,10 +595,9 @@
     });
     const translation = translationFor(line);
     const problem = !translation && translationLang() && state.translationProblem;
-    ui.bar.replaceChildren(
-      h('div', { class: 'line' }, fragment),
-      translation ? h('div', { class: 'trans', lang: settings.meaningLang }, translation) : problem ? h('div', { class: 'trans problem' }, problem) : null
-    );
+    const under = translation ? h('div', { class: 'trans', lang: settings.meaningLang }, translation) : problem ? h('div', { class: 'trans problem' }, problem) : null;
+    // Without a translation only the line is shown: replaceChildren(null) would write the word "null".
+    ui.bar.replaceChildren(...[h('div', { class: 'line' }, fragment), under].filter(Boolean));
   }
 
   /* ---------- choosing words and saving ---------- */
