@@ -8,6 +8,7 @@
     "test": "node --test tests/",
     "e2e": "node --test --test-concurrency=1 tests/e2e/*.e2e.mjs",
     "check": "node scripts/check.mjs",
+    "measure": "node scripts/measure.mjs",
     "icons": "node scripts/make-icons.mjs",
     "sample-pdf": "node scripts/make-sample-pdf.mjs",
     "screenshots": "node scripts/store-screenshots.mjs",

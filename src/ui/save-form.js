@@ -105,6 +105,8 @@ const SPEAKER_ICON = 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9
 const SUGGESTIONS_SHOWN = 3; // the rest wait behind a "more" chip, to keep the form small
 
 export function createSaveForm({ store, embedded = false, dismissOutside = false, exampleLabel = 'Example', onClose, onSaved } = {}) {
+  // Tells the background which lookups belong to this form, so it can stop the stale ones. (crypto.randomUUID is missing on http pages.)
+  const formId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   const s = {
     open: false,
     source: '',
@@ -399,6 +401,8 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     clearTimeout(s.lookupTimer);
     const term = normalizeTerm(word.value);
     if (!term) {
+      s.lookupSeq += 1;
+      send('CANCEL_LOOKUPS', { formId }).catch(() => {});
       suggest.replaceChildren();
       clearRelated();
       s.suggestionChips = [];
@@ -417,7 +421,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
       clearRelated();
       suggest.replaceChildren(h('span', { class: 'sf-muted' }, 'Looking up'));
       try {
-        const data = await send('LOOKUP', { term, lang: store.settings.meaningLang, sentence });
+        const data = await send('LOOKUP', { term, lang: store.settings.meaningLang, sentence, formId });
         if (seq === s.lookupSeq && s.open) renderSuggestions(data, term);
       } catch {
         if (seq === s.lookupSeq) suggest.replaceChildren();
@@ -471,7 +475,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
   async function loadRelated(term, pos, definition) {
     clearRelated();
     const seq = s.relatedSeq;
-    const data = await send('RELATED_WORDS', { term, pos, definition }).catch(() => null);
+    const data = await send('RELATED_WORDS', { term, pos, definition, formId }).catch(() => null);
     if (seq !== s.relatedSeq || !s.open || !data) return;
     const row = (label, words) => (words?.length ? h('div', { class: 'sf-related-row' }, h('span', { class: 'sf-related-label' }, label), h('span', {}, words.join(', '))) : null);
     const rows = [row('Synonyms', data.synonyms), row('Antonyms', data.antonyms)].filter(Boolean);
@@ -571,6 +575,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     clearTimeout(s.lookupTimer);
     s.lookupSeq += 1;
     s.relatedSeq += 1;
+    send('CANCEL_LOOKUPS', { formId }).catch(() => {});
     s.open = false;
     el.hidden = true;
     onClose?.();

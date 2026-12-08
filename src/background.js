@@ -27,6 +27,7 @@ import { discardOutbox, readOutbox, withStorageLock } from './lib/outbox.js';
 import { ipaRepairs, looksBritish, lookupIpa, repairIpa, translateTexts } from './lib/dictionary.js';
 import { lookupInContext } from './lib/context-meaning.js';
 import { relatedWords } from './lib/thesaurus.js';
+import { clearLookupCaches } from './lib/lookup-cache.js';
 import { speechUrls } from './lib/speech.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
@@ -461,14 +462,22 @@ const handlers = {
     return saveEntry({ ...entry, ipa });
   },
   /* Suggestions chosen for the sentence the word came from. The sentence is used here only, never sent out. */
-  async LOOKUP({ term, lang, sentence }) {
-    const result = await lookupInContext({ term, lang, sentence });
-    // Datamuse knows the American pronunciation of many words the dictionary has none for, or only in British English.
-    if ((!result.phonetic || looksBritish(result.phonetic)) && result.term) result.phonetic = (await lookupIpa(result.term, { pos: result.pos })) || result.phonetic;
-    return result;
+  LOOKUP({ term, lang, sentence, formId }) {
+    stopLookups(formId); // a new word in the same form: its earlier lookups have no reader any more
+    return cancellable(formId, 'meaning', async (signal) => {
+      const found = await lookupInContext({ term, lang, sentence, signal });
+      // Datamuse knows the American pronunciation of many words the dictionary has none for, or only in British English.
+      if ((!found.phonetic || looksBritish(found.phonetic)) && found.term) {
+        const phonetic = await lookupIpa(found.term, { pos: found.pos, signal });
+        return { ...found, phonetic: phonetic || found.phonetic };
+      }
+      return found;
+    });
   },
   /* Popular synonyms and antonyms of the word, for the sense the lookup chose. Only the word is sent out. */
-  RELATED_WORDS: ({ term, pos, definition }) => relatedWords({ term, pos, definition }),
+  RELATED_WORDS: ({ term, pos, definition, formId }) => cancellable(formId, 'related', (signal) => relatedWords({ term, pos, definition, signal })),
+  /* The form was closed, or its word box was emptied: nobody waits for its lookups now. */
+  CANCEL_LOOKUPS: ({ formId }) => stopLookups(formId),
 
   /**
    * Saves a word from the "Words worth learning" list with the meaning the save form would have
@@ -594,6 +603,7 @@ const handlers = {
     if (!String(sender?.url || '').startsWith(chrome.runtime.getURL(''))) throw new Error('Only LingoLens pages can clear its data.');
     await signOut();
     await withStorageLock(() => chrome.storage.local.clear());
+    await clearLookupCaches(); // the words looked up in this browser session
     await updateBadge();
     return {};
   },
@@ -736,8 +746,38 @@ function toResponseError(err) {
   return { code: 'UNKNOWN', error: err?.message || String(err) };
 }
 
+/* ---------- lookups that can be stopped ---------- */
+
+const runningLookups = new Map(); // `${formId}|${kind}` -> AbortController
+
+/** Stops the lookups a save form started and no longer waits for, so they do not use the network to the end. */
+function stopLookups(formId) {
+  if (!formId) return;
+  for (const kind of ['meaning', 'related']) {
+    runningLookups.get(`${formId}|${kind}`)?.abort();
+    runningLookups.delete(`${formId}|${kind}`);
+  }
+}
+
+/** Runs one lookup for a form. A newer lookup of the same kind from that form, or stopLookups, ends it early. */
+async function cancellable(formId, kind, run) {
+  if (!formId) return run(undefined);
+  const key = `${formId}|${kind}`;
+  runningLookups.get(key)?.abort();
+  const controller = new AbortController();
+  runningLookups.set(key, controller);
+  try {
+    return await run(controller.signal);
+  } catch (err) {
+    if (controller.signal.aborted) throw Object.assign(new Error('This lookup was stopped because it is no longer needed.'), { code: 'CANCELLED' });
+    throw err;
+  } finally {
+    if (runningLookups.get(key) === controller) runningLookups.delete(key);
+  }
+}
+
 // Expected AI check answers (a wrong key, no credit, a busy service) are shown to the learner, not logged.
-const QUIET_CODES = new Set(['EMPTY', 'NO_SHEET', 'BAD_BACKUP', 'NO_KEY', 'BAD_KEY', 'BAD_REGION', 'AI_OFF', 'AI_EMPTY', 'AI_PERMISSION', 'AI_AUTH', 'AI_MODEL_ACCESS', 'AI_BILLING', 'AI_BUSY', 'AI_OFFLINE', 'AI_TIMEOUT', 'AI_REFUSED', 'AI_PASTE']);
+const QUIET_CODES = new Set(['CANCELLED', 'EMPTY', 'NO_SHEET', 'BAD_BACKUP', 'NO_KEY', 'BAD_KEY', 'BAD_REGION', 'AI_OFF', 'AI_EMPTY', 'AI_PERMISSION', 'AI_AUTH', 'AI_MODEL_ACCESS', 'AI_BILLING', 'AI_BUSY', 'AI_OFFLINE', 'AI_TIMEOUT', 'AI_REFUSED', 'AI_PASTE']);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message?.type];

@@ -12,6 +12,7 @@
  */
 import { contentWords, dictionarySenses, googleSenses, rankSenses } from './word-details.js';
 import { fetchDictionaryEntries, fetchGoogleDictionary, pickIpa, translateTexts } from './dictionary.js';
+import { fingerprint, sessionCache } from './lookup-cache.js';
 
 const tidy = (text) => String(text ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 
@@ -123,42 +124,51 @@ export function pickSenseTranslation(term, google, sense, pos) {
 
 const sources = new Map(); // `${lang}|${term}|${pos}` -> { google, entries, base }
 
-async function loadSources(term, lang, pos) {
+async function loadSources(term, lang, pos, signal) {
   const key = `${lang}|${term}|${pos}`;
   if (sources.has(key)) return sources.get(key);
-  const [google, entries] = await Promise.all([fetchGoogleDictionary(term, lang).catch(() => null), fetchDictionaryEntries(term).catch(() => null)]);
+  const [google, entries] = await Promise.all([
+    fetchGoogleDictionary(term, lang, { signal }).catch(() => null),
+    fetchDictionaryEntries(term, { signal }).catch(() => null),
+  ]);
   let result = { google, entries, base: '' };
   // An inflected word ("running", "queries") may have no entry, or none for its part of speech here.
   const hasPos = (list) => (list || []).some((e) => (e.meanings || []).some((m) => !pos || m.partOfSpeech === pos));
   if (!term.includes(' ') && !hasPos(entries)) {
-    for (const base of baseForms(term).slice(0, 3)) {
-      const found = await fetchDictionaryEntries(base).catch(() => null);
-      if (hasPos(found)) {
-        result = { google, entries: [...(entries || []), ...found], base };
-        break;
-      }
-    }
+    // The likely base forms are asked for together, and the best guess that has an entry wins.
+    const bases = baseForms(term).slice(0, 3);
+    const found = await Promise.all(bases.map((base) => fetchDictionaryEntries(base, { signal }).catch(() => null)));
+    const best = found.findIndex(hasPos);
+    if (best >= 0) result = { google, entries: [...(entries || []), ...found[best]], base: bases[best] };
   }
+  signal?.throwIfAborted(); // a cancelled lookup has gaps, so it is not kept
   if (sources.size > 200) sources.clear();
   sources.set(key, result);
   return result;
 }
 
 /**
- * Suggestions for a term as it is used in a sentence. Same shape as lookupTerm in dictionary.js,
- * with the definitions ordered from the best fit to the worst, plus:
+ * Suggestions for a term as it is used in a sentence: its pronunciation, its parts of speech and
+ * its definitions ordered from the best fit to the worst, plus:
  *   pos                 the part of speech in this sentence ('' when unsure)
  *   senseTranslation    the chosen definition in the learner's language: the meaning in this sentence
  *   translation         a one word translation that clearly fits the chosen sense, or ''
  *   plainTranslation    the usual translation of the bare term, whatever the sentence
  *   fromContext         true when a sentence was used to choose
+ * Answers are kept for the browser session. signal stops a lookup nobody waits for any more.
  */
-export async function lookupInContext({ term, sentence = '', lang = 'en' }) {
+const answers = sessionCache('meaning', 100);
+
+export async function lookupInContext({ term, sentence = '', lang = 'en', signal }) {
   const clean = tidy(term).toLowerCase();
   if (!clean) return { term: clean, phonetic: '', partsOfSpeech: [], definitions: [], translation: '', senseTranslation: '', plainTranslation: '', pos: '', fromContext: false };
   const context = tidy(sentence);
+  // The sentence is part of the key only as a fingerprint, so it is not stored.
+  const key = `${lang}|${clean}|${fingerprint(context)}`;
+  const kept = await answers.get(key);
+  if (kept) return kept;
   const guessed = context ? guessPos(clean, context) : '';
-  const { google, entries } = await loadSources(clean, lang, guessed);
+  const { google, entries } = await loadSources(clean, lang, guessed, signal);
 
   const senses = [...googleSenses(google), ...dictionarySenses(entries)];
   const ranked = rankSenses(senses, { term: clean, context, pos: guessed });
@@ -172,10 +182,11 @@ export async function lookupInContext({ term, sentence = '', lang = 'en' }) {
     const notTerm = (t) => (t.toLowerCase() === clean ? '' : t);
     translation = notTerm(pickSenseTranslation(clean, google, chosen, pos));
     plainTranslation = notTerm(tidy(google?.sentences?.find((s) => s.trans)?.trans));
-    if (chosen) senseTranslation = await translateTexts([chosen.text], lang).then(([t]) => tidy(t)).catch(() => '');
+    if (chosen) senseTranslation = await translateTexts([chosen.text], lang, { signal }).then(([t]) => tidy(t)).catch(() => '');
   }
+  signal?.throwIfAborted();
 
-  return {
+  const result = {
     term: clean,
     phonetic: pickIpa(entries, null, { pos }),
     partsOfSpeech: [...new Set(ranked.map((s) => s.pos).filter(Boolean))],
@@ -186,4 +197,7 @@ export async function lookupInContext({ term, sentence = '', lang = 'en' }) {
     plainTranslation,
     fromContext: !!context,
   };
+  // Only a real answer is kept, so a word looked up while offline is tried again later.
+  if ((google || entries) && (lang === 'en' || !chosen || senseTranslation)) await answers.set(key, result);
+  return result;
 }

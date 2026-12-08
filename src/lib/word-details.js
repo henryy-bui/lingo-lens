@@ -1,18 +1,11 @@
 /*
- * Details for the vocabulary card (src/ui/word-card.js), built only from free sources:
- *   Google's public translate endpoint: senses with examples and synonyms, and the translation.
- *   The Free Dictionary API (dictionaryapi.dev): more senses, examples, synonyms and IPA.
- *   Datamuse (datamuse.com): collocations, synonyms and a pronunciation when the dictionary has none.
- *   The bundled CEFR word list (src/shared/cefr-data.js).
+ * Dictionary senses and how well each one fits a sentence, for the meaning suggestions in the save
+ * form (src/lib/context-meaning.js) and the synonyms shown with them (src/lib/thesaurus.js).
  *
- * No AI is involved. The contextual meaning is the sense whose words best match the sentences
- * where the learner met the word, with small hints from the saved word type. It is a good guess,
- * not a certainty, so the card always shows the learner's own saved meaning as well.
+ * No AI is involved. The best sense is the one whose words best match the sentence where the
+ * learner met the word, with small hints from the part of speech. It is a good guess, not a
+ * certainty, so the form always lets the learner choose another sense or type their own meaning.
  */
-import '../shared/cefr-data.js';
-
-const CEFR_LIST = globalThis.LV_CEFR_LIST;
-import { fetchDatamuse, fetchDictionaryEntries, fetchGoogleDictionary, pickIpa, translateTexts } from './dictionary.js';
 
 const STOP = new Set(
   ('a an the and or but if of to in on at by for with from as is are was were be been being it its this that these those there ' +
@@ -38,8 +31,6 @@ const WORK_WORDS = new Set(
 );
 
 const POS_NAMES = { noun: 'noun', verb: 'verb', adjective: 'adjective', adverb: 'adverb', 'phrasal verb': 'verb' };
-const CEFR_POS = { noun: 'n', verb: 'v', adjective: 'adj', adverb: 'adv' };
-const CEFR_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 const tidy = (text) => String(text ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 const uniqueBy = (items, key) => {
@@ -128,17 +119,6 @@ export function dictionarySenses(entries) {
   return senses.filter(Boolean);
 }
 
-/** Senses from Datamuse definitions ("n\t(by extension) ..."), used when both dictionaries are silent. */
-export function datamuseSenses(word) {
-  const names = { n: 'noun', v: 'verb', adj: 'adjective', adv: 'adverb' };
-  return (word?.defs || [])
-    .map((def) => {
-      const [pos, ...rest] = def.split('\t');
-      return makeSense({ pos: names[pos] || '', text: rest.join(' '), source: 'datamuse' });
-    })
-    .filter(Boolean);
-}
-
 /** Stemmed content words within `span` words of the term in the text ("run the company" gives company). */
 function nearWords(text, term, span = 3) {
   const words = (tidy(text).toLowerCase().match(/[a-z][a-z'-]*/g) || []).map(stem);
@@ -190,133 +170,4 @@ export function rankSenses(senses, { term = '', context = '', type = '', meaning
     })
     .sort((a, b) => b.score - a.score)
     .map((r) => r.sense);
-}
-
-/* ---------- collocations, synonyms, example ---------- */
-
-const plainWord = (w) => /^[a-z][a-z-]*$/.test(w) && !STOP.has(w);
-
-/**
- * Common word partners from Datamuse: adjectives and nouns before a noun ("major bottleneck",
- * "performance bottleneck"), nouns after an adjective, and words after a verb.
- */
-export function pickCollocations(term, pos, { adjectives = [], before = [], after = [], nouns = [] } = {}) {
-  const words = (list) => list.map((item) => item.word).filter(plainWord);
-  let phrases = [];
-  if (pos === 'noun') phrases = [...words(adjectives).slice(0, 3), ...words(before).slice(0, 4)].map((w) => `${w} ${term}`);
-  else if (pos === 'adjective') phrases = words(nouns).slice(0, 5).map((w) => `${term} ${w}`);
-  else if (pos === 'verb') phrases = words(after).slice(0, 4).map((w) => `${term} ${w}`);
-  const termWords = new Set(term.split(' '));
-  return uniqueBy(phrases, (p) => p).filter((p) => p.split(' ').some((w) => !termWords.has(w))).slice(0, 5);
-}
-
-/** The chosen sense's own synonyms first, then Datamuse synonyms for the same context. */
-export function pickSynonyms(term, sense, related = []) {
-  const termWords = term.toLowerCase().split(' ');
-  const fromDatamuse = related.filter((item) => (item.tags || []).includes('syn')).map((item) => item.word);
-  return uniqueBy([...(sense?.synonyms || []), ...fromDatamuse], (s) => s.toLowerCase())
-    .filter((s) => !termWords.some((w) => s.toLowerCase().includes(w)))
-    .slice(0, 5);
-}
-
-/**
- * One example sentence for the best fitting senses, preferring one about work. The label says
- * "Workplace example" only when the sentence really is about work.
- */
-export function pickExample(ranked, { term = '', context = [] } = {}) {
-  const seen = new Set(context.map((c) => tidy(c).toLowerCase()));
-  const termStems = contentWords(term);
-  const candidates = ranked
-    .slice(0, 3)
-    .map((sense, rank) => ({ text: sense.example, rank }))
-    .filter((c) => c.text && !seen.has(c.text.toLowerCase()));
-  if (!candidates.length) return null;
-  const scored = candidates.map((c) => ({ ...c, work: overlap(contentWords(c.text, termStems), WORK_WORDS) }));
-  const best = scored.find((c) => c.work > 0 && c.rank === 0) || scored.find((c) => c.rank === 0) || scored.find((c) => c.work > 0) || scored[0];
-  const text = best.text.charAt(0).toUpperCase() + best.text.slice(1) + (/[.!?]$/.test(best.text) ? '' : '.');
-  return { label: best.work > 0 ? 'Workplace example' : 'Example', text };
-}
-
-/** The translation of the word, plus the main dictionary translations for its part of speech. */
-export function pickTranslations(term, data, pos) {
-  const main = tidy(data?.sentences?.find((s) => s.trans)?.trans);
-  const blocks = data?.dict || [];
-  const block = blocks.find((b) => b.pos === pos) || blocks[0];
-  const terms = (block?.entry || []).slice(0, 2).map((e) => tidy(e.word));
-  return uniqueBy([main, ...terms], (t) => t.toLowerCase()).filter((t) => t.toLowerCase() !== term.toLowerCase());
-}
-
-/* ---------- CEFR ---------- */
-
-let cefrIndex = null;
-
-/** The CEFR level for the word in this part of speech, or its lowest level, or '' when it is not listed. */
-export function cefrLevel(term, pos = '') {
-  if (!cefrIndex) {
-    cefrIndex = new Map();
-    for (const item of CEFR_LIST.split('|')) {
-      const [word, code, level] = item.split(':');
-      cefrIndex.set(word, { ...cefrIndex.get(word), [code]: level });
-    }
-  }
-  const levels = cefrIndex.get(tidy(term).toLowerCase());
-  if (!levels) return '';
-  return levels[CEFR_POS[pos]] || Object.values(levels).sort((a, b) => CEFR_ORDER.indexOf(a) - CEFR_ORDER.indexOf(b))[0];
-}
-
-/* ---------- putting it together ---------- */
-
-const cache = new Map();
-
-/**
- * Everything the vocabulary card shows for a saved word. context is the list of sentences where
- * the learner met it; type and meaning are what they saved. Rejects only when every source failed.
- */
-export async function describeTerm({ term, context = [], type = '', lang = 'en', meaning = '' }) {
-  const clean = tidy(term).toLowerCase();
-  if (!clean) throw new Error('Please choose a word first.');
-  const sentences = uniqueBy((Array.isArray(context) ? context : [context]).map(tidy), (s) => s.toLowerCase());
-  const key = JSON.stringify([clean, lang, type, meaning, sentences]);
-  if (cache.has(key)) return cache.get(key);
-
-  const [google, dictionary, [datamuseWord]] = await Promise.all([
-    fetchGoogleDictionary(clean, lang).catch(() => null),
-    fetchDictionaryEntries(clean).catch(() => null),
-    fetchDatamuse({ sp: clean, md: 'dpr', max: '1' }).catch(() => []),
-  ]);
-  if (!google && !dictionary && !datamuseWord) throw new Error('LingoLens could not load the details for this word. Please check your internet connection and try again.');
-
-  let senses = [...googleSenses(google), ...dictionarySenses(dictionary)];
-  if (!senses.length) senses = datamuseSenses(datamuseWord);
-  const contextText = sentences.join(' ');
-  const ranked = rankSenses(senses, { term: clean, context: contextText, type, meaning: lang === 'en' ? meaning : '' });
-  const chosen = ranked[0] || null;
-  const pos = posOf(type) || chosen?.pos || '';
-  const topics = [...contentWords(contextText, contentWords(clean))].slice(0, 5).join(',');
-  const withTopics = (query) => (topics ? { ...query, topics } : query);
-
-  const [adjectives, before, after, nouns, related, glossTranslation] = await Promise.all([
-    pos === 'noun' ? fetchDatamuse(withTopics({ rel_jjb: clean, max: '8' })).catch(() => []) : [],
-    pos === 'noun' ? fetchDatamuse({ rel_bgb: clean, max: '20' }).catch(() => []) : [],
-    pos === 'verb' ? fetchDatamuse({ rel_bga: clean, max: '20' }).catch(() => []) : [],
-    pos === 'adjective' ? fetchDatamuse(withTopics({ rel_jja: clean, max: '8' })).catch(() => []) : [],
-    (chosen?.synonyms.length || 0) < 3 ? fetchDatamuse(withTopics({ ml: clean, max: '30' })).catch(() => []) : [],
-    chosen && lang !== 'en' ? translateTexts([chosen.text], lang).then(([t]) => t || '').catch(() => '') : '',
-  ]);
-
-  const result = {
-    term: clean,
-    phonetic: pickIpa(dictionary, datamuseWord, { pos }),
-    pos,
-    cefr: cefrLevel(clean, pos),
-    meaning: chosen?.text || '',
-    translations: lang === 'en' ? [] : pickTranslations(clean, google, pos),
-    meaningTranslation: glossTranslation,
-    collocations: pickCollocations(clean, pos, { adjectives, before, after, nouns }),
-    synonyms: pickSynonyms(clean, chosen, related),
-    example: pickExample(ranked, { term: clean, context: sentences }),
-  };
-  if (cache.size > 200) cache.clear();
-  cache.set(key, result);
-  return result;
 }

@@ -8,7 +8,8 @@
  */
 import { contentWords } from './word-details.js';
 import { baseForms } from './context-meaning.js';
-import { fetchDatamuse } from './dictionary.js';
+import { fetchDatamuse, until } from './dictionary.js';
+import { sessionCache } from './lookup-cache.js';
 
 const THESAURUS_URL = 'https://www.thesaurus.com/browse/';
 const TIMEOUT_MS = 6000;
@@ -85,57 +86,58 @@ export function pickRelated(blocks, { term = '', pos = '', definition = '', max 
 }
 
 /** The senses on the word's Thesaurus.com page, or [] when the site has no page for it. */
-export async function fetchThesaurus(term) {
+export async function fetchThesaurus(term, { signal } = {}) {
   const slug = encodeURIComponent(term.trim().toLowerCase().replace(/\s+/g, '-'));
-  const res = await fetch(THESAURUS_URL + slug, { signal: AbortSignal.timeout(TIMEOUT_MS), credentials: 'omit' });
+  const res = await fetch(THESAURUS_URL + slug, { signal: until(TIMEOUT_MS, signal), credentials: 'omit' });
   if (!res.ok) return [];
   return parseThesaurus(await res.text());
 }
 
-async function fromDatamuse(term) {
+async function fromDatamuse(term, signal) {
   const words = (list) => list.map((item) => item.word).filter(Boolean);
   const [synonyms, antonyms] = await Promise.all([
-    fetchDatamuse({ rel_syn: term, max: String(MAX_WORDS) }).catch(() => []),
-    fetchDatamuse({ rel_ant: term, max: String(MAX_WORDS) }).catch(() => []),
+    fetchDatamuse({ rel_syn: term, max: String(MAX_WORDS) }, { signal }).catch(() => []),
+    fetchDatamuse({ rel_ant: term, max: String(MAX_WORDS) }, { signal }).catch(() => []),
   ]);
   return { synonyms: unique(words(synonyms), term), antonyms: unique(words(antonyms), term) };
 }
 
-const cache = new Map();
+const cache = sessionCache('related', 200);
 
 /**
  * Popular synonyms and antonyms of a word or phrase: { term, synonyms, antonyms, source }.
  * pos and definition are the part of speech and the dictionary definition chosen for the
  * learner's sentence, when known. An inflected word with no page of its own ("furthered")
  * uses the page of its base form. Both lists are empty when no source knows the word.
+ * Answers are kept for the browser session. signal stops a lookup nobody waits for any more.
  */
-export async function relatedWords({ term, pos = '', definition = '' }) {
+export async function relatedWords({ term, pos = '', definition = '', signal }) {
   const clean = String(term ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
   if (!clean) return { term: clean, synonyms: [], antonyms: [], source: '' };
   const key = JSON.stringify([clean, pos, definition]);
-  if (cache.has(key)) return cache.get(key);
+  const kept = await cache.get(key);
+  if (kept) return kept;
 
   let failed = false;
-  let blocks = [];
-  for (const candidate of [clean, ...(clean.includes(' ') ? [] : baseForms(clean).slice(0, 2))]) {
-    try {
-      blocks = await fetchThesaurus(candidate);
-    } catch {
+  const read = (word) =>
+    fetchThesaurus(word, { signal }).catch(() => {
       failed = true;
-      break;
-    }
-    if (blocks.length) break;
+      return [];
+    });
+  let blocks = await read(clean);
+  if (!blocks.length && !failed && !clean.includes(' ')) {
+    // The likely base forms are asked for together, and the best guess that has a page wins.
+    const pages = await Promise.all(baseForms(clean).slice(0, 2).map(read));
+    blocks = pages.find((page) => page.length) || [];
   }
 
   let result = { term: clean, ...pickRelated(blocks, { term: clean, pos, definition }), source: 'thesaurus' };
   if (!result.synonyms.length && !result.antonyms.length) {
-    result = { term: clean, ...(await fromDatamuse(clean)), source: 'datamuse' };
+    result = { term: clean, ...(await fromDatamuse(clean, signal)), source: 'datamuse' };
     if (!result.synonyms.length && !result.antonyms.length) result.source = '';
   }
+  signal?.throwIfAborted();
   // A failed request is not kept, so the word is tried again once the connection is back.
-  if (!failed || result.source) {
-    if (cache.size > 300) cache.clear();
-    cache.set(key, result);
-  }
+  if (!failed || result.source) await cache.set(key, result);
   return result;
 }

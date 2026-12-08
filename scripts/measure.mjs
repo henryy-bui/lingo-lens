@@ -1,0 +1,224 @@
+#!/usr/bin/env node
+/*
+ * Measures what LingoLens costs: the size of the package, the scripts each kind of page loads,
+ * how long those scripts take to start, and how many waits a word lookup needs. Run it before and
+ * after a change that is meant to make the extension faster:
+ *
+ *   npm run measure              the numbers that need no browser
+ *   npm run measure -- --browser also times a long page and the save form in headless Chrome
+ *   npm run measure -- --json    prints the numbers as JSON, for comparing two runs
+ *
+ * The lookup numbers use a pretend network where every request takes 100 ms, so they show how
+ * many requests wait for each other, whatever the real connection is like.
+ */
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import vm from 'node:vm';
+
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const PACKAGED = ['manifest.json', 'icons', 'src', 'vendor']; // the same list as "npm run package"
+const LATENCY_MS = 100;
+
+const read = (path) => readFileSync(join(ROOT, path), 'utf8');
+
+function sizeOf(path) {
+  const full = join(ROOT, path);
+  const stat = statSync(full);
+  if (!stat.isDirectory()) return stat.size;
+  return readdirSync(full).reduce((sum, name) => sum + sizeOf(join(path, name)), 0);
+}
+
+/** The bytes in the package, in total and for each top folder. */
+export function packageSize() {
+  const parts = Object.fromEntries(PACKAGED.map((path) => [path, sizeOf(path)]));
+  return { total: Object.values(parts).reduce((a, b) => a + b, 0), parts };
+}
+
+/** The scripts each kind of page loads before it does anything, from the manifest and the background worker. */
+export function pageScripts() {
+  const manifest = JSON.parse(read('manifest.json'));
+  const background = read('src/background.js');
+  const listed = (name) => {
+    const found = background.match(new RegExp(`${name}[^\\[]*\\[([^\\]]*)\\]`));
+    return found ? [...found[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
+  };
+  const youtube = manifest.content_scripts.filter((s) => s.matches.some((m) => m.includes('youtube.com'))).flatMap((s) => s.js || []);
+  const udemy = background.match(/js: \[([^\]]*udemy\.js[^\]]*)\]/);
+  return {
+    website: listed('WEB_SCRIPT_FILES'),
+    youtube,
+    udemy: udemy ? [...udemy[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [],
+  };
+}
+
+export function pageScriptBytes() {
+  return Object.fromEntries(Object.entries(pageScripts()).map(([page, files]) => [page, files.reduce((sum, file) => sum + sizeOf(file), 0)]));
+}
+
+/** The fastest of a few runs in milliseconds, so one pause of the computer does not count. */
+function fastest(fn, runs = 5) {
+  let best = Infinity;
+  for (let i = 0; i < runs; i++) {
+    const started = performance.now();
+    fn();
+    best = Math.min(best, performance.now() - started);
+  }
+  return best;
+}
+
+/** How long the shared scripts of a page take to start in a fresh page, without the page's own script. */
+function startTimes() {
+  const out = {};
+  for (const [page, files] of Object.entries(pageScripts())) {
+    const shared = files.filter((file) => file.startsWith('src/shared/')).map((file) => new vm.Script(read(file), { filename: file }));
+    out[page] = fastest(() => {
+      const context = vm.createContext({});
+      for (const script of shared) script.runInContext(context);
+    });
+  }
+  return out;
+}
+
+/* ---------- lookups on a pretend network ---------- */
+
+const KNOWN = new Set(['walk']); // the only word the pretend dictionary and thesaurus know
+const THESAURUS_PAGE =
+  '<section class="synonym-antonym-section"><div class="definition-block"><div class="part-of-speech-label">VERB</div><div class="definition"><span>move on foot</span></div>' +
+  '<a class="word-chip similarity-100" href="#">stroll</a><a class="word-chip similarity--100" href="#">run</a></div></section>';
+
+function pretendFetch(log) {
+  return async (url) => {
+    const { hostname, pathname, searchParams } = new URL(url);
+    log.push(hostname + pathname);
+    await new Promise((resolve) => setTimeout(resolve, LATENCY_MS));
+    const word = decodeURIComponent(pathname.split('/').pop());
+    if (hostname === 'api.dictionaryapi.dev') {
+      if (!KNOWN.has(word)) return new Response('{}', { status: 404 });
+      return Response.json([{ word, phonetic: '/wɔk/', meanings: [{ partOfSpeech: 'verb', definitions: [{ definition: 'To move on foot.' }] }] }]);
+    }
+    if (hostname === 'www.thesaurus.com') return KNOWN.has(word) ? new Response(THESAURUS_PAGE) : new Response('', { status: 404 });
+    if (hostname === 'translate.googleapis.com') return Response.json(searchParams.has('dj') ? { sentences: [{ trans: 'đi bộ' }] } : [[['đi bộ', 'x']]]);
+    return Response.json([]);
+  };
+}
+
+/** The time and the number of requests for one call, with every request taking LATENCY_MS. */
+async function timed(run) {
+  const log = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = pretendFetch(log);
+  const started = performance.now();
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = original;
+  }
+  return { ms: performance.now() - started, requests: log.length };
+}
+
+/** Looking up "walked", which only its base form "walk" has an entry for: the slowest common case. */
+export async function lookupTimes() {
+  const load = (path) => import(pathToFileURL(join(ROOT, path)).href);
+  const [{ lookupInContext }, thesaurus] = await Promise.all([load('src/lib/context-meaning.js'), load('src/lib/thesaurus.js').catch(() => null)]);
+  const out = {
+    meaning: await timed(() => lookupInContext({ term: 'walked', sentence: 'She walked home after work.', lang: 'vi' })),
+    meaningAgain: await timed(() => lookupInContext({ term: 'walked', sentence: 'She walked home after work.', lang: 'vi' })),
+  };
+  if (thesaurus) out.related = await timed(() => thesaurus.relatedWords({ term: 'walked', pos: 'verb' }));
+  return out;
+}
+
+/* ---------- in a real browser ---------- */
+
+async function browserTimes() {
+  const { seedWords, setSettings, skipReason, startBrowser, startServer } = await import('../tests/e2e/setup.mjs');
+  const { sleep } = await import('../tests/e2e/chrome.mjs');
+  if (skipReason) return { skipped: skipReason };
+  const server = await startServer();
+  const session = await startBrowser();
+  try {
+    const popup = await session.page('src/popup/popup.html');
+    await popup.waitFor(`document.readyState === 'complete'`);
+    await seedWords(popup);
+    await setSettings(popup, { webHighlight: true, webButton: true, levelMarks: 'B2' });
+    await popup.waitFor(`chrome.scripting.getRegisteredContentScripts().then((s) => s.length > 0)`);
+    const page = await session.browser.open(`${server.origin}/article.html`);
+    await page.waitFor(`document.readyState === 'complete'`);
+    await page.waitFor(`(CSS.highlights.get('lingolens-learning')?.size || 0) > 0`);
+
+    // A long page arrives at once (as a feed or a chat does): 2,000 paragraphs with one saved word in each.
+    const count = 2000;
+    const before = await page.eval(`CSS.highlights.get('lingolens-learning').size`);
+    await page.eval(`(() => {
+      const box = document.createElement('div');
+      box.innerHTML = '<p>Learners who remember new words meet them in a meticulous and profound context.</p>'.repeat(${count});
+      window.__added = performance.now();
+      document.body.append(box);
+      return true;
+    })()`);
+    const longPage = await page.waitFor(
+      `(() => { const n = CSS.highlights.get('lingolens-learning')?.size || 0; return n >= ${before + count} ? performance.now() - window.__added : 0; })()`,
+      30000
+    );
+
+    // The save form on a real connection: how long until the meaning, and until the synonyms, are shown.
+    const point = await page.eval(`(() => {
+      const p = document.createElement('p');
+      p.textContent = 'The evaluator decides whether further searches are warranted.';
+      p.style.cssText = 'position: fixed; left: 40px; top: 40px; margin: 0; background: #ffffff;';
+      document.body.append(p);
+      const r = document.createRange();
+      const i = p.textContent.indexOf('further');
+      r.setStart(p.firstChild, i);
+      r.setEnd(p.firstChild, i + 7);
+      const b = r.getBoundingClientRect();
+      return [b.left + b.width / 2, b.top + b.height / 2];
+    })()`);
+    await page.click(point[0], point[1], 2);
+    const root = `document.querySelector('lingolens-root').shadowRoot`;
+    const bubble = await page.waitFor(`(() => { const b = ${root}.querySelector('.bubble'); if (!b || b.hidden) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    const started = Date.now();
+    await page.click(bubble[0], bubble[1]);
+    await page.waitFor(`!!${root}.querySelector('.sf-chip')`, 20000);
+    const formMeaning = Date.now() - started;
+    const related = await page.waitFor(`(() => { const r = ${root}.querySelector('.sf-related'); return !!r && !r.hidden; })()`, 15000).then(() => Date.now() - started, () => null);
+    await sleep(100);
+    return { longPage, formMeaning, formRelated: related };
+  } finally {
+    await session.close();
+    await server.close();
+  }
+}
+
+/* ---------- report ---------- */
+
+const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
+const ms = (value) => (value == null ? 'not shown' : `${value.toFixed(0)} ms`);
+
+async function main() {
+  const args = new Set(process.argv.slice(2));
+  const result = { package: packageSize(), pageScriptBytes: pageScriptBytes(), startMs: startTimes(), lookups: await lookupTimes() };
+  if (args.has('--browser')) result.browser = await browserTimes();
+  if (args.has('--json')) return console.log(JSON.stringify(result, null, 2));
+
+  const rows = [
+    ['Package', `${(result.package.total / 1024 / 1024).toFixed(2)} MB`],
+    ...Object.entries(result.package.parts).map(([part, bytes]) => [`  ${part}`, kb(bytes)]),
+    ...Object.entries(result.pageScriptBytes).map(([page, bytes]) => [`Scripts loaded on a ${page} page`, kb(bytes)]),
+    ...Object.entries(result.startMs).map(([page, value]) => [`Shared scripts start on a ${page} page`, `${value.toFixed(1)} ms`]),
+    [`Meaning of an inflected word (${LATENCY_MS} ms per request)`, `${ms(result.lookups.meaning.ms)}, ${result.lookups.meaning.requests} requests`],
+    ['The same meaning asked again', `${ms(result.lookups.meaningAgain.ms)}, ${result.lookups.meaningAgain.requests} requests`],
+  ];
+  if (result.lookups.related) rows.push([`Synonyms of an inflected word (${LATENCY_MS} ms per request)`, `${ms(result.lookups.related.ms)}, ${result.lookups.related.requests} requests`]);
+  if (result.browser?.skipped) rows.push(['Browser', result.browser.skipped]);
+  else if (result.browser) {
+    rows.push(['Marking 2,000 new paragraphs on a page', ms(result.browser.longPage)]);
+    rows.push(['Save form: meaning shown (real network)', ms(result.browser.formMeaning)]);
+    rows.push(['Save form: synonyms shown (real network)', ms(result.browser.formRelated)]);
+  }
+  const width = Math.max(...rows.map(([label]) => label.length));
+  for (const [label, value] of rows) console.log(`${label.padEnd(width)}  ${value}`);
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await main();

@@ -1,0 +1,36 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { lookupTimes, packageSize, pageScriptBytes } from '../scripts/measure.mjs';
+
+/*
+ * Budgets for what LingoLens costs its users, a little above the numbers of "npm run measure" on
+ * 2026-12-08. A change that goes over one should either be made lighter, or raise the budget
+ * here on purpose, with the reason in the commit. Lower a budget after making something smaller.
+ */
+const KB = 1024;
+const MB = 1024 * KB;
+
+test('the package stays within its size budget', (t) => {
+  const { total, parts } = packageSize();
+  t.diagnostic(`package ${(total / MB).toFixed(2)} MB, src ${(parts.src / KB).toFixed(0)} KB, vendor ${(parts.vendor / KB).toFixed(0)} KB`);
+  assert.ok(total < 6.6 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
+  assert.ok(parts.src < 1050 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+});
+
+test('the scripts each page loads stay within their budgets', (t) => {
+  const budgets = { website: 190, youtube: 250, udemy: 212 }; // KB
+  const sizes = pageScriptBytes();
+  for (const [page, budget] of Object.entries(budgets)) {
+    t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);
+    assert.ok(sizes[page] > 0, `no scripts were found for the ${page} page`);
+    assert.ok(sizes[page] < budget * KB, `a ${page} page loads ${(sizes[page] / KB).toFixed(0)} KB of scripts, more than ${budget} KB`);
+  }
+});
+
+test('a word lookup makes few requests, and none when asked again', async (t) => {
+  const { meaning, meaningAgain, related } = await lookupTimes();
+  t.diagnostic(`meaning: ${meaning.requests} requests, again: ${meaningAgain.requests}, synonyms: ${related.requests}`);
+  assert.ok(meaning.requests <= 5, `the meaning of an inflected word took ${meaning.requests} requests`);
+  assert.equal(meaningAgain.requests, 0, 'the same word in the same sentence is answered from the kept answers');
+  assert.ok(related.requests <= 3, `the synonyms of an inflected word took ${related.requests} requests`);
+});
