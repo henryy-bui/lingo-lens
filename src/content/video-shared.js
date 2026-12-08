@@ -160,5 +160,53 @@
     };
   }
 
-  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, toaster };
+  /**
+   * The next lines to translate, as [from, to): the lines not done yet that start at the line on
+   * show, because the learner reads those next. When everything after it is done, the lines just
+   * before it follow, nearest first. Returns null when every line is done.
+   */
+  function nextChunk(done, current, size) {
+    const count = done.length;
+    if (!count) return null;
+    const here = Math.max(0, Math.min(Number.isFinite(current) ? current : 0, count - 1));
+    for (let from = here; from < count; from++) {
+      if (done[from]) continue;
+      let to = from;
+      while (to < count && !done[to] && to - from < size) to++;
+      return [from, to];
+    }
+    for (let last = here - 1; last >= 0; last--) {
+      if (done[last]) continue;
+      let from = last + 1;
+      while (from > 0 && !done[from - 1] && last + 1 - from < size) from--;
+      return [from, last + 1];
+    }
+    return null;
+  }
+
+  /**
+   * Translates the lines of a video a few dozen at a time, starting with the line on show instead
+   * of the first line, and looks again where the learner is before each request, so a jump in the
+   * video is followed. A small first request brings the line on show quickly.
+   *   done: one true or false per line, changed here. current(): the index of the line on show.
+   *   translate(from, to): resolves with the translations of those lines. apply(from, texts): shows them.
+   *   alive(): false once these lines are no longer wanted (another video or language).
+   * Resolves true when every line is done and false when it was stopped. Rejects when a request fails.
+   */
+  async function translateNearFirst({ done, current, translate, apply, alive, size = 40, firstSize = 12 }) {
+    let limit = firstSize;
+    for (;;) {
+      if (!alive()) return false;
+      const chunk = nextChunk(done, current(), limit);
+      if (!chunk) return true;
+      const [from, to] = chunk;
+      const texts = await translate(from, to);
+      if (!alive()) return false;
+      apply(from, texts);
+      for (let i = from; i < to; i++) done[i] = true;
+      limit = size;
+    }
+  }
+
+  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, toaster, nextChunk, translateNearFirst };
 })();

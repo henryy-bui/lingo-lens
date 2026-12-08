@@ -170,13 +170,22 @@
     }
 
     // 2. Google Translate, a few dozen lines per request.
+    //    The lines around the one on show come first, and each group is shown as soon as it arrives.
     if (!texts) {
       try {
-        texts = [];
-        for (let i = 0; i < cues.length; i += TRANSLATE_CHUNK) {
-          if (state.translationKey !== key) return;
-          texts.push(...(await translate(cues.slice(i, i + TRANSLATE_CHUNK).map((cue) => cue.text), lang)));
-        }
+        await Video.translateNearFirst({
+          done: cues.map((cue) => cue.translation?.lang === lang),
+          current: () => state.cueIndex,
+          size: TRANSLATE_CHUNK,
+          alive: () => state.translationKey === key && state.cues === cues,
+          translate: (from, to) => translate(cues.slice(from, to).map((cue) => cue.text), lang),
+          apply: (from, translated) => {
+            translated.forEach((text, k) => (cues[from + k].translation = { lang, text: text || '' }));
+            state.translationProblem = '';
+            renderLine();
+          },
+        });
+        return;
       } catch (err) {
         if (state.translationKey !== key) return;
         noteTranslationProblem(err);

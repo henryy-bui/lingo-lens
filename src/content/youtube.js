@@ -349,25 +349,32 @@
       }
     }
 
+    const wanted = () => state.cueTrackKey === trackKey && state.translation.lang === lang;
     if (!texts) {
+      // Google Translate. The lines around the one on show come first, and each group is shown as
+      // soon as it arrives, so a long video does not wait for its first line to the last.
       try {
-        texts = [];
-        for (let i = 0; i < cues.length; i += TRANSLATE_CHUNK) {
-          if (state.cueTrackKey !== trackKey) return;
-          const chunk = cues.slice(i, i + TRANSLATE_CHUNK).map((cue) => cleanExample(cue.text) || cue.text);
-          texts.push(...(await send('TRANSLATE', { texts: chunk, lang })));
-        }
+        const finished = await Video.translateNearFirst({
+          done: cues.map((cue) => cue.translatedFor === lang),
+          current: () => state.cueIndex,
+          size: TRANSLATE_CHUNK,
+          alive: wanted,
+          translate: (from, to) => send('TRANSLATE', { texts: cues.slice(from, to).map((cue) => cleanExample(cue.text) || cue.text), lang }),
+          apply: (from, translated) => {
+            translated.forEach((text, k) => Object.assign(cues[from + k], { translation: text || '', translatedFor: lang }));
+            state.translationVersion += 1;
+            state.renderedKey = '';
+          },
+        });
+        if (finished) state.translation.status = 'ready';
       } catch {
-        texts = null;
+        if (wanted()) state.translation.status = 'failed';
       }
-    }
-
-    if (state.cueTrackKey !== trackKey || state.translation.lang !== lang) return;
-    if (!texts) {
-      state.translation.status = 'failed';
       return;
     }
-    cues.forEach((cue, i) => (cue.translation = texts[i] || ''));
+
+    if (!wanted()) return;
+    cues.forEach((cue, i) => Object.assign(cue, { translation: texts[i] || '', translatedFor: lang }));
     state.translation.status = 'ready';
     state.translationVersion += 1;
     state.renderedKey = '';
