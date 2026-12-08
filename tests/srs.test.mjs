@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { queueOptions, countsAsReview, isLapse, isLeech, normalizeLapses, LEECH_LAPSES,
+import { spreadDays, addDays as plusDays, queueOptions, countsAsReview, isLapse, isLeech, normalizeLapses, LEECH_LAPSES,
   addDays,
   buildQueue,
   countToday,
@@ -191,4 +191,26 @@ test('a daily limit of reviews asks the longest overdue words and holds the rest
   assert.equal(countsAsReview(due('a', 2, TODAY, 0), TODAY), false, 'a word asked again on the same day');
   assert.equal(countsAsReview(fresh(), TODAY), false);
   assert.equal(countsAsReview(fresh({ status: 'known', due: TODAY }), TODAY), false);
+});
+
+test('the dates of longer intervals are spread over a few days, the same way every time', () => {
+  for (const interval of [0, 1, 2, 4]) for (const key of ['run', 'walk', 'take into account']) assert.equal(spreadDays(interval, key, TODAY), 0, 'short intervals keep their day');
+  const limits = [[5, 1], [13, 1], [14, 2], [39, 2], [40, 2], [100, 5], [365, 7]];
+  for (const [interval, range] of limits) {
+    const shifts = new Set();
+    for (let i = 0; i < 300; i++) {
+      const shift = spreadDays(interval, `word${i}`, TODAY);
+      assert.ok(Math.abs(shift) <= range, `interval ${interval} moved by ${shift}`);
+      shifts.add(shift);
+    }
+    assert.equal(shifts.size, 2 * range + 1, `interval ${interval} uses every day of its range`);
+  }
+  assert.equal(spreadDays(30, 'run', TODAY), spreadDays(30, 'run', TODAY));
+
+  const entry = fresh({ key: 'spread', status: 'learning', due: TODAY, interval: 12, ease: 2.5 });
+  const next = schedule(entry, 'good', TODAY);
+  assert.equal(next.interval, 30, 'the interval itself is not changed');
+  assert.equal(next.due, plusDays(TODAY, 30 + spreadDays(30, 'spread', TODAY)));
+  assert.deepEqual(schedule(entry, 'good', TODAY), next);
+  assert.ok(schedule(fresh({ key: 'x', status: 'learning', interval: 300, ease: 3.5 }), 'easy', TODAY).due <= plusDays(TODAY, 365), 'never later than a year');
 });

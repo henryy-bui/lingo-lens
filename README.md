@@ -152,6 +152,8 @@ Click **Start review** in the popup (the toolbar icon shows how many words are w
 | Good | 3 | After a longer gap that grows each time (2 days, 5 days, 2 weeks, about a month, and so on) |
 | Easy | 4 | In 4 days for a new word, then even longer gaps than Good |
 
+For gaps of five days or more, LingoLens moves the date by a few days, earlier or later, so that words you saved from the same video do not all come back on the same day. The button still shows the planned gap.
+
 Press **K** (or **I already know this word**) to stop reviewing a word, and **Z** to undo your last answer. **L** reads the word aloud.
 
 **Saying the word.** The word's IPA sits under it so you can practise the pronunciation. Press **S** (or the microphone button) and say the word. LingoLens shows **Well said** when it hears the word, **Close** when it hears something very similar, and otherwise the word it heard, so you can listen with **L** and try again. The first time, the browser asks for permission to use the microphone. This uses the speech recognition built into Chrome and Edge, which needs an internet connection. Brave does not offer it. Speaking practice does not change when a word comes back; that still depends only on your answer.

@@ -170,6 +170,20 @@ function nextState(entry, rating) {
   return { interval: Math.min(next, MAX_INTERVAL), ease: round2(clamp(ease, MIN_EASE, MAX_EASE)) };
 }
 
+/*
+ * Words saved from one video are often answered alike, and would all come back on the same day,
+ * again and again. So the date of a longer interval is moved by a few days, earlier or later. The
+ * interval itself stays as computed, so the next interval grows as before. The shift depends only
+ * on the word and the day, so the same answer always gives the same date.
+ */
+export function spreadDays(interval, key = '', today = '') {
+  const range = interval < 5 ? 0 : interval < 14 ? 1 : interval < 40 ? 2 : Math.min(7, Math.round(interval * 0.05));
+  if (!range) return 0;
+  let hash = 2166136261;
+  for (const char of `${key}|${today}`) hash = Math.imul(hash ^ char.codePointAt(0), 16777619) >>> 0;
+  return (hash % (2 * range + 1)) - range;
+}
+
 /** Returns the review fields to store after the learner answers a card. */
 export function schedule(entry, rating, today = todayStr()) {
   if (!RATINGS.includes(rating)) throw new Error(`Unknown rating "${rating}".`);
@@ -177,7 +191,8 @@ export function schedule(entry, rating, today = todayStr()) {
   const lapse = isLapse(entry, rating) ? { lapses: (entry.lapses || 0) + 1 } : {};
   if (isKnown(entry)) return { ...checkKnown(entry, rating, today), ...lapse };
   const { interval, ease } = nextState(entry, rating);
-  return { status: 'learning', due: addDays(today, interval), interval, ease, ...lapse };
+  const days = Math.min(MAX_INTERVAL, interval + spreadDays(interval, entry?.key, today));
+  return { status: 'learning', due: addDays(today, days), interval, ease, ...lapse };
 }
 
 /** "today", "1 day", "3 days", "2 wk", "4 mo" for the answer buttons. */
