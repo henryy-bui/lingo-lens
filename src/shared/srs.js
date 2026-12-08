@@ -191,25 +191,49 @@ export function describeInterval(days) {
 }
 
 /**
- * Picks today's cards: every due card (oldest first), then new words in the order they were
- * saved, up to the daily limit for new words.
+ * Picks today's cards: the due cards (oldest first), then new words in the order they were saved,
+ * up to the daily limit for new words. With a limit for reviews (0 means none), only so many due
+ * cards are asked in one day: `held` says how many wait for another day, the longest overdue first.
  */
-export function buildQueue(entries, { today = todayStr(), newLimit = 15, newSeenToday = 0 } = {}) {
+export function buildQueue(entries, { today = todayStr(), newLimit = 15, newSeenToday = 0, reviewLimit = 0, reviewsDoneToday = 0 } = {}) {
   const list = entries || [];
-  const due = list.filter((e) => isDue(e, today)).sort((a, b) => (a.due || '').localeCompare(b.due || '') || a.row - b.row);
+  const all = list.filter((e) => isDue(e, today)).sort((a, b) => (a.due || '').localeCompare(b.due || '') || a.row - b.row);
+  const due = reviewLimit > 0 ? all.slice(0, Math.max(0, reviewLimit - reviewsDoneToday)) : all;
   const room = Math.max(0, newLimit - newSeenToday);
   const fresh = list.filter((e) => isNew(e)).sort((a, b) => a.row - b.row).slice(0, room);
-  return { due, fresh };
+  return { due, fresh, held: all.length - due.length };
+}
+
+/**
+ * The options for buildQueue and countToday from the settings and today's review log
+ * ({ date, fresh, due, ... }), so the popup, the toolbar badge and the review page count alike.
+ */
+export function queueOptions(settings, log, today = todayStr()) {
+  const mine = log && (log.date == null || log.date === today) ? log : {};
+  return {
+    today,
+    newLimit: Math.max(0, Number(settings?.newPerDay) || 0),
+    newSeenToday: mine.fresh || 0,
+    reviewLimit: Math.max(0, Number(settings?.reviewsPerDay) || 0),
+    reviewsDoneToday: mine.due || 0,
+  };
+}
+
+/** True when an answer on this word uses up one of the day's reviews: a due word, the first time it is asked that day. */
+export function countsAsReview(entry, today = todayStr()) {
+  if (!entry || isNew(entry) || isKnown(entry)) return false;
+  return !(entry.due === today && (entry.interval ?? 0) === 0); // asked again on the same day after "Again"
 }
 
 /** Counts for the popup and the toolbar badge. */
 export function countToday(entries, options) {
-  const { due, fresh } = buildQueue(entries, options);
+  const { due, fresh, held } = buildQueue(entries, options);
   const list = entries || [];
   return {
     due: due.length,
     fresh: fresh.length,
     total: due.length + fresh.length,
+    held,
     known: list.filter(isKnown).length,
     learning: list.filter((e) => e.status === 'learning').length,
   };

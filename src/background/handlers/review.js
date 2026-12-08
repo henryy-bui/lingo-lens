@@ -2,7 +2,7 @@
  * Messages from the review page: an answer, a status change, undo and today's counts.
  */
 import { REVIEW_FIELDS, queueReviewUpdate } from '../../lib/vocabulary.js';
-import { isKnown, isLearned, isNew, knownFields, schedule, todayStr } from '../../shared/srs.js';
+import { countsAsReview, isKnown, isLearned, isNew, knownFields, schedule, todayStr } from '../../shared/srs.js';
 import { bumpReviewLog, getReviewLog, syncSoon } from '../sync.js';
 import { findCachedEntry } from './words.js';
 
@@ -19,10 +19,11 @@ export const reviewHandlers = {
     await queueReviewUpdate(key, fields);
     // For the share of learned words that is remembered, on the progress page.
     const tested = isLearned(entry);
+    const wasDue = countsAsReview(entry, todayStr()); // one of the day's reviews, for the daily limit
     const lapsed = 'lapses' in fields;
-    await bumpReviewLog({ fresh: wasNew ? 1 : 0, reviewed: 1, checked: wasCheck ? 1 : 0, tested: tested ? 1 : 0, forgot: lapsed ? 1 : 0 });
+    await bumpReviewLog({ fresh: wasNew ? 1 : 0, reviewed: 1, checked: wasCheck ? 1 : 0, due: wasDue ? 1 : 0, tested: tested ? 1 : 0, forgot: lapsed ? 1 : 0 });
     syncSoon();
-    return { fields, previous, wasNew, wasCheck, tested, lapsed };
+    return { fields, previous, wasNew, wasCheck, wasDue, tested, lapsed };
   },
 
   async SET_STATUS({ key, status }) {
@@ -36,10 +37,10 @@ export const reviewHandlers = {
   },
 
   /** Undo: puts back the review fields a word had before the last answer. */
-  async RESTORE_REVIEW({ key, previous, wasNew, wasCheck = false, tested = false, lapsed = false, counted = true }) {
+  async RESTORE_REVIEW({ key, previous, wasNew, wasCheck = false, wasDue = false, tested = false, lapsed = false, counted = true }) {
     await findCachedEntry(key);
     await queueReviewUpdate(key, previous || {});
-    if (counted) await bumpReviewLog({ fresh: wasNew ? -1 : 0, reviewed: -1, checked: wasCheck ? -1 : 0, tested: tested ? -1 : 0, forgot: lapsed ? -1 : 0 });
+    if (counted) await bumpReviewLog({ fresh: wasNew ? -1 : 0, reviewed: -1, checked: wasCheck ? -1 : 0, due: wasDue ? -1 : 0, tested: tested ? -1 : 0, forgot: lapsed ? -1 : 0 });
     syncSoon();
     return {};
   },

@@ -7,7 +7,7 @@ import '../shared/vocab-cache.js';
 import { getConfig, queueIpaUpdates, syncOutbox } from '../lib/vocabulary.js';
 import { readOutbox } from '../lib/outbox.js';
 import { ipaRepairs } from '../lib/dictionary.js';
-import { countToday, todayStr } from '../shared/srs.js';
+import { countToday, queueOptions, todayStr } from '../shared/srs.js';
 import { activeDays, addToHistory, nextReminderAt, pruneHistory, reminderMessage, streaks } from '../shared/progress.js';
 import { logError } from './log.js';
 
@@ -23,19 +23,21 @@ export const REMINDER_NOTE = 'lingolens-review-reminder';
 export async function getReviewLog() {
   const { reviewLog } = await chrome.storage.local.get('reviewLog');
   const today = todayStr();
-  return reviewLog?.date === today ? { practised: 0, checked: 0, ...reviewLog } : { date: today, fresh: 0, reviewed: 0, practised: 0, checked: 0 };
+  return reviewLog?.date === today ? { practised: 0, checked: 0, due: 0, ...reviewLog } : { date: today, fresh: 0, reviewed: 0, practised: 0, checked: 0, due: 0 };
 }
 
 /**
  * practised: sentences, lines of a video and stories, which count for the streak and the daily goal only.
  * checked: known words checked today, so only a few are asked each day.
+ * due: due words reviewed today, for the daily limit of reviews.
  */
-export async function bumpReviewLog({ fresh = 0, reviewed = 0, practised = 0, checked = 0, tested = 0, forgot = 0 }) {
+export async function bumpReviewLog({ fresh = 0, reviewed = 0, practised = 0, checked = 0, due = 0, tested = 0, forgot = 0 }) {
   const log = await getReviewLog();
   log.fresh = Math.max(0, log.fresh + fresh);
   log.reviewed = Math.max(0, log.reviewed + reviewed);
   log.practised = Math.max(0, log.practised + practised);
   log.checked = Math.max(0, log.checked + checked);
+  log.due = Math.max(0, log.due + due);
   // The progress page shows reviews per day and the streak from this history.
   const { reviewHistory } = await chrome.storage.local.get('reviewHistory');
   const history = pruneHistory(addToHistory(reviewHistory, log.date, { fresh, reviewed, practised, tested, forgot }), log.date);
@@ -53,7 +55,7 @@ export async function updateBadge() {
     const current = { ...DEFAULT_SETTINGS, ...(settings || {}) };
     let text = '';
     if (current.reviewBadge && config && vocab?.entries?.length) {
-      const { total } = countToday(vocab.entries, { newLimit: Number(current.newPerDay) || 0, newSeenToday: log.fresh });
+      const { total } = countToday(vocab.entries, queueOptions(current, log));
       if (total > 0) text = total > 99 ? '99+' : String(total);
     }
     await chrome.action.setBadgeBackgroundColor({ color: '#4f46e5' });
@@ -106,7 +108,7 @@ export async function remindToReview() {
     ]);
     const current = { ...DEFAULT_SETTINGS, ...(settings || {}) };
     if (!current.reviewReminder || !config || !vocab?.entries?.length) return;
-    const counts = countToday(vocab.entries, { newLimit: Number(current.newPerDay) || 0, newSeenToday: log.fresh });
+    const counts = countToday(vocab.entries, queueOptions(current, log));
     const message = reminderMessage(counts, streaks(activeDays(vocab.entries, reviewHistory)).current);
     if (!message) return;
     await chrome.notifications.create(REMINDER_NOTE, { type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon-128.png'), title: 'Time to review your words', message });

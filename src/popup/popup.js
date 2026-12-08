@@ -2,7 +2,7 @@ import '../ui/report-errors.js';
 import '../shared/common.js';
 import '../shared/vocab-cache.js';
 import { looksLikePdfUrl } from '../shared/text-tools.js';
-import { countToday, todayStr } from '../shared/srs.js';
+import { countToday, queueOptions, todayStr } from '../shared/srs.js';
 import { activeDays, goalLine, goalStatus, streaks } from '../shared/progress.js';
 import { exportFileName, selectForExport, toAnki, toCsv } from '../shared/export.js';
 
@@ -133,16 +133,17 @@ async function renderReview() {
   if (!entries.length) return;
 
   const current = { ...DEFAULT_SETTINGS, ...(settings || {}) };
-  const newSeenToday = reviewLog?.date === todayStr() ? reviewLog.fresh : 0;
-  const counts = countToday(entries, { newLimit: Number(current.newPerDay) || 0, newSeenToday });
+  const counts = countToday(entries, queueOptions(current, reviewLog?.date === todayStr() ? reviewLog : null));
+  // Reviews beyond the daily limit wait for another day.
+  const held = counts.held ? ` ${plural(counts.held, 'more review')} ${counts.held === 1 ? 'waits' : 'wait'} for another day.` : '';
 
   if (counts.total === 0) {
-    $('review-summary').textContent = 'You are all caught up for today.';
+    $('review-summary').textContent = `You are all caught up for today.${held}`;
   } else {
     const parts = [];
     if (counts.due) parts.push(`${counts.due} to review`);
     if (counts.fresh) parts.push(`${counts.fresh} new`);
-    $('review-summary').textContent = `${plural(counts.total, 'word')} for today: ${parts.join(' and ')}.`;
+    $('review-summary').textContent = `${plural(counts.total, 'word')} for today: ${parts.join(' and ')}.${held}`;
   }
   $('start-review').textContent = counts.total ? 'Start review' : 'Open review';
   const notStarted = entries.length - counts.learning - counts.known;

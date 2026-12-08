@@ -14,7 +14,7 @@ import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { speak, speechLang } from '../ui/speak.js';
 import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
-import { KNOWN_CHECKS_PER_DAY, buildQueue, describeInterval, isKnown, isLeech, isNew, knownChecks, previewIntervals, todayStr } from '../shared/srs.js';
+import { KNOWN_CHECKS_PER_DAY, buildQueue, queueOptions, describeInterval, isKnown, isLeech, isNew, knownChecks, previewIntervals, todayStr } from '../shared/srs.js';
 import { judgeAttempt } from '../shared/speaking.js';
 import { latestClip } from '../shared/clip.js';
 import { createClipPlayer } from '../ui/clip-player.js';
@@ -29,6 +29,7 @@ const store = createVocabStore();
 const AGAIN_GAP = 3;
 /* How many extra new words "Learn more" adds after the daily limit is reached. */
 const EXTRA_NEW = 10;
+const EXTRA_DUE = 20; // reviews beyond the daily limit, each time the learner asks for more
 /* Words saved before LingoLens kept the IPA, whose IPA was already looked up in this session. */
 const ipaTried = new Set();
 
@@ -64,6 +65,8 @@ const session = {
   done: 0,
   fresh: 0,
   extraNew: 0,
+  extraDue: 0, // reviews beyond the daily limit the learner asked for
+  held: 0, // due words left for another day by the daily limit
   started: false,
 };
 
@@ -109,13 +112,21 @@ function isWebLink(url) {
 
 /* ---------- building the session ---------- */
 
-async function buildSession({ moreNew = 0 } = {}) {
+async function buildSession({ moreNew = 0, moreDue = 0 } = {}) {
   session.started = true;
   const log = await send('GET_REVIEW_LOG').catch(() => ({ fresh: 0 }));
   const entries = [...store.byKey.values()].filter((entry) => !focus || focus.keys.has(entry.key));
-  const limit = focus ? Infinity : (Number(store.settings.newPerDay) || 0) + session.extraNew + moreNew;
-  const { due, fresh } = buildQueue(entries, { today: todayStr(), newLimit: limit, newSeenToday: focus ? 0 : log.fresh });
   session.extraNew += moreNew;
+  session.extraDue += moreDue;
+  const options = queueOptions(store.settings, log);
+  // A review of one PDF's words asks all of them. Otherwise the daily limits hold, plus what the learner asked for on top.
+  const { due, fresh, held } = buildQueue(
+    entries,
+    focus
+      ? { today: options.today, newLimit: Infinity, newSeenToday: 0 }
+      : { ...options, newLimit: options.newLimit + session.extraNew, reviewLimit: options.reviewLimit ? options.reviewLimit + session.extraDue : 0 }
+  );
+  session.held = held;
   // A few words marked as known come back each day for a quick check (not in a review of one PDF's words).
   const checks = focus || store.settings.checkKnown === false ? [] : knownChecks(entries, { today: todayStr(), limit: KNOWN_CHECKS_PER_DAY - (log.checked || 0) });
   session.checks = new Set(checks.map((entry) => entry.key));
@@ -484,12 +495,14 @@ function renderFinished() {
 
   const newLeft = [...store.byKey.values()].filter(isNew).length;
   const actions = [];
-  if (newLeft > 0) actions.push(button(`Learn ${Math.min(EXTRA_NEW, newLeft)} more new words`, () => buildSession({ moreNew: EXTRA_NEW }), true));
-  actions.push(button('Practise with sentences', () => location.assign('../sentences/sentences.html'), newLeft === 0));
+  const heldText = session.held ? ` ${session.held === 1 ? '1 more review waits' : `${session.held} more reviews wait`} for another day, because of your daily limit.` : '';
+  if (session.held > 0) actions.push(button(`Review ${Math.min(EXTRA_DUE, session.held)} more now`, () => buildSession({ moreDue: EXTRA_DUE }), true));
+  if (newLeft > 0) actions.push(button(`Learn ${Math.min(EXTRA_NEW, newLeft)} more new words`, () => buildSession({ moreNew: EXTRA_NEW }), session.held === 0));
+  actions.push(button('Practise with sentences', () => location.assign('../sentences/sentences.html'), newLeft === 0 && session.held === 0));
   actions.push(button('Close', () => window.close()));
 
   if (session.done === 0) {
-    notice('Nothing to review right now', newLeft ? 'You have finished today\'s words. You can come back tomorrow, or learn a few more new words now.' : 'You are all caught up. Words come back here on the day they are due.', actions);
+    notice('Nothing to review right now', (session.held ? 'You have reached your daily limit of reviews.' : newLeft ? 'You have finished today\'s words. You can come back tomorrow, or learn a few more new words now.' : 'You are all caught up. Words come back here on the day they are due.') + heldText, actions);
     return;
   }
 
@@ -500,7 +513,8 @@ function renderFinished() {
       h('div', null, h('strong', null, session.done), h('span', null, 'answers')),
       h('div', null, h('strong', null, session.fresh), h('span', null, 'new words')),
       h('div', null, h('strong', null, tomorrow), h('span', null, 'due tomorrow'))
-    )
+    ),
+    ...(heldText ? [h('p', { class: 'held-line' }, heldText.trim())] : [])
   );
   showGoal();
 }
@@ -531,7 +545,7 @@ async function rate(rating) {
       session.queue.splice(Math.min(AGAIN_GAP, session.queue.length), 0, key);
       requeued = true;
     }
-    session.history.push({ key, previous: result.previous, wasNew: result.wasNew, wasCheck: result.wasCheck, tested: result.tested, lapsed: result.lapsed, counted: true, requeued });
+    session.history.push({ key, previous: result.previous, wasNew: result.wasNew, wasCheck: result.wasCheck, wasDue: result.wasDue, tested: result.tested, lapsed: result.lapsed, counted: true, requeued });
     session.done += 1;
     if (result.wasNew) session.fresh += 1;
     next();
@@ -565,7 +579,7 @@ async function undo() {
   if (!last || session.busy) return;
   session.busy = true;
   try {
-    await send('RESTORE_REVIEW', { key: last.key, previous: last.previous, wasNew: last.wasNew, wasCheck: last.wasCheck, tested: last.tested, lapsed: last.lapsed, counted: last.counted });
+    await send('RESTORE_REVIEW', { key: last.key, previous: last.previous, wasNew: last.wasNew, wasCheck: last.wasCheck, wasDue: last.wasDue, tested: last.tested, lapsed: last.lapsed, counted: last.counted });
     session.history.pop();
     if (last.requeued) {
       const index = session.queue.indexOf(last.key);

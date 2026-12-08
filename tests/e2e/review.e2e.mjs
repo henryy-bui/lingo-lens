@@ -174,4 +174,32 @@ describe('Review page', { skip: skipReason }, () => {
     if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/review-finished.png`);
     await page.close();
   });
+
+  test('a daily limit of reviews holds the rest back, and more can be asked for', async () => {
+    const setup = await session.page('src/review/review.html');
+    await setup.waitFor('document.readyState === "complete"');
+    const due = (key, row, day) => ({ key, word: key, type: 'noun', meaning: `meaning of ${key}`, status: 'learning', due: day, interval: 3, row, added: '2026-11-20', sources: [], examples: 0 });
+    await seedWords(setup, [due('later', 2, '2000-01-03'), due('first', 3, '2000-01-01'), due('second', 4, '2000-01-02')]);
+    await setup.eval(`chrome.storage.local.remove('reviewLog').then(() => true)`);
+    await setSettings(setup, { reviewsPerDay: 1, reviewCards: 'flashcards' });
+    await setup.close();
+    const page = await session.page('src/review/review.html');
+    await page.waitFor(`!document.querySelector('#card').hidden`);
+    assert.equal(await page.eval(`document.querySelector('#card-word').textContent`), 'first', 'the longest overdue word');
+    assert.equal(await page.eval(`document.querySelector('#progress').textContent`), '1 word left');
+    await page.key(' ', { code: 'Space', text: ' ' });
+    await page.waitFor(`!document.querySelector('#answer').hidden`);
+    await page.key('3', { code: 'Digit3', text: '3' });
+    const held = await page.waitFor(`document.querySelector('.held-line')?.textContent`);
+    assert.equal(held, '2 more reviews wait for another day, because of your daily limit.');
+    assert.equal((await page.eval(`chrome.storage.local.get('reviewLog')`)).reviewLog.due, 1);
+    await page.waitFor(`!!document.querySelector('.goal-line')`);
+
+    await page.eval(`[...document.querySelectorAll('#notice button')].find((b) => b.textContent === 'Review 2 more now').click(), true`);
+    await page.waitFor(`!document.querySelector('#card').hidden && document.querySelector('#card-word').textContent === 'second'`);
+    assert.equal(await page.eval(`document.querySelector('#progress').textContent`), '2 words left');
+    await setSettings(page, { reviewsPerDay: 0 });
+    assert.deepEqual(page.errors(), []);
+    await page.close();
+  });
 });

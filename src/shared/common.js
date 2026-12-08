@@ -312,6 +312,8 @@
     udemy: false,
     disabledSites: [],
     newPerDay: 15,
+    // The most due words to review in one day, the longest overdue first. 0 means no limit.
+    reviewsPerDay: 0,
     // Review cards: 'mixed' also asks for the word itself (type it, fill a gap, type what you hear), 'flashcards' only shows the word.
     reviewCards: 'mixed',
     reviewBadge: true,

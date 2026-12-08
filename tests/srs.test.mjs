@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isLapse, isLeech, normalizeLapses, LEECH_LAPSES,
+import { queueOptions, countsAsReview, isLapse, isLeech, normalizeLapses, LEECH_LAPSES,
   addDays,
   buildQueue,
   countToday,
@@ -106,7 +106,7 @@ test("today's queue puts the oldest due words first and respects the new word li
   assert.deepEqual(newWords.map((e) => e.key), ['n1', 'n2']);
 
   assert.equal(buildQueue(entries, { today: TODAY, newLimit: 2, newSeenToday: 2 }).fresh.length, 0);
-  assert.deepEqual(countToday(entries, { today: TODAY, newLimit: 5, newSeenToday: 1 }), { due: 2, fresh: 3, total: 5, known: 1, learning: 3 });
+  assert.deepEqual(countToday(entries, { today: TODAY, newLimit: 5, newSeenToday: 1 }), { due: 2, fresh: 3, total: 5, held: 0, known: 1, learning: 3 });
 });
 
 test('interval labels', () => {
@@ -169,4 +169,26 @@ test('a lapse is Again on a word that was learned, and four of them make a word 
   assert.equal(isLeech({ ...learned, lapses: 4 }), true);
   assert.equal(isLeech({ ...learned, status: 'known', lapses: 9 }), false, 'a word marked as known is out of the reviews');
   assert.deepEqual(['', '3', ' 2 ', 'x', '-1', '2.9', 5000].map(normalizeLapses), [0, 3, 2, 0, 0, 2, 999]);
+});
+
+test('a daily limit of reviews asks the longest overdue words and holds the rest', () => {
+  const due = (key, row, day, interval = 3) => fresh({ key, row, status: 'learning', due: day, interval, ease: 2.5 });
+  const entries = [due('c', 2, '2026-11-26'), due('a', 3, '2026-11-20'), due('b', 4, '2026-11-25'), due('d', 5, TODAY), fresh({ key: 'n', row: 6 })];
+
+  const open = buildQueue(entries, { today: TODAY, newLimit: 5 });
+  assert.deepEqual([open.due.map((e) => e.key), open.held], [['a', 'b', 'c', 'd'], 0], 'no limit by default');
+  const capped = buildQueue(entries, { today: TODAY, newLimit: 5, reviewLimit: 3, reviewsDoneToday: 1 });
+  assert.deepEqual([capped.due.map((e) => e.key), capped.held, capped.fresh.map((e) => e.key)], [['a', 'b'], 2, ['n']], 'new words keep their own limit');
+  assert.equal(buildQueue(entries, { today: TODAY, reviewLimit: 3, reviewsDoneToday: 9 }).due.length, 0);
+  assert.deepEqual(countToday(entries, { today: TODAY, newLimit: 5, reviewLimit: 1 }), { due: 1, fresh: 1, total: 2, held: 3, known: 0, learning: 4 });
+
+  assert.deepEqual(queueOptions({ newPerDay: '10', reviewsPerDay: '50' }, { date: TODAY, fresh: 2, due: 7 }, TODAY), { today: TODAY, newLimit: 10, newSeenToday: 2, reviewLimit: 50, reviewsDoneToday: 7 });
+  assert.deepEqual(queueOptions({ newPerDay: 15 }, { date: '2026-11-01', fresh: 9, due: 9 }, TODAY), { today: TODAY, newLimit: 15, newSeenToday: 0, reviewLimit: 0, reviewsDoneToday: 0 }, 'the log of another day does not count');
+  assert.equal(queueOptions({}, null, TODAY).reviewsDoneToday, 0);
+
+  assert.equal(countsAsReview(due('a', 2, '2026-11-20'), TODAY), true);
+  assert.equal(countsAsReview(due('a', 2, '2026-11-26', 0), TODAY), true, 'a word left from yesterday');
+  assert.equal(countsAsReview(due('a', 2, TODAY, 0), TODAY), false, 'a word asked again on the same day');
+  assert.equal(countsAsReview(fresh(), TODAY), false);
+  assert.equal(countsAsReview(fresh({ status: 'known', due: TODAY }), TODAY), false);
 });

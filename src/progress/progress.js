@@ -9,7 +9,7 @@ import '../shared/vocab-cache.js';
 import '../shared/cefr-data.js';
 import '../shared/levels.js';
 import { h, send } from '../ui/dom.js';
-import { countToday, isLeech, todayStr } from '../shared/srs.js';
+import { countToday, isLeech, queueOptions, todayStr } from '../shared/srs.js';
 import { RETENTION_MIN, activeDays, forecast, retention, reviewsPerDay, statusCounts, streaks, topSources, wordsByLevel, wordsPerWeek, LEVEL_ORDER } from '../shared/progress.js';
 
 const $ = (id) => document.getElementById(id);
@@ -127,7 +127,7 @@ async function render() {
   const upcoming = forecast(entries, today, 7);
   // The same numbers as the popup and the toolbar: new words already started today are not counted again.
   const current = { ...globalThis.LV.DEFAULT_SETTINGS, ...(settings || {}) };
-  const newLeft = countToday(entries, { today, newLimit: Number(current.newPerDay) || 0, newSeenToday: reviewLog?.date === today ? reviewLog.fresh : 0 }).fresh;
+  const newLeft = countToday(entries, queueOptions(current, reviewLog?.date === today ? reviewLog : null, today)).fresh;
   $('due-today').textContent = upcoming[0].count.toLocaleString();
   $('due-note').textContent = newLeft ? `Plus ${plural(newLeft, 'new word')}` : counts.fresh ? 'No more new words today' : 'No new words waiting';
 

@@ -166,6 +166,8 @@ Press Enter to check. LingoLens says whether the answer is right, nearly right (
 
 Each day you get every word that is due, plus a few new words in the order you saved them. Choose how many new words you want each day in the popup settings (15 by default). When you finish, you can learn ten more new words if you are in the mood.
 
+**A limit for busy days.** After a break, many words can be due at once. Under **Reviews each day, at most** in the popup settings you can choose 20, 50, 100 or 200 (the default is no limit). LingoLens then asks only that many due words in one day, the longest overdue first, and tells you how many wait for another day. Nothing is lost: the other words stay due and come back on the following days. When you finish and still have energy, **Review 20 more now** goes past the limit. New words and the checks of known words have their own limits and are not counted.
+
 **Daily goal and reminder.** The popup and the end of each review show your day streak and how far you are towards your daily goal (20 answers by default). Every answer counts: review cards, sentences you translate in Sentence practice, lines of a video you type or say, and stories you read. Change the goal, or switch it off, under **Daily goal** in the popup settings. Under **Remind me to review** you can choose a time of day. LingoLens then shows a notification at that time on days when words are waiting, while Chrome is open. Click it to open the review page.
 
 **Voice.** Under **Voice** in the popup settings, choose American, British or Australian English for reading words and sentences aloud and for checking how you say a word. If your browser has no voice with that accent, another English voice is used.

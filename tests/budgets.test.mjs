@@ -15,7 +15,8 @@ test('the package stays within its size budget', (t) => {
   const { total, parts } = packageSize();
   t.diagnostic(`package ${(total / MB).toFixed(2)} MB, src ${(parts.src / KB).toFixed(0)} KB, vendor ${(parts.vendor / KB).toFixed(0)} KB`);
   // Lowered from 6.6 MB on 2026-12-08, after the PDF.js toolbar images the reader never shows were removed.
-  assert.ok(total < 6.5 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
+  // Raised from 6.5 MB on 2026-12-08 for the smarter review (lapses, retention and the daily limit of reviews).
+  assert.ok(total < 6.55 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
   // Raised from 1050 KB on 2026-12-08 for the dark colours of the remaining pages and of the YouTube and Udemy panels,
   // and for the daily goal, the reminder, the checks of known words and the voice choice.
   // Raised again on 2026-12-08 for the My words page.
