@@ -901,19 +901,17 @@
 
   /* ---------- words to learn (shared module, loaded when first shown) ---------- */
 
-  let learn = null; // { list, suggest, css } once loaded
-
   const isSavedWord = (word) => Video.isSavedWord(word, state.vocabByKey, state.phraseIndex);
 
   const loadLearn = Video.once(
-    async () =>
-      (learn = await Video.loadLearnList({
+    () =>
+      Video.loadLearnList({
         onJump: (item) => {
           const index = state.cues.findIndex((cue) => cue.start === item.at);
           if (index >= 0) seekToCue(index);
         },
         sourceFor: (item) => sourceUrl(item.at),
-      })),
+      }),
     { reloadHint: RELOAD_HINT }
   );
 

@@ -54,7 +54,6 @@ let reading = null; // the story on screen
 let ai = { saved: false, canUse: false, models: [] };
 
 const entryOf = (key) => store.byKey.get(key) || null;
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const shortDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
 function toast(message, kind = '') {

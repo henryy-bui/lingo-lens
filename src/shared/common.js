@@ -98,7 +98,6 @@
   const irregulars = () =>
     (irregular ||= { verbs: parseForms(IRREGULAR_VERBS), nouns: parseForms(IRREGULAR_NOUNS), adjectives: parseForms(IRREGULAR_ADJECTIVES) });
 
-  const VOWELS = /[aeiou]/;
   const syllables = (word) => (word.replace(/qu/g, 'qw').match(/[aeiouy]+/g) || []).length;
 
   /** Words like "run", "stop" and "begin" double the last letter ("running"). Short ones always do, longer ones may. */

@@ -457,12 +457,13 @@ tests/e2e/                  Browser tests that load the extension in headless Ch
 
 ## Development
 
-There is no build step and there are no npm dependencies. Node 20 or newer is enough for the scripts and tests.
+There is no build step and the extension has no npm dependencies. Node 20 or newer is enough for the scripts and tests. Only the linter needs `npm install`, which adds ESLint as a development tool.
 
 ```
 npm test               Runs the unit tests with a fake Google backend
 npm run e2e            Runs the browser tests in headless Chrome (set CHROME_PATH if Chrome is not found)
 npm run check          Checks that every script parses, the manifest names real files, and no long dashes slipped in
+npm run lint           Runs ESLint, the only development dependency (run npm install once first)
 npm run screenshots    Makes the Chrome Web Store screenshots in store/
 npm run privacy-page   Rebuilds docs/privacy-policy.html after you edit docs/privacy-policy.md
 npm run sample-pdf     Rebuilds the sample PDF from scripts/sample-article.html

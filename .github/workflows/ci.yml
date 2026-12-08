@@ -14,6 +14,10 @@ jobs:
           node-version: 22
       - name: Syntax, manifest and writing style checks
         run: npm run check
+      - name: Install the development tools (ESLint only, the extension itself has no dependencies)
+        run: npm ci
+      - name: Lint
+        run: npm run lint
       - name: Unit tests
         run: npm test
 
