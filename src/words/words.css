@@ -2,7 +2,7 @@
 
 .words-main { max-width: 860px; }
 
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; scroll-margin-top: 64px; }
 .filters .search { flex: 1 1 260px; min-width: 0; width: auto; font-size: 15.5px; text-align: left; }
 .filter { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
 .filter select { padding: 8px 10px; border: 1px solid var(--lv-line-3); border-radius: 8px; background: var(--lv-surface); color: var(--text); font: inherit; font-size: 14.5px; font-weight: 400; letter-spacing: 0; text-transform: none; }
@@ -24,6 +24,11 @@
 .tag.learning { background: var(--lv-accent-soft); color: var(--lv-accent-ink); }
 .tag.known { background: var(--lv-good-soft); color: var(--lv-good-ink); }
 .tag.due { background: var(--lv-warn-soft); color: var(--lv-warn-ink); }
+
+.pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 4px 0 8px; }
+.page-btn { min-width: 36px; }
+.page-btn.current { border-color: var(--accent); background: var(--accent); color: #ffffff; }
+.page-gap { padding: 0 2px; color: var(--muted); }
 
 .details { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 14px; border-top: 1px solid var(--line); }
 .details p { margin: 0; }

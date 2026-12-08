@@ -128,7 +128,7 @@ For a word that is already in your sheet, the saved meaning and type are locked 
 
 ## My words
 
-**My words** (in the popup and on the review page) lists every word you saved. Type in the search box to find a word by the word itself, its meaning, its type or one of its examples. Capital letters and accents make no difference, and the **/** key jumps to the search box. The filters show only the words that are not started, being learned, due today or known, or the words of one CEFR level, and you can sort by date, by alphabet or by the next review.
+**My words** (in the popup and on the review page) lists every word you saved. Type in the search box to find a word by the word itself, its meaning, its type or one of its examples. Capital letters and accents make no difference, and the **/** key jumps to the search box. The filters show only the words that are not started, being learned, due today or known, or the words of one CEFR level, and you can sort by date, by alphabet or by the next review. A long list is shown fifty words to a page, with page buttons under the list.
 
 Click a word to see its pronunciation, its newest examples, its sources and when it comes back for review. From there you can:
 

@@ -15,7 +15,7 @@ import { createVocabStore } from '../ui/vocab-store.js';
 import { speak } from '../ui/speak.js';
 import { resultMessage } from '../ui/save-form.js';
 import { todayStr } from '../shared/srs.js';
-import { PAGE_SIZE, dueText, listWords, statusOf } from '../shared/words-list.js';
+import { dueText, listWords, pageButtons, pageOf, pageWith, statusOf } from '../shared/words-list.js';
 
 const $ = (id) => document.getElementById(id);
 const SPEAKER_ICON = 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'; // the same speaker as on the save form
@@ -24,7 +24,7 @@ const levelOf = (word) => globalThis.LVLevels.levelOf(word);
 
 const store = createVocabStore();
 const view = {
-  limit: PAGE_SIZE,
+  page: 1, // the page of the list on screen, from 1
   open: '', // the key of the word whose details are shown
   mode: 'view', // 'view', 'edit' or 'delete', for the open word
   busy: false,
@@ -181,23 +181,47 @@ function render() {
 
   const today = todayStr();
   const words = listWords(all, filters(), { levelOf, today });
-  // The open word stays in view when it is further down than the words shown so far.
-  const openAt = view.open ? words.findIndex((entry) => entry.key === view.open) : -1;
-  if (openAt >= view.limit) view.limit = Math.ceil((openAt + 1) / PAGE_SIZE) * PAGE_SIZE;
-  const shown = words.slice(0, view.limit);
+  // The open word stays in view when a change moves it to another page (a new meaning under "A to Z", for example).
+  if (view.open) view.page = pageWith(words, view.open) || view.page;
+  const { items: shown, page, pages, from, to } = pageOf(words, view.page);
+  view.page = page;
 
   $('list').replaceChildren(...shown.map((entry) => wordItem(entry, today)));
   const total = all.length.toLocaleString();
   const found = words.length.toLocaleString();
   $('count').replaceChildren(
     words.length === all.length ? `${total} ${all.length === 1 ? 'word' : 'words'}` : `${found} of ${total} words`,
-    shown.length < words.length ? `, showing the first ${shown.length.toLocaleString()}` : '',
+    pages > 1 ? `, showing ${from.toLocaleString()} to ${to.toLocaleString()}` : '',
     sheetUrl ? '. ' : '',
     sheetUrl ? h('a', { class: 'top-link', href: sheetUrl, target: '_blank', rel: 'noopener' }, 'Open your Google Sheet') : null
   );
   $('empty').hidden = words.length > 0;
   $('empty').textContent = 'No words match. Try another search, or choose All words and All levels.';
-  $('more').hidden = shown.length >= words.length;
+  renderPager(page, pages);
+}
+
+/** Previous, the page numbers and Next under the list. Hidden when everything fits on one page. */
+function renderPager(page, pages) {
+  const pager = $('pager');
+  pager.hidden = pages <= 1;
+  if (pages <= 1) return pager.replaceChildren();
+  const button = (label, target, { current = false, disabled = false, title = '' } = {}) =>
+    h('button', { class: `btn small page-btn${current ? ' current' : ''}`, type: 'button', disabled, title, 'aria-label': title || `Page ${target}`, 'aria-current': current ? 'page' : null, onclick: () => goToPage(target) }, label);
+  pager.replaceChildren(
+    button('Previous', page - 1, { disabled: page <= 1, title: 'Previous page' }),
+    ...pageButtons(page, pages).map((n) => (n == null ? h('span', { class: 'page-gap', 'aria-hidden': 'true' }, '…') : button(n.toLocaleString(), n, { current: n === page }))),
+    button('Next', page + 1, { disabled: page >= pages, title: 'Next page' })
+  );
+}
+
+function goToPage(page) {
+  if (view.busy) return;
+  view.page = page;
+  view.open = '';
+  view.mode = 'view';
+  view.problem = '';
+  render();
+  $('filters').scrollIntoView({ block: 'start' });
 }
 
 function toggle(key) {
@@ -268,8 +292,15 @@ function deleteWord(entry) {
 /* ---------- start ---------- */
 
 let searchTimer = 0;
+let lastFilters = '';
 function filtersChanged() {
-  view.limit = PAGE_SIZE;
+  // Typing and deleting the same letter leaves the list as it is, with its page and its open word.
+  const now = JSON.stringify(filters());
+  if (now === lastFilters) return;
+  lastFilters = now;
+  view.page = 1;
+  view.open = '';
+  view.mode = 'view';
   render();
 }
 $('query').addEventListener('input', () => {
@@ -278,10 +309,6 @@ $('query').addEventListener('input', () => {
 });
 for (const id of ['status', 'level', 'sort']) $(id).addEventListener('change', filtersChanged);
 $('filters').addEventListener('submit', (event) => event.preventDefault());
-$('more').addEventListener('click', () => {
-  view.limit += PAGE_SIZE;
-  render();
-});
 document.addEventListener('keydown', (event) => {
   if (event.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) {
     event.preventDefault();
@@ -306,4 +333,7 @@ store.onChange(() => {
   if (view.mode === 'edit' && !view.busy) return;
   render();
 });
-store.ready.then(render);
+store.ready.then(() => {
+  lastFilters = JSON.stringify(filters());
+  render();
+});

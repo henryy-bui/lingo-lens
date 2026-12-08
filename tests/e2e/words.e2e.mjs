@@ -96,6 +96,34 @@ describe('My words page', { skip: skipReason }, () => {
     assert.equal((await words()).length, 4, 'the word is still listed');
   });
 
+  test('a long list is shown fifty words to a page, with page buttons', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({ key: `word${i}`, word: `word${i}`, meaning: `meaning ${i}`, type: 'noun', status: '', row: i + 2, added: '2026-11-01', sources: [], examples: 0 }));
+    await seedWords(page, many);
+    await page.reload();
+    await page.waitFor(`document.querySelectorAll('.word-row').length === 50`);
+    const pager = () => page.eval(`[...document.querySelector('#pager').children].map((el) => el.textContent + (el.getAttribute('aria-current') ? '*' : '') + (el.disabled ? '-' : ''))`);
+    const go = (label) => page.eval(`[...document.querySelectorAll('#pager button')].find((b) => b.textContent === '${label}').click(), true`);
+    assert.deepEqual(await pager(), ['Previous-', '1*', '2', '3', 'Next']);
+    assert.match(await page.eval(`document.querySelector('#count').textContent`), /^120 words, showing 1 to 50/);
+    assert.equal((await words())[0], 'word119', 'the newest first');
+
+    await go('Next');
+    assert.deepEqual(await pager(), ['Previous', '1', '2*', '3', 'Next']);
+    assert.match(await page.eval(`document.querySelector('#count').textContent`), /showing 51 to 100/);
+    assert.equal((await words())[0], 'word69');
+    await go('3');
+    assert.equal((await words()).length, 20);
+    assert.deepEqual(await pager(), ['Previous', '1', '2', '3*', 'Next-']);
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/words-pages.png`);
+
+    await search('word11');
+    await page.waitFor(`document.querySelectorAll('.word-row').length === 11`);
+    assert.equal(await page.eval(`document.querySelector('#pager').hidden`), true, 'a search starts at the first page, and one page needs no buttons');
+    await search('');
+    await page.waitFor(`document.querySelectorAll('.word-row').length === 50`);
+    assert.equal((await pager())[1], '1*');
+  });
+
   test('no errors were logged', () => {
     assert.deepEqual(page.errors(), []);
   });

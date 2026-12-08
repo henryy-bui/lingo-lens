@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dueText, listWords, matchesQuery, matchesStatus, statusOf } from '../src/shared/words-list.js';
+import { PAGE_SIZE, dueText, listWords, matchesQuery, matchesStatus, pageButtons, pageOf, pageWith, statusOf } from '../src/shared/words-list.js';
 
 const TODAY = '2026-12-08';
 const word = (key, extra = {}) => ({ key, word: key, meaning: '', type: '', examplesText: [], status: '', due: '', row: 2, added: '2026-11-01', ...extra });
@@ -52,4 +52,29 @@ test('the next review is described in plain words', () => {
   assert.equal(dueText(WORDS[1], TODAY), '', 'a new word has no review date');
   assert.equal(dueText(WORDS[2], TODAY), 'Next check on 2027-03-01');
   assert.equal(dueText(word('y', { status: 'known' }), TODAY), '');
+});
+
+test('the list is shown one page at a time, and a page that is gone becomes the last one', () => {
+  const many = Array.from({ length: 120 }, (_, i) => word(`w${i}`));
+  assert.equal(PAGE_SIZE, 50);
+  assert.deepEqual({ ...pageOf(many, 1), items: pageOf(many, 1).items.length }, { items: 50, page: 1, pages: 3, from: 1, to: 50 });
+  assert.deepEqual({ ...pageOf(many, 3), items: pageOf(many, 3).items.map((e) => e.key).slice(0, 2) }, { items: ['w100', 'w101'], page: 3, pages: 3, from: 101, to: 120 });
+  assert.equal(pageOf(many, 9).page, 3);
+  assert.equal(pageOf(many, 0).page, 1);
+  assert.equal(pageOf(many, 'x').page, 1);
+  assert.deepEqual(pageOf([], 2), { items: [], page: 1, pages: 1, from: 0, to: 0 });
+  assert.equal(pageWith(many, 'w0'), 1);
+  assert.equal(pageWith(many, 'w50'), 2);
+  assert.equal(pageWith(many, 'w119'), 3);
+  assert.equal(pageWith(many, 'gone'), 0);
+});
+
+test('the page buttons keep the first, the last and the pages around the current one', () => {
+  assert.deepEqual(pageButtons(1, 1), [1]);
+  assert.deepEqual(pageButtons(2, 3), [1, 2, 3]);
+  assert.deepEqual(pageButtons(1, 20), [1, 2, null, 20]);
+  assert.deepEqual(pageButtons(6, 20), [1, null, 5, 6, 7, null, 20]);
+  assert.deepEqual(pageButtons(4, 20), [1, 2, 3, 4, 5, null, 20], 'one missing page is shown instead of dots');
+  assert.deepEqual(pageButtons(17, 20), [1, null, 16, 17, 18, 19, 20]);
+  assert.deepEqual(pageButtons(20, 20), [1, null, 19, 20]);
 });

@@ -8,7 +8,7 @@ import { isDue, isKnown, isNew, todayStr } from './srs.js';
 
 export const STATUS_FILTERS = Object.freeze(['all', 'new', 'learning', 'due', 'known']);
 export const SORTS = Object.freeze(['newest', 'oldest', 'az', 'due']);
-export const PAGE_SIZE = 100;
+export const PAGE_SIZE = 50; // words on one page of the list
 
 const fold = (text) => String(text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
 
@@ -69,4 +69,42 @@ export function dueText(entry, today = todayStr()) {
   const [ty, tm, td] = today.split('-').map(Number);
   const days = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86400000);
   return days === 1 ? 'Due tomorrow' : `Due in ${days} days`;
+}
+
+/**
+ * One page of the list. `page` starts at 1 and is brought into range, so a page that no longer
+ * exists (after a search, or after the last word of a page was deleted) becomes the last page.
+ * Returns { items, page, pages, from, to }, where from and to count the words shown, from 1.
+ */
+export function pageOf(words, page = 1, size = PAGE_SIZE) {
+  const list = words || [];
+  const pages = Math.max(1, Math.ceil(list.length / size));
+  const current = Math.min(pages, Math.max(1, Math.trunc(Number(page)) || 1));
+  const start = (current - 1) * size;
+  const items = list.slice(start, start + size);
+  return { items, page: current, pages, from: items.length ? start + 1 : 0, to: start + items.length };
+}
+
+/** The page whose list holds the word with this key, or 0 when the word is not in the list. */
+export function pageWith(words, key, size = PAGE_SIZE) {
+  const index = (words || []).findIndex((entry) => entry.key === key);
+  return index < 0 ? 0 : Math.floor(index / size) + 1;
+}
+
+/**
+ * The page buttons to show: the first and the last page, the current page and its neighbours,
+ * and null where pages are left out. For page 6 of 20: [1, null, 5, 6, 7, null, 20].
+ */
+export function pageButtons(page, pages) {
+  const wanted = new Set([1, pages, page - 1, page, page + 1]);
+  // A gap of one page shows that page instead of dots, which would take the same room.
+  if (page - 2 === 2) wanted.add(2);
+  if (page + 2 === pages - 1) wanted.add(pages - 1);
+  const list = [...wanted].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  const out = [];
+  for (const n of list) {
+    if (out.length && n - out[out.length - 1] > 1) out.push(null);
+    out.push(n);
+  }
+  return out;
 }
