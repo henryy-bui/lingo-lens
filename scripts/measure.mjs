@@ -147,20 +147,35 @@ async function browserTimes() {
     await page.waitFor(`document.readyState === 'complete'`);
     await page.waitFor(`(CSS.highlights.get('lingolens-learning')?.size || 0) > 0`);
 
-    // A long page arrives at once (as a feed or a chat does): 2,000 paragraphs with one saved word in each.
-    const count = 2000;
+    // A long page arrives at once (as a feed or a chat does): paragraphs with one saved word in each.
+    // The longest pause is the longest time the page could not react to the learner while they were marked.
+    const count = 10000;
     const before = await page.eval(`CSS.highlights.get('lingolens-learning').size`);
     await page.eval(`(() => {
       const box = document.createElement('div');
       box.innerHTML = '<p>Learners who remember new words meet them in a meticulous and profound context.</p>'.repeat(${count});
-      window.__added = performance.now();
+      window.__pause = 0;
+      new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__pause = Math.max(window.__pause, e.duration); }).observe({ type: 'longtask' });
+      // Laying out the new paragraphs is the page's own work, so it is done before the clock starts.
       document.body.append(box);
+      box.getBoundingClientRect();
+      window.__added = performance.now();
       return true;
     })()`);
-    const longPage = await page.waitFor(
-      `(() => { const n = CSS.highlights.get('lingolens-learning')?.size || 0; return n >= ${before + count} ? performance.now() - window.__added : 0; })()`,
-      30000
-    );
+    // Wait until every paragraph is marked, or until no more are being marked (an unfinished scan).
+    let marked = 0;
+    let longPage = 0;
+    for (let quiet = 0; quiet < 15 && marked < count; quiet++) {
+      await sleep(100);
+      const [now, at] = await page.eval(`[(CSS.highlights.get('lingolens-learning')?.size || 0) - ${before}, performance.now() - window.__added]`);
+      if (now !== marked) {
+        marked = now;
+        longPage = at;
+        quiet = 0;
+      }
+    }
+    await sleep(300);
+    const longestPause = await page.eval('window.__pause');
 
     // The save form on a real connection: how long until the meaning, and until the synonyms, are shown.
     const point = await page.eval(`(() => {
@@ -184,7 +199,7 @@ async function browserTimes() {
     const formMeaning = Date.now() - started;
     const related = await page.waitFor(`(() => { const r = ${root}.querySelector('.sf-related'); return !!r && !r.hidden; })()`, 15000).then(() => Date.now() - started, () => null);
     await sleep(100);
-    return { longPage, formMeaning, formRelated: related };
+    return { longPage, marked, paragraphs: count, longestPause, formMeaning, formRelated: related };
   } finally {
     await session.close();
     await server.close();
@@ -213,7 +228,8 @@ async function main() {
   if (result.lookups.related) rows.push([`Synonyms of an inflected word (${LATENCY_MS} ms per request)`, `${ms(result.lookups.related.ms)}, ${result.lookups.related.requests} requests`]);
   if (result.browser?.skipped) rows.push(['Browser', result.browser.skipped]);
   else if (result.browser) {
-    rows.push(['Marking 2,000 new paragraphs on a page', ms(result.browser.longPage)]);
+    rows.push(['Marking 10,000 new paragraphs on a page', `${ms(result.browser.longPage)}, ${result.browser.marked} of ${result.browser.paragraphs} marked`]);
+    rows.push(['  longest pause of the page meanwhile', ms(result.browser.longestPause)]);
     rows.push(['Save form: meaning shown (real network)', ms(result.browser.formMeaning)]);
     rows.push(['Save form: synonyms shown (real network)', ms(result.browser.formRelated)]);
   }

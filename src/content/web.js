@@ -342,16 +342,24 @@
   /* ---------- highlighting saved words (and harder words) on the page ---------- */
 
   const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'SVG', 'CANVAS', 'IFRAME', 'TEMPLATE', 'LINGOLENS-ROOT', 'VOCABTUBE-ROOT']);
-  const MAX_CHARS_PER_SCAN = 400_000;
+  /* The page is scanned in short slices between the browser's other work, so a long page never makes it wait. */
+  const SLICE_MS = 8;
+  const MAX_MARKS = 60_000; // far more than any page a person reads, and a limit on the memory one tab can use
   const LEVEL_NAMES = ['B1', 'B2', 'C1', 'C2'];
   const highlighter = {
     on: false,
     vocab: null,
     index: null, // { byKey, phraseIndex }
-    marks: new Map(), // Text node -> [{ range, key } or { range, level }]
-    pending: new Set(),
+    marks: new Map(), // Text node -> [{ range, group, key } or { range, group, level }]
+    markCount: 0,
+    groups: new Map(), // 'learning', 'known', 'b1' ... -> the Highlight that draws its ranges
+    pending: new Set(), // nodes that changed and wait to be scanned
+    walker: null, // the text of the node being scanned now, when a slice ended in the middle of it
+    removals: false, // nodes left the page since the marks were last tidied
     observer: null,
     scanTimer: 0,
+    idle: 0,
+    waitingToShow: false,
     drawFrame: 0,
     tipFrame: 0,
     lastMouse: null,
@@ -382,8 +390,13 @@
     highlighter.observer?.disconnect();
     highlighter.observer = null;
     highlighter.pending.clear();
-    highlighter.marks.clear();
+    highlighter.walker = null;
+    clearMarks();
+    highlighter.groups.clear(); // the highlights are taken off the page below, so new ones are made next time
     clearTimeout(highlighter.scanTimer);
+    highlighter.scanTimer = 0;
+    if (highlighter.idle) cancelIdle(highlighter.idle);
+    highlighter.idle = 0;
     document.removeEventListener('mousemove', onHighlightMouseMove);
     highlighter.style?.remove();
     if (highlightsSupported()) {
@@ -400,80 +413,170 @@
     return highlighter.index;
   }
 
+  /* ---------- marks: which words are highlighted, and in which colour ---------- */
+
+  /** The Highlight that draws one colour. Ranges added to it or taken from it show at once. */
+  function groupOf(name) {
+    let group = highlighter.groups.get(name);
+    if (!group) {
+      group = new Highlight();
+      highlighter.groups.set(name, group);
+      CSS.highlights.set(`lingolens-${name}`, group);
+    }
+    return group;
+  }
+
+  const groupName = (mark, byKey) => (mark.level ? mark.level.toLowerCase() : byKey.get(mark.key)?.status === 'known' ? 'known' : 'learning');
+
+  /** Replaces the marks of one text node, changing only that node's ranges in the highlights. */
+  function setMarks(node, found) {
+    const old = highlighter.marks.get(node);
+    if (old) {
+      for (const mark of old) highlighter.groups.get(mark.group)?.delete(mark.range);
+      highlighter.markCount -= old.length;
+      highlighter.marks.delete(node);
+    }
+    if (!found.length) return;
+    const { byKey } = currentIndex();
+    for (const mark of found) {
+      mark.group = groupName(mark, byKey);
+      groupOf(mark.group).add(mark.range);
+    }
+    highlighter.marks.set(node, found);
+    highlighter.markCount += found.length;
+  }
+
+  function clearMarks() {
+    for (const group of highlighter.groups.values()) group.clear();
+    highlighter.marks.clear();
+    highlighter.markCount = 0;
+  }
+
+  /** Drops the marks of text that has left the page. */
+  function tidyMarks() {
+    highlighter.removals = false;
+    for (const node of highlighter.marks.keys()) if (!node.isConnected) setMarks(node, []);
+  }
+
+  /* ---------- scanning, a slice at a time ---------- */
+
+  const whenIdle = (run) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(run, { timeout: 600 }) : setTimeout(run, 16));
+  const cancelIdle = (id) => (typeof cancelIdleCallback === 'function' ? cancelIdleCallback(id) : clearTimeout(id));
+
   /** Scans the whole page again soon (after the words or the level setting changed). */
   function rescanSoon(delay = 300) {
-    highlighter.marks.clear();
+    clearMarks();
     highlighter.pending.clear();
+    highlighter.walker = null;
     if (document.body) highlighter.pending.add(document.body);
+    clearTimeout(highlighter.scanTimer);
+    highlighter.scanTimer = 0;
     scheduleScan(delay);
   }
 
+  /**
+   * Starts scanning after a short wait, so a burst of changes is scanned once. A wait that has
+   * started is not put off by later changes: on a page that never stops changing (a clock, a live
+   * chat) the scan would otherwise never run.
+   */
   function scheduleScan(delay = 400) {
-    clearTimeout(highlighter.scanTimer);
+    if (highlighter.scanTimer || highlighter.idle) return;
     highlighter.scanTimer = setTimeout(() => {
-      const run = () => scanPending();
-      if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 1000 });
-      else run();
+      highlighter.scanTimer = 0;
+      nextSlice();
     }, delay);
+  }
+
+  function nextSlice() {
+    if (highlighter.idle || !highlighter.on) return;
+    // Nobody reads a tab in the background. It is scanned when the learner comes back to it.
+    if (document.hidden) {
+      if (!highlighter.waitingToShow) {
+        highlighter.waitingToShow = true;
+        document.addEventListener('visibilitychange', () => { highlighter.waitingToShow = false; nextSlice(); }, { once: true });
+      }
+      return;
+    }
+    highlighter.idle = whenIdle((deadline) => {
+      highlighter.idle = 0;
+      scanSlice(deadline);
+    });
   }
 
   function onMutations(records) {
     if (!isAlive()) return retire();
     for (const record of records) {
       if (record.type === 'characterData') highlighter.pending.add(record.target);
+      if (record.removedNodes.length) highlighter.removals = true;
       for (const node of record.addedNodes) {
         if (node.nodeType === Node.TEXT_NODE || node.nodeType === Node.ELEMENT_NODE) highlighter.pending.add(node);
       }
     }
-    if (highlighter.pending.size) scheduleScan();
+    if (highlighter.pending.size || highlighter.removals) scheduleScan();
   }
 
-  function acceptText(node) {
-    const parent = node.parentElement;
-    if (!parent || !/\p{L}{2}/u.test(node.data)) return false;
-    for (let el = parent; el; el = el.parentElement) {
-      if (SKIP_TAGS.has(el.nodeName.toUpperCase())) return false;
-      if (el.isContentEditable) return false;
+  /** False for text the learner does not read as prose: scripts, form fields, text they are editing. */
+  function acceptElement(el, known) {
+    if (!el) return false;
+    const cached = known.get(el);
+    if (cached !== undefined) return cached;
+    const ok = !SKIP_TAGS.has(el.nodeName.toUpperCase()) && !el.isContentEditable && (!el.parentElement || acceptElement(el.parentElement, known));
+    known.set(el, ok);
+    return ok;
+  }
+
+  /** The next text node to scan: the rest of the node being walked, then the next node that changed. */
+  function nextText() {
+    for (;;) {
+      if (highlighter.walker) {
+        const node = highlighter.walker.nextNode();
+        if (node) return node;
+        highlighter.walker = null;
+      }
+      const { value: root, done } = highlighter.pending.values().next();
+      if (done) return null;
+      highlighter.pending.delete(root);
+      if (!root.isConnected) continue;
+      if (root.nodeType === Node.TEXT_NODE) return root;
+      highlighter.walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     }
-    return true;
   }
 
-  function scanPending() {
+  function scanText(node, phraseIndex, levels, from) {
+    const found = [];
+    const saved = globalThis.LV.findKnownTerms(node.data, phraseIndex);
+    for (const match of saved) found.push({ range: rangeIn(node, match.start, match.end), key: match.key });
+    if (levels) {
+      for (const mark of levels.levelMarks(node.data, from)) {
+        if (saved.some((m) => mark.start < m.end && m.start < mark.end)) continue;
+        found.push({ range: rangeIn(node, mark.start, mark.end), level: mark.level });
+      }
+    }
+    return found;
+  }
+
+  /** Scans text for a few milliseconds, then lets the page go on and continues in the next idle moment. */
+  function scanSlice(deadline) {
     if (!highlighter.on) return;
-    const roots = [...highlighter.pending].filter((node) => node.isConnected);
-    highlighter.pending.clear();
+    const budget = deadline?.timeRemaining ? Math.max(4, Math.min(SLICE_MS, deadline.timeRemaining())) : SLICE_MS;
+    const end = performance.now() + budget;
     const { phraseIndex } = currentIndex();
     const from = settings.levelMarks;
     const levels = from ? globalThis.LVLevels : null;
-    let chars = 0;
-    for (const rootNode of roots) {
-      const texts = [];
-      if (rootNode.nodeType === Node.TEXT_NODE) texts.push(rootNode);
-      else {
-        const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node);
+    const known = new Map(); // element -> whether its text is read, for this slice only
+    let more = true;
+    do {
+      const node = nextText();
+      if (!node) {
+        more = false;
+        break;
       }
-      for (const node of texts) {
-        if (chars > MAX_CHARS_PER_SCAN) break;
-        if (!acceptText(node)) {
-          highlighter.marks.delete(node);
-          continue;
-        }
-        chars += node.data.length;
-        const found = [];
-        const saved = globalThis.LV.findKnownTerms(node.data, phraseIndex);
-        for (const match of saved) found.push({ range: rangeIn(node, match.start, match.end), key: match.key });
-        if (levels) {
-          for (const mark of levels.levelMarks(node.data, from)) {
-            if (saved.some((m) => mark.start < m.end && m.start < mark.end)) continue;
-            found.push({ range: rangeIn(node, mark.start, mark.end), level: mark.level });
-          }
-        }
-        if (found.length) highlighter.marks.set(node, found);
-        else highlighter.marks.delete(node);
-      }
-    }
-    drawSoon();
+      const wanted = /\p{L}{2}/u.test(node.data) && acceptElement(node.parentElement, known) && highlighter.markCount < MAX_MARKS;
+      const found = wanted ? scanText(node, phraseIndex, levels, from) : [];
+      if (found.length || highlighter.marks.has(node)) setMarks(node, found);
+    } while (performance.now() < end);
+    if (more) return nextSlice();
+    if (highlighter.removals) tidyMarks();
   }
 
   function rangeIn(node, start, end) {
@@ -483,26 +586,24 @@
     return range;
   }
 
+  /** After a review answer: the same words are marked, but some change colour (learning or known). */
   function drawSoon() {
-    if (!highlighter.drawFrame) highlighter.drawFrame = requestAnimationFrame(drawHighlights);
+    if (!highlighter.drawFrame) highlighter.drawFrame = requestAnimationFrame(recolour);
   }
 
-  function drawHighlights() {
+  function recolour() {
     highlighter.drawFrame = 0;
     if (!highlighter.on) return;
     const { byKey } = currentIndex();
-    const groups = { learning: [], known: [], b1: [], b2: [], c1: [], c2: [] };
-    for (const [node, list] of highlighter.marks) {
-      if (!node.isConnected) {
-        highlighter.marks.delete(node);
-        continue;
-      }
+    for (const list of highlighter.marks.values()) {
       for (const mark of list) {
-        if (mark.level) groups[mark.level.toLowerCase()]?.push(mark.range);
-        else groups[byKey.get(mark.key)?.status === 'known' ? 'known' : 'learning'].push(mark.range);
+        const group = groupName(mark, byKey);
+        if (group === mark.group) continue;
+        highlighter.groups.get(mark.group)?.delete(mark.range);
+        groupOf(group).add(mark.range);
+        mark.group = group;
       }
     }
-    for (const [name, ranges] of Object.entries(groups)) CSS.highlights.set(`lingolens-${name}`, new Highlight(...ranges));
   }
 
   /* Hovering a highlighted word shows its saved meaning, or its level. */

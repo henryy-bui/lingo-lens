@@ -55,6 +55,24 @@ describe('Highlighting on websites', { skip: skipReason }, () => {
     await page.waitFor(`(CSS.highlights.get('lingolens-learning')?.size || 0) === 5`);
   });
 
+  test('a very long page is marked to the end, even while the page keeps changing, and tidied when text leaves', async () => {
+    // A clock that changes ten times a second must not keep putting the scan off.
+    await page.eval(`(() => {
+      const clock = document.createElement('p');
+      clock.id = 'clock';
+      document.body.append(clock);
+      window.__tick = setInterval(() => (clock.textContent = 'It is ' + Date.now()), 100);
+      const box = document.createElement('div');
+      box.id = 'long';
+      box.innerHTML = '<p>Learners who remember new words meet them again and again.</p>'.repeat(8000);
+      document.body.append(box);
+      return true;
+    })()`);
+    await page.waitFor(`(CSS.highlights.get('lingolens-learning')?.size || 0) === 8005`, 20000);
+    await page.eval(`clearInterval(window.__tick), document.querySelector('#clock').remove(), document.querySelector('#long').remove(), true`);
+    await page.waitFor(`(CSS.highlights.get('lingolens-learning')?.size || 0) === 5`);
+  });
+
   test('level marks colour harder words when that setting is on', async () => {
     await setSettings(popup, { levelMarks: 'C1' });
     const counts = await page.waitFor(`(() => { const s = ${sizes}; return s.c1 + s.c2 > 0 && s; })()`);
