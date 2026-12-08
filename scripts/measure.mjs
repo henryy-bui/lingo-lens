@@ -45,11 +45,14 @@ export function pageScripts() {
     return found ? [...found[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
   };
   const youtube = manifest.content_scripts.filter((s) => s.matches.some((m) => m.includes('youtube.com'))).flatMap((s) => s.js || []);
-  const udemy = background.match(/js: \[([^\]]*udemy\.js[^\]]*)\]/);
+  // A lecture site loads the shared subtitle bar and what it needs (barScripts), then its own script.
+  const bar = listed('const barScripts').filter((file) => file.startsWith('src/'));
+  const lecture = (site) => (bar.length ? [...bar, `src/content/${site}.js`] : []);
   return {
     website: listed('WEB_SCRIPT_FILES'),
     youtube,
-    udemy: udemy ? [...udemy[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [],
+    udemy: [...(bar.length ? ['src/content/udemy-hook.js'] : []), ...lecture('udemy')],
+    coursera: lecture('coursera'),
   };
 }
 

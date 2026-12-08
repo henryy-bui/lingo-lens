@@ -310,6 +310,8 @@
     openPdfInReader: false,
     // The subtitle bar on Udemy lectures (needs access to udemy.com, asked for in the popup).
     udemy: false,
+    // The same bar on Coursera lectures (needs access to coursera.org, asked for in the popup).
+    coursera: false,
     disabledSites: [],
     newPerDay: 15,
     // The most due words to review in one day, the longest overdue first. 0 means no limit.

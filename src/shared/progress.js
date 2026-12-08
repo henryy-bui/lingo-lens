@@ -208,7 +208,7 @@ export function wordsByLevel(entries, levelOf) {
   return counts;
 }
 
-/** A short name for where a word came from: YouTube, Udemy, a PDF's name or a website. */
+/** A short name for where a word came from: YouTube, Udemy, Coursera, a PDF's name or a website. */
 export function sourceLabel(source) {
   const text = String(source || '').trim();
   if (!text) return '';
@@ -223,6 +223,7 @@ export function sourceLabel(source) {
   const host = url.hostname.replace(/^www\./, '');
   if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') return 'YouTube';
   if (host === 'udemy.com' || host.endsWith('.udemy.com')) return 'Udemy';
+  if (host === 'coursera.org' || host.endsWith('.coursera.org')) return 'Coursera';
   if (/\.pdf$/i.test(url.pathname)) {
     const name = url.pathname.split('/').filter(Boolean).pop() || host;
     try {

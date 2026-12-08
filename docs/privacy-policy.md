@@ -1,6 +1,6 @@
 # LingoLens Privacy Policy
 
-Last updated: 3 December 2026
+Last updated: 8 December 2026
 
 LingoLens is a Chrome extension that helps you learn English words from YouTube, Udemy, PDFs and web pages, and saves them to a Google Sheet that you own. This policy explains what LingoLens reads, where it sends it, and what it keeps. In short, your words go to your own Google Sheet and nowhere else, LingoLens has no servers of its own, and nothing is sold, shared for advertising or used to track you.
 
@@ -44,7 +44,7 @@ What these services do with the requests is covered by their own privacy policie
 
 ## Web pages, PDFs and videos
 
-* **YouTube and Udemy.** On video pages, LingoLens reads the subtitles that the video player loads, so you can click their words. On Udemy, it may also download the lecture's English subtitles and, when translations are on, the lecture's subtitles in your language, straight from Udemy and without your Udemy sign in details. Udemy support is off until you turn it on and allow access to udemy.com.
+* **YouTube, Udemy and Coursera.** On video pages, LingoLens reads the subtitles that the video player loads, so you can click their words. On Udemy, it may also download the lecture's English subtitles and, when translations are on, the lecture's subtitles in your language, straight from Udemy and without your Udemy sign in details. Udemy support is off until you turn it on and allow access to udemy.com. On Coursera, it reads the subtitle tracks of the lecture in the same way and downloads the English subtitles and, when translations are on, the ones in your language, straight from Coursera and without your Coursera sign in details. Coursera support is off until you turn it on and allow access to coursera.org.
 * **Other websites.** By default, LingoLens reads a page only when you ask it to, with the keyboard shortcut or the right click menu, and only to fill in the word and its sentence. If you turn on the Save button or highlighting of your saved words, Chrome first asks you to allow access to websites. LingoLens then reads the text of the pages you visit inside your browser to find your saved words. Page text is never sent anywhere, and your browsing history is not recorded.
 * **PDF links.** If you turn on opening PDF links in the LingoLens Reader, links that end in .pdf open in the reader, which downloads the PDF from its website directly. You can switch this off at any time.
 

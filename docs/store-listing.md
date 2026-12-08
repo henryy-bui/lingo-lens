@@ -88,6 +88,7 @@ A screenshot of the YouTube subtitle bar must be taken by hand, on a real video 
 | Optional host: api.anthropic.com | Asked for only when the user adds their own Anthropic API key for the optional AI features. Used to send the answers the user checks in Sentence practice to Claude for feedback, and the saved words the user chooses for a bilingual story so Claude can write it. |
 | Optional host: *.api.aws | Asked for only when the user chooses Amazon Bedrock and adds their own Amazon Bedrock API key for the optional AI features. Chrome is asked for one address only, bedrock-mantle in the AWS region the user chose. Used for the same requests as api.anthropic.com, so Claude runs on the user's AWS account. |
 | Optional host: udemy.com | Asked for only when the user turns on the subtitle bar for Udemy lectures. Used to read the lecture's subtitles, including the ones in the user's language for the translation under each line. |
+| Optional host: coursera.org | Asked for only when the user turns on the subtitle bar for Coursera lectures. Used to read the lecture's subtitles, including the ones in the user's language for the translation under each line. |
 
 **Remote code:** No, LingoLens does not use remote code. All code is included in the package. The content security policy allows WebAssembly (`wasm-unsafe-eval`) for the bundled PDF.js image decoders only.
 

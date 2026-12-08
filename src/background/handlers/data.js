@@ -11,7 +11,7 @@ import { clearLookupCaches } from '../../lib/lookup-cache.js';
 import { pruneHistory } from '../../shared/progress.js';
 import { buildBackup, mergeHistory, parseBackup, restorableSettings } from '../../shared/backup.js';
 import { logError } from '../log.js';
-import { ALL_SITES, UDEMY_MATCHES } from '../pages.js';
+import { ALL_SITES, COURSERA_MATCHES, UDEMY_MATCHES } from '../pages.js';
 import { updateBadge } from '../sync.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
@@ -26,7 +26,7 @@ export const dataHandlers = {
 
   /** What the Help page needs for "Copy diagnostics". The page removes personal details before showing it. */
   async GET_DIAGNOSTICS() {
-    const [{ errorLog }, words, { settings }, account, config, outbox, allSites, udemy] = await Promise.all([
+    const [{ errorLog }, words, { settings }, account, config, outbox, allSites, udemy, coursera] = await Promise.all([
       chrome.storage.local.get('errorLog'),
       globalThis.LVVocab.readMeta(),
       chrome.storage.sync.get('settings'),
@@ -35,6 +35,7 @@ export const dataHandlers = {
       readOutbox(),
       chrome.permissions.contains({ origins: ALL_SITES }),
       chrome.permissions.contains({ origins: UDEMY_MATCHES }),
+      chrome.permissions.contains({ origins: COURSERA_MATCHES }),
     ]);
     return {
       version: chrome.runtime.getManifest().version,
@@ -44,7 +45,7 @@ export const dataHandlers = {
       waiting: outbox.items.length,
       waitingError: outbox.error?.message || (typeof outbox.error === 'string' ? outbox.error : ''),
       settings: { ...DEFAULT_SETTINGS, ...(settings || {}) },
-      permissions: { allSites, udemy },
+      permissions: { allSites, udemy, coursera },
       errors: errorLog || [],
     };
   },

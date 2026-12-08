@@ -408,13 +408,15 @@ async function updateSettings(patch) {
 
 async function setupWebControls(tab) {
   // Each needs access to websites, which Chrome asks for the first time one is turned on.
-  const toggles = { webButton: $('web-button'), webHighlight: $('web-highlight'), openPdfInReader: $('pdf-auto'), udemy: $('udemy-bar') };
+  const toggles = { webButton: $('web-button'), webHighlight: $('web-highlight'), openPdfInReader: $('pdf-auto'), udemy: $('udemy-bar'), coursera: $('coursera-bar') };
   const ALL = ['<all_urls>'];
   const UDEMY = ['https://*.udemy.com/*'];
-  const originsFor = (key) => (key === 'udemy' ? UDEMY : ALL);
+  const COURSERA = ['https://*.coursera.org/*'];
+  const originsFor = (key) => (key === 'udemy' ? UDEMY : key === 'coursera' ? COURSERA : ALL);
   const access = {
     [ALL[0]]: await chrome.permissions.contains({ origins: ALL }),
     [UDEMY[0]]: await chrome.permissions.contains({ origins: UDEMY }),
+    [COURSERA[0]]: await chrome.permissions.contains({ origins: COURSERA }),
   };
   let host = null;
   try {
@@ -438,6 +440,7 @@ async function setupWebControls(tab) {
     webHighlight: ['LingoLens needs access to websites to highlight your words there.', 'Done. Reload any open tabs to see your words highlighted there.'],
     openPdfInReader: ['LingoLens needs access to websites to open their PDFs in the reader.', 'Done. PDF links now open in the LingoLens Reader. The reader menu can still open a PDF in the Chrome viewer.'],
     udemy: ['LingoLens needs access to udemy.com to show subtitles there.', 'Done. Reload any open Udemy lectures to see the LingoLens subtitles. Turn on subtitles in the Udemy player so LingoLens can read them.'],
+    coursera: ['LingoLens needs access to coursera.org to show subtitles there.', 'Done. Reload any open Coursera lectures to see the LingoLens subtitles.'],
   };
   for (const [key, toggle] of Object.entries(toggles)) {
     toggle.addEventListener('change', async () => {

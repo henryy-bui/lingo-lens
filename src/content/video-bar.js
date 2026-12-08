@@ -107,6 +107,8 @@
       phraseIndex: new Map(),
       formOpen: false,
       translationKey: '', // track url and language of the translations on the cues
+      captionsFromSite: false, // the site's script listed the lecture's subtitle files itself
+      trackListKey: '', // the <track> elements the list was last read from
       translationProblem: '', // shown under the line when translations could not be loaded
       lineTranslations: new Map(), // line text -> translation, for lines without a subtitle file
     };
@@ -293,7 +295,16 @@
     function readVideoTracks(video) {
       // Subtitles the site's script passed on are whole files, so they are the better source.
       if (state.tracks.some((t) => t.path === location.pathname && !t.url.startsWith('texttrack:'))) return;
-      for (const el of video.querySelectorAll('track[src]')) {
+      // A player may offer dozens of languages. Only the English files are read, and the list of the
+      // others is kept, so the translation under the line can come from the lecture's own subtitles.
+      const offered = [...video.querySelectorAll('track[src]')].filter((el) => el.src && (!el.kind || ['subtitles', 'captions'].includes(el.kind)));
+      const english = offered.filter((el) => /^en/i.test(el.srclang || ''));
+      const listKey = offered.map((el) => el.src).join('\n');
+      if (offered.length && !state.captionsFromSite && listKey !== state.trackListKey) {
+        state.trackListKey = listKey;
+        setCaptionList(offered.map((el) => ({ url: el.src, locale: el.srclang || '', label: el.label || '' })));
+      }
+      for (const el of english.length ? english : offered.slice(0, 4)) {
         const src = el.src;
         if (!src || seenTrackSources.has(src)) continue;
         seenTrackSources.add(src);
@@ -727,7 +738,13 @@
       if (state.video && !state.video.paused) updateLine();
     }, 250);
 
-    site.connect?.({ addTrack, setCaptionList });
+    site.connect?.({
+      addTrack,
+      setCaptionList(captions) {
+        state.captionsFromSite = true;
+        setCaptionList(captions);
+      },
+    });
   }
 
   globalThis.LVVideoBar = { start };

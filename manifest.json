@@ -54,6 +54,7 @@
   "optional_host_permissions": [
     "<all_urls>",
     "https://*.udemy.com/*",
+    "https://*.coursera.org/*",
     "https://api.anthropic.com/*",
     "https://*.api.aws/*"
   ],

@@ -31,12 +31,14 @@ export function extensionCopy({ anthropicOrigin = '' } = {}) {
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
   manifest.host_permissions = [...new Set([...(manifest.host_permissions || []), '<all_urls>'])];
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
-  // Let the Udemy scripts run on the local test server too.
+  // Let the Udemy and Coursera scripts run on the local test server too (a test turns on one of them).
   const background = join(dir, 'src', 'background', 'pages.js');
   const code = readFileSync(background, 'utf8');
   const udemy = "const UDEMY_MATCHES = ['https://*.udemy.com/*'];";
   if (!code.includes(udemy)) throw new Error('UDEMY_MATCHES was not found in background/pages.js');
-  writeFileSync(background, code.replace(udemy, "const UDEMY_MATCHES = ['https://*.udemy.com/*', 'http://127.0.0.1/*'];"));
+  const coursera = "const COURSERA_MATCHES = ['https://*.coursera.org/*'];";
+  if (!code.includes(coursera)) throw new Error('COURSERA_MATCHES was not found in background/pages.js');
+  writeFileSync(background, code.replace(udemy, "const UDEMY_MATCHES = ['https://*.udemy.com/*', 'http://127.0.0.1/*'];").replace(coursera, "const COURSERA_MATCHES = ['https://*.coursera.org/*', 'http://127.0.0.1/*'];"));
   if (anthropicOrigin) {
     const providers = join(dir, 'src', 'shared', 'ai-providers.js');
     const source = readFileSync(providers, 'utf8');
@@ -50,10 +52,12 @@ export function extensionCopy({ anthropicOrigin = '' } = {}) {
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf', '.vtt': 'text/vtt; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 
-/** Serves tests/e2e/fixtures and the sample PDF on 127.0.0.1. Returns { origin, close() }. */
+/** Serves tests/e2e/fixtures and the sample PDF on 127.0.0.1. Returns { origin, requests, close() }; requests lists the paths asked for. */
 export async function startServer() {
+  const requests = [];
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    requests.push(path);
     const file = path === '/sample.pdf' ? SAMPLE_PDF : normalize(join(FIXTURES, path));
     if (!file.startsWith(FIXTURES) && file !== SAMPLE_PDF) {
       res.writeHead(403).end();
@@ -68,7 +72,7 @@ export async function startServer() {
     }
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { origin: `http://127.0.0.1:${server.address().port}`, requests, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 /**

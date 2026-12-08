@@ -27,7 +27,8 @@ test('the scripts each page loads stay within their budgets', (t) => {
   // Raised by 10 KB on 2026-12-08 for src/shared/vocab-cache.js, which every page needs to read the words in buckets.
   // YouTube raised by 6 KB and Udemy by 4 KB on 2026-12-08 for the dark colours of their panels and the code that follows the theme.
   // Udemy raised by 6 KB on 2026-12-08, when its subtitle bar became a shared script that other lecture sites start too.
-  const budgets = { website: 200, youtube: 266, udemy: 232 }; // KB
+  // The Udemy budget counts udemy-hook.js too since 2026-12-08 (4 KB more). Coursera needs no script of that kind.
+  const budgets = { website: 200, youtube: 266, udemy: 236, coursera: 230 }; // KB
   const sizes = pageScriptBytes();
   for (const [page, budget] of Object.entries(budgets)) {
     t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);

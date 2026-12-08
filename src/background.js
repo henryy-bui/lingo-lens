@@ -15,7 +15,7 @@ import { withStorageLock } from './lib/outbox.js';
 import { AiError } from './lib/ai-check.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { logError } from './background/log.js';
-import { canRunOn, openFormInPage, openSidePanel, readerUrl, setupContextMenus, syncClipRule, syncPdfRule, syncUdemyScripts, syncWebScript } from './background/pages.js';
+import { canRunOn, openFormInPage, openSidePanel, readerUrl, setupContextMenus, syncClipRule, syncPdfRule, syncLectureScripts, syncWebScript } from './background/pages.js';
 import { DAILY_ALARM, REMINDER_ALARM, REMINDER_NOTE, SYNC_ALARM, remindToReview, repairSavedIpaSoon, syncSoon, updateBadge, updateBadgeSoon, updateReminderAlarm, updateSyncAlarm } from './background/sync.js';
 import { accountHandlers } from './background/handlers/account.js';
 import { wordHandlers } from './background/handlers/words.js';
@@ -34,7 +34,7 @@ async function startup() {
   await syncWebScript();
   await syncPdfRule();
   await syncClipRule();
-  await syncUdemyScripts();
+  await syncLectureScripts();
   chrome.alarms.create(DAILY_ALARM, { periodInMinutes: 60 });
   await updateReminderAlarm();
   await updateSyncAlarm();
@@ -59,13 +59,13 @@ chrome.permissions.onAdded.addListener(syncWebScript);
 chrome.permissions.onRemoved.addListener(syncWebScript);
 chrome.permissions.onAdded.addListener(syncPdfRule);
 chrome.permissions.onRemoved.addListener(syncPdfRule);
-chrome.permissions.onAdded.addListener(syncUdemyScripts);
-chrome.permissions.onRemoved.addListener(syncUdemyScripts);
+chrome.permissions.onAdded.addListener(syncLectureScripts);
+chrome.permissions.onRemoved.addListener(syncLectureScripts);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && changes.settings) {
     syncWebScript();
     syncPdfRule();
-    syncUdemyScripts();
+    syncLectureScripts();
     updateBadgeSoon();
     updateReminderAlarm();
   }

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mock Coursera lecture</title>
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    .video-js { position: relative; width: 960px; height: 540px; background: #000000; }
+    video { width: 100%; height: 100%; }
+    .vjs-text-track-display { position: absolute; left: 0; right: 0; bottom: 40px; color: #ffffff; text-align: center; }
+  </style>
+</head>
+<body>
+  <!-- Shaped like Coursera's player, which is built on video.js: one <track> element for each subtitle
+       language on the video, and the player's own subtitles in .vjs-text-track-display. -->
+  <div class="video-js vjs-fluid" data-testid="video-player">
+    <video class="vjs-tech" muted playsinline>
+      <track kind="subtitles" src="/captions-missing-ar.vtt" srclang="ar" label="Arabic">
+      <track kind="subtitles" src="/captions-en.vtt" srclang="en" label="English">
+      <track kind="subtitles" src="/captions-vi.vtt" srclang="vi" label="Vietnamese">
+      <track kind="metadata" src="/captions-missing-meta.vtt" srclang="en">
+    </video>
+    <div class="vjs-text-track-display"><div class="vjs-text-track-cue">In this lecture we will remember the most profound</div></div>
+  </div>
+  <script>
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d');
+    let frame = 0;
+    setInterval(() => {
+      ctx.fillStyle = frame++ % 2 ? '#1e293b' : '#334155';
+      ctx.fillRect(0, 0, 320, 180);
+    }, 100);
+    const video = document.querySelector('video');
+    video.srcObject = canvas.captureStream(10);
+    video.play();
+  </script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 /*
  * Where LingoLens runs and what it opens: the right click menu, the scripts registered for websites
- * and Udemy, the rules that send PDF links to the reader, the side panel and LingoLens's own pages.
+ * and the lecture sites (Udemy, Coursera), the rules that send PDF links to the reader, the side panel and LingoLens's own pages.
  */
 import { CLIP_RULE_ID, clipRefererRule } from '../shared/clip.js';
 import { logError } from './log.js';
@@ -67,36 +67,50 @@ export async function openFormInPage(tabId, frameId = 0, selectionText = '') {
   if (!res?.ok) throw new Error(res?.error || 'Could not open the form on this page.');
 }
 
-/* ---------- Udemy ---------- */
+/* ---------- lecture sites: Udemy and Coursera ---------- */
 
 // Udemy for Business uses company.udemy.com, so every subdomain is included.
 export const UDEMY_MATCHES = ['https://*.udemy.com/*'];
-const UDEMY_SCRIPTS = [
-  { id: 'lingolens-udemy-hook', matches: UDEMY_MATCHES, js: ['src/content/udemy-hook.js'], runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true },
+export const COURSERA_MATCHES = ['https://*.coursera.org/*'];
+/* The shared subtitle bar (video-bar.js) and what it needs, followed by the script of the site. */
+const barScripts = (site) => ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/video-shared.js', 'src/content/video-bar.js', site];
+
+/* One entry for each lecture site: the setting that turns it on, the pages it runs on and its scripts. */
+export const LECTURE_SITES = [
   {
-    id: 'lingolens-udemy',
+    setting: 'udemy',
+    name: 'Udemy',
     matches: UDEMY_MATCHES,
-    js: ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/video-shared.js', 'src/content/video-bar.js', 'src/content/udemy.js'],
-    runAt: 'document_idle',
-    persistAcrossSessions: true,
+    scripts: [
+      { id: 'lingolens-udemy-hook', matches: UDEMY_MATCHES, js: ['src/content/udemy-hook.js'], runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true },
+      { id: 'lingolens-udemy', matches: UDEMY_MATCHES, js: barScripts('src/content/udemy.js'), runAt: 'document_idle', persistAcrossSessions: true },
+    ],
+  },
+  {
+    setting: 'coursera',
+    name: 'Coursera',
+    matches: COURSERA_MATCHES,
+    scripts: [{ id: 'lingolens-coursera', matches: COURSERA_MATCHES, js: barScripts('src/content/coursera.js'), runAt: 'document_idle', persistAcrossSessions: true }],
   },
 ];
 
-/** Registers the Udemy scripts while the setting is on and access to udemy.com was granted. */
-export async function syncUdemyScripts() {
-  try {
-    const { settings } = await chrome.storage.sync.get('settings');
-    const wanted = !!settings?.udemy && (await chrome.permissions.contains({ origins: UDEMY_MATCHES }));
-    const ids = UDEMY_SCRIPTS.map((script) => script.id);
-    const registered = await chrome.scripting.getRegisteredContentScripts({ ids });
-    if (wanted && registered.length !== ids.length) {
-      if (registered.length) await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
-      await chrome.scripting.registerContentScripts(UDEMY_SCRIPTS);
-    } else if (!wanted && registered.length) {
-      await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
+/** Registers the scripts of each lecture site while its setting is on and access to the site was granted. */
+export async function syncLectureScripts() {
+  const { settings } = await chrome.storage.sync.get('settings').catch(() => ({}));
+  for (const site of LECTURE_SITES) {
+    try {
+      const wanted = !!settings?.[site.setting] && (await chrome.permissions.contains({ origins: site.matches }));
+      const ids = site.scripts.map((script) => script.id);
+      const registered = await chrome.scripting.getRegisteredContentScripts({ ids });
+      if (wanted && registered.length !== ids.length) {
+        if (registered.length) await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
+        await chrome.scripting.registerContentScripts(site.scripts);
+      } else if (!wanted && registered.length) {
+        await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
+      }
+    } catch (err) {
+      logError(`${site.name} scripts`, err);
     }
-  } catch (err) {
-    logError('Udemy scripts', err);
   }
 }
 

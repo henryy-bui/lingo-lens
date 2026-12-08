@@ -13,7 +13,7 @@ const MAX_WORDS = 50_000;
 
 /* Settings that only work after Chrome grants a permission. They are not restored, because the
  * permission is not part of the backup. The learner turns them on again in the popup. */
-export const PERMISSION_SETTINGS = ['webButton', 'webHighlight', 'openPdfInReader', 'udemy'];
+export const PERMISSION_SETTINGS = ['webButton', 'webHighlight', 'openPdfInReader', 'udemy', 'coursera'];
 
 const text = (value) => String(value ?? '').trim();
 const list = (value) => (Array.isArray(value) ? value : text(value).split('\n')).map(text).filter(Boolean);

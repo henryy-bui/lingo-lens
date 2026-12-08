@@ -38,7 +38,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Sentence practice.** Translate the sentences you saved into your own language, and write them back in English using the saved word. Each sentence comes from a video, PDF or page where you met the word, so you practise each word many times, in real context. An optional AI check (Claude, with your own key from Anthropic or Amazon Bedrock, or by copy and paste in your own AI chat, such as Claude, ChatGPT or Gemini) accepts any good wording, points out mistakes and suggests a more natural version.
 * **Bilingual stories (optional, AI).** Claude writes a short story, a conversation or a story from history around your saved words, mixed with everyday words at your level, and translates it sentence by sentence. Read English and Vietnamese (or your language) side by side, save the new words it brings, and keep every story in your own library. Use your own API key, or ask your own AI chat (Claude, ChatGPT, Gemini or another one) by copy and paste.
 * **Export to Anki or CSV.** Download your words with their meanings, examples and source links as Anki cards or as a spreadsheet file.
-* **Udemy lectures (optional).** The same clickable subtitle bar on Udemy, with saved words and level marks, and the full sentence as the example.
+* **Udemy and Coursera lectures (optional).** The same clickable subtitle bar on Udemy and Coursera, with saved words and level marks, and the full sentence as the example.
 * **Your words highlighted on any website (optional).** Saved words get a soft highlight on every page you read, and pointing at one shows its meaning.
 * **Harder words marked by level (optional).** Words you have not saved yet get a coloured underline by their CEFR level (B1, B2, C1 or C2 and harder), on YouTube, Udemy, in PDFs and on websites, so you can spot the ones worth learning.
 * **PDF links open in the reader (optional).** Links that end in .pdf open straight in the LingoLens Reader. The reader menu still opens any PDF in Chrome's own viewer.
@@ -121,6 +121,14 @@ In the popup, switch on **Show the LingoLens subtitle bar on Udemy lectures**. C
 The LingoLens bar appears over the video. Click a word, or drag across several words, and the save form opens while the video pauses. **Practise** at the top right opens dictation and shadowing with the sentences of the lecture (see [Practising with dictation and shadowing](#practising-with-dictation-and-shadowing)). The example is the full sentence, even when it runs across several subtitle lines, and the source is the lecture link with the time. Saved words and level marks show in the bar, and the settings for hiding the original subtitles and pausing on hover apply too. **Words to learn** at the top right of the video lists the harder words of the lecture that you have not saved yet, so you can save several at once. If the player shows subtitles in another language, LingoLens loads the English ones for its bar when the lecture has them.
 
 LingoLens reads the subtitle file Udemy's player downloads. If Udemy changes how its player works, the bar falls back to the subtitles shown on the video. This was built and tested against a page shaped like a Udemy lecture; please report any lecture where the bar does not appear.
+
+## Coursera
+
+In the popup, switch on **Show the LingoLens subtitle bar on Coursera lectures**. Chrome asks for access to coursera.org the first time. Then open a lecture video. You do not need to turn on subtitles in the Coursera player, as long as the lecture has English subtitles.
+
+The bar works as it does on Udemy: click a word or drag across several words to save them with the full sentence, open **Words to learn** for the harder words of the lecture, and use **Practise** for dictation and shadowing. The source saved with a word is the lecture link with the time. When translations are on and the lecture has subtitles in your language, the line under the subtitle comes from those. Otherwise it comes from Google Translate. A lecture can offer subtitles in dozens of languages, and LingoLens downloads only the English file and, for the translation, the one in your language.
+
+LingoLens reads the subtitle tracks that Coursera's player puts on the video. This was built from the way that player is known to work and tested against a page shaped like a Coursera lecture, not yet on a real course, so please report any lecture where the bar does not appear.
 
 ## Changing a saved meaning
 
@@ -430,6 +438,7 @@ src/content/web.js          Save button, in-page save form and highlighting of s
 src/content/video-bar.js    Subtitle bar and save form for lecture videos, started by each lecture site
 src/content/udemy.js        What is special about Udemy's player, for the subtitle bar
 src/content/udemy-hook.js   Runs in the Udemy page and passes the player's subtitle files to LingoLens
+src/content/coursera.js     What is special about Coursera's player, for the subtitle bar
 src/ui/dom-text.js          Maps a selection on a page to the text of its paragraph
 src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picking, highlights, search,
                             thumbnails, contents, the Words panel, page colours and recent PDFs)
@@ -522,6 +531,6 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 
 ## Ideas for next steps
 
-* Support more video sites (Coursera, edX, Netflix) by adding a subtitle reader per site, as for Udemy.
+* Support more video sites (edX, Khan Academy) by adding a short description of each player, as for Udemy and Coursera (see `src/content/video-bar.js`).
 * Sync the review history through the sheet, so the streak and the progress page are the same on every computer.
 * A word frequency list next to the CEFR levels, for words the CEFR lists do not cover.
