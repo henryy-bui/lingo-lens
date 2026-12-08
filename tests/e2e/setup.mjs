@@ -106,9 +106,40 @@ export const SAMPLE_WORDS = [
 /** Stores sample words and a connected sheet, as if the learner had signed in and synced. */
 export function seedWords(page, entries = SAMPLE_WORDS) {
   return page.eval(`(async () => {
-    await chrome.storage.local.set({ vocab: { sheetKey: 'test-sheet:0', entries: ${JSON.stringify(entries)}, loadedAt: Date.now() } });
+    // In buckets, as the background stores them. A page that has not loaded the cache script stores
+    // them the old way, under one key, which pages still read and the background moves to buckets.
+    const vocab = { sheetKey: 'test-sheet:0', entries: ${JSON.stringify(entries)}, loadedAt: Date.now() };
+    if (globalThis.LVVocab) await globalThis.LVVocab.replace(vocab);
+    else await chrome.storage.local.set({ vocab });
     await chrome.storage.sync.set({ sheetConfig: { spreadsheetId: 'test-sheet', sheetId: 0, spreadsheetTitle: 'Test words', sheetTitle: 'Words', url: 'https://docs.google.com/spreadsheets/d/test-sheet' } });
     return true;
+  })()`);
+}
+
+/** The cached words as pages read them: { sheetKey, loadedAt, entries } in the order of the sheet's rows, or null. */
+export function readWords(page) {
+  return page.eval(`(async () => {
+    const all = await chrome.storage.local.get(null);
+    if (!all.vocabMeta) return all.vocab || null;
+    const rowOf = (entry) => (entry.row > 0 ? entry.row : Infinity);
+    const entries = Object.keys(all).filter((key) => key.startsWith('vocabBucket')).flatMap((key) => all[key]);
+    return { ...all.vocabMeta, entries: entries.sort((a, b) => rowOf(a) - rowOf(b)) };
+  })()`);
+}
+
+/** Changes one cached word as the background does after a review answer: only its bucket is written. */
+export function patchWord(page, key, fields) {
+  return page.eval(`(async () => {
+    const all = await chrome.storage.local.get(null);
+    for (const [name, value] of Object.entries(all)) {
+      const list = name.startsWith('vocabBucket') ? value : name === 'vocab' ? value.entries : null;
+      const entry = list?.find((e) => e.key === ${JSON.stringify(key)});
+      if (!entry) continue;
+      Object.assign(entry, ${JSON.stringify(fields)});
+      await chrome.storage.local.set({ [name]: value });
+      return true;
+    }
+    return false;
   })()`);
 }
 

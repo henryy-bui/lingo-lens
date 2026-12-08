@@ -3,6 +3,7 @@
  * The popup, the PDF reader, the side panel and the content scripts talk to it through chrome.runtime messages.
  */
 import './shared/common.js';
+import './shared/vocab-cache.js';
 import { ApiError, AuthError, getAccount, pickSpreadsheet, signIn, signOut } from './lib/auth.js';
 import {
   REVIEW_FIELDS,
@@ -85,7 +86,7 @@ function setupContextMenus() {
 
 // Named before the extension became LingoLens. Chrome keeps this registration, so a new id would add the script twice.
 const WEB_SCRIPT_ID = 'vocabtube-web';
-const WEB_SCRIPT_FILES = ['src/shared/common.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/content/web.js'];
+const WEB_SCRIPT_FILES = ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/content/web.js'];
 const ALL_SITES = ['<all_urls>'];
 const RESTRICTED_HOSTS = new Set(['chromewebstore.google.com', 'chrome.google.com']);
 
@@ -132,7 +133,7 @@ const UDEMY_SCRIPTS = [
   {
     id: 'lingolens-udemy',
     matches: UDEMY_MATCHES,
-    js: ['src/shared/common.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/udemy.js'],
+    js: ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/udemy.js'],
     runAt: 'document_idle',
     persistAcrossSessions: true,
   },
@@ -249,8 +250,8 @@ async function bumpReviewLog({ fresh = 0, reviewed = 0 }) {
 
 async function updateBadge() {
   try {
-    const [{ vocab }, { settings }, log, config] = await Promise.all([
-      chrome.storage.local.get('vocab'),
+    const [vocab, { settings }, log, config] = await Promise.all([
+      globalThis.LVVocab.read(),
       chrome.storage.sync.get('settings'),
       getReviewLog(),
       getConfig(),
@@ -307,7 +308,7 @@ function repairSavedIpaSoon(delay = 2000) {
   clearTimeout(repairTimer);
   repairTimer = setTimeout(async () => {
     try {
-      const { vocab } = await chrome.storage.local.get('vocab');
+      const vocab = await globalThis.LVVocab.read();
       const fixes = ipaRepairs(vocab?.entries);
       if (fixes.length && (await queueIpaUpdates(fixes))) syncSoon();
     } catch (err) {
@@ -339,6 +340,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   await startup();
 });
 chrome.runtime.onStartup.addListener(startup);
+// Words an earlier version cached under one key are moved into buckets, once, when the worker next wakes.
+withStorageLock(() => globalThis.LVVocab.migrate()).catch((err) => logError('migrate words', err));
 chrome.permissions.onAdded.addListener(syncWebScript);
 chrome.permissions.onRemoved.addListener(syncWebScript);
 chrome.permissions.onAdded.addListener(syncPdfRule);
@@ -353,9 +356,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
     updateBadgeSoon();
   }
   if (area === 'sync' && changes.sheetConfig) updateSyncAlarm();
-  if (area === 'local' && (changes.vocab || changes.reviewLog)) updateBadgeSoon();
+  if (globalThis.LVVocab.touches(changes, area) || (area === 'local' && changes.reviewLog)) updateBadgeSoon();
   // The words were loaded from the sheet again: correct any old pronunciation in them.
-  if (area === 'local' && changes.vocab && changes.vocab.newValue?.loadedAt !== changes.vocab.oldValue?.loadedAt) repairSavedIpaSoon();
+  if (globalThis.LVVocab.reloaded(changes, area)) repairSavedIpaSoon();
   if (area === 'local' && changes.outbox) updateSyncAlarm();
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -566,8 +569,9 @@ const handlers = {
 
   /** What the Help page needs for "Copy diagnostics". The page removes personal details before showing it. */
   async GET_DIAGNOSTICS() {
-    const [{ errorLog, vocab }, { settings }, account, config, outbox, allSites, udemy] = await Promise.all([
-      chrome.storage.local.get(['errorLog', 'vocab']),
+    const [{ errorLog }, words, { settings }, account, config, outbox, allSites, udemy] = await Promise.all([
+      chrome.storage.local.get('errorLog'),
+      globalThis.LVVocab.readMeta(),
       chrome.storage.sync.get('settings'),
       getAccount(),
       getConfig(),
@@ -579,7 +583,7 @@ const handlers = {
       version: chrome.runtime.getManifest().version,
       signedIn: !!account,
       sheetConnected: !!config,
-      words: vocab?.entries?.length || 0,
+      words: words?.count || 0,
       waiting: outbox.items.length,
       waitingError: outbox.error?.message || (typeof outbox.error === 'string' ? outbox.error : ''),
       settings: { ...DEFAULT_SETTINGS, ...(settings || {}) },
@@ -615,7 +619,7 @@ const handlers = {
       words = await readAllEntries();
     } catch (err) {
       // Signed out or offline: the copy on this computer still makes a useful backup.
-      const [{ vocab }, config] = await Promise.all([chrome.storage.local.get('vocab'), getConfig()]);
+      const [vocab, config] = await Promise.all([globalThis.LVVocab.read(), getConfig()]);
       if (!vocab?.entries?.length) throw err;
       words = { entries: vocab.entries, fromCache: true, sheetTitle: config?.spreadsheetTitle || '' };
     }
@@ -686,8 +690,7 @@ function withTimeout(promise, ms, fallback) {
 }
 
 async function findCachedEntry(key) {
-  const { vocab } = await chrome.storage.local.get('vocab');
-  const entry = vocab?.entries?.find((e) => e.key === key);
+  const entry = await globalThis.LVVocab.find(key);
   if (!entry) throw new VocabError('NOT_IN_SHEET', 'This word is no longer in your sheet. Please refresh your vocabulary in the popup.');
   return entry;
 }

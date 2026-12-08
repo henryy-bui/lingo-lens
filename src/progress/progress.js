@@ -5,6 +5,7 @@
  */
 import '../ui/report-errors.js';
 import '../shared/common.js';
+import '../shared/vocab-cache.js';
 import '../shared/cefr-data.js';
 import '../shared/levels.js';
 import { h, send } from '../ui/dom.js';
@@ -104,7 +105,7 @@ const REVIEWS = { one: 'review', many: 'reviews' };
 /* ---------- the page ---------- */
 
 async function render() {
-  const [{ vocab, reviewHistory = {} }, { settings }] = await Promise.all([chrome.storage.local.get(['vocab', 'reviewHistory']), chrome.storage.sync.get('settings')]);
+  const [vocab, { reviewHistory = {} }, { settings }] = await Promise.all([globalThis.LVVocab.read(), chrome.storage.local.get('reviewHistory'), chrome.storage.sync.get('settings')]);
   const entries = vocab?.entries || [];
   const today = todayStr();
 
@@ -171,6 +172,6 @@ async function render() {
 
 $('start-review').addEventListener('click', () => send('OPEN_REVIEW').catch(() => {}));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if ((area === 'local' && (changes.vocab || changes.reviewHistory)) || (area === 'sync' && changes.settings)) render();
+  if (globalThis.LVVocab.touches(changes, area) || (area === 'local' && changes.reviewHistory) || (area === 'sync' && changes.settings)) render();
 });
 render();

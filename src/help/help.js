@@ -3,6 +3,7 @@
  */
 import '../ui/report-errors.js';
 import '../shared/common.js';
+import '../shared/vocab-cache.js';
 import { send } from '../ui/dom.js';
 import { backupFileName, describeBackup, parseBackup } from '../shared/backup.js';
 import { formatDiagnostics } from '../shared/diagnostics.js';
@@ -73,7 +74,7 @@ $('backup-file').addEventListener('change', async () => {
     showMessage(error, 'error');
     return;
   }
-  const { vocab } = await chrome.storage.local.get('vocab');
+  const vocab = await globalThis.LVVocab.read();
   const summary = describeBackup(backup, (vocab?.entries || []).map((e) => e.key), normalizeTerm);
   pending = { text, summary };
   renderPreview(summary, !!vocab);
@@ -169,7 +170,7 @@ $('clear-errors').addEventListener('click', async () => {
 
 /** What would be lost, so the confirmation can say so plainly. */
 async function describeLocalData() {
-  const { outbox, reviewHistory, vocab, authAccount } = await chrome.storage.local.get(['outbox', 'reviewHistory', 'vocab', 'authAccount']);
+  const [{ outbox, reviewHistory, authAccount }, vocab] = await Promise.all([chrome.storage.local.get(['outbox', 'reviewHistory', 'authAccount']), globalThis.LVVocab.read()]);
   const lines = [];
   const waiting = outbox?.items?.length || 0;
   if (waiting) lines.push(`${plural(waiting, 'change')} not yet sent to your sheet will be lost. Please press Sync now in the popup first if you can.`);

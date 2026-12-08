@@ -1,5 +1,6 @@
 import '../ui/report-errors.js';
 import '../shared/common.js';
+import '../shared/vocab-cache.js';
 import { looksLikePdfUrl } from '../shared/text-tools.js';
 import { countToday, todayStr } from '../shared/srs.js';
 import { exportFileName, selectForExport, toAnki, toCsv } from '../shared/export.js';
@@ -97,7 +98,7 @@ function showSheetForm(show) {
 }
 
 async function renderVocab() {
-  const { vocab } = await chrome.storage.local.get('vocab');
+  const vocab = await globalThis.LVVocab.read();
   const config = state.config;
   const entries = vocab?.entries || [];
 
@@ -120,8 +121,9 @@ async function renderReview() {
     $('export-card').hidden = true;
     return;
   }
-  const [{ vocab, reviewLog }, { settings }] = await Promise.all([
-    chrome.storage.local.get(['vocab', 'reviewLog']),
+  const [vocab, { reviewLog }, { settings }] = await Promise.all([
+    globalThis.LVVocab.read(),
+    chrome.storage.local.get('reviewLog'),
     chrome.storage.sync.get('settings'),
   ]);
   const entries = vocab?.entries || [];
@@ -382,8 +384,9 @@ function bindEvents() {
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.vocab && state.signedIn) renderVocab();
-    if (area === 'local' && (changes.vocab || changes.reviewLog)) renderReview();
+    const words = globalThis.LVVocab.touches(changes, area);
+    if (words && state.signedIn) renderVocab();
+    if (words || (area === 'local' && changes.reviewLog)) renderReview();
     if (area === 'sync' && changes.settings) renderReview();
     if (area === 'local' && changes.outbox) renderSync();
   });

@@ -2,7 +2,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../../src/shared/common.js';
 import '../../src/shared/cefr-data.js';
-import { SAMPLE_WORDS, seedWords, setSettings, skipReason, startBrowser, startServer } from './setup.mjs';
+import { SAMPLE_WORDS, patchWord, seedWords, setSettings, skipReason, startBrowser, startServer } from './setup.mjs';
 
 /*
  * A learner with 5,000 saved words. Highlighting a long page must stay quick, and a review answer
@@ -99,13 +99,8 @@ describe('A long word list', { skip: skipReason }, () => {
     assert.notEqual(target.status, 'known');
     const before = await page.eval(counts);
     const started = Date.now();
-    // The background stores the whole list again after every answer, with one word changed.
-    await popup.eval(`(async () => {
-      const { vocab } = await chrome.storage.local.get('vocab');
-      vocab.entries.find((e) => e.key === ${JSON.stringify(key)}).status = 'known';
-      await chrome.storage.local.set({ vocab });
-      return true;
-    })()`);
+    // After every answer the background stores the bucket of that word again, with the word changed.
+    await patchWord(popup, key, { status: 'known' });
     await page.waitFor(`${counts}.known === ${before.known + times}`, ANSWER_BUDGET_MS + 4000);
     const ms = Date.now() - started;
     t.diagnostic(`recoloured ${times} words in ${ms} ms`);

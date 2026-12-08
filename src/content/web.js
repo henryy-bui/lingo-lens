@@ -104,17 +104,6 @@
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (!isAlive()) return;
-    if (area === 'local' && changes.vocab) {
-      const before = highlighter.index?.phraseIndex;
-      highlighter.vocab = changes.vocab.newValue;
-      highlighter.index = null;
-      if (highlighter.on) {
-        // A review answer changes no word, only its colour (learning or known), so the marks found
-        // on the page stay right and are only drawn again. New or removed words need a new scan.
-        if (before && currentIndex().phraseIndex === before) drawSoon();
-        else rescanSoon();
-      }
-    }
     if (area !== 'sync' || !changes.settings) return;
     const before = settings;
     settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
@@ -349,6 +338,7 @@
   const highlighter = {
     on: false,
     vocab: null,
+    words: null, // resolves once the saved words are loaded
     index: null, // { byKey, phraseIndex }
     marks: new Map(), // Text node -> [{ range, group, key } or { range, group, level }]
     markCount: 0,
@@ -373,9 +363,32 @@
     else if (!wanted && highlighter.on) stopHighlighting();
   }
 
+  /**
+   * Loads the saved words the first time highlighting is turned on, and keeps them up to date
+   * after that (only the words that changed are read again). Resolves once the words are there.
+   */
+  function watchWords() {
+    highlighter.words ??= new Promise((resolve) => {
+      globalThis.LVVocab.watch((vocab) => {
+        if (!isAlive()) return resolve();
+        const before = highlighter.index?.phraseIndex;
+        highlighter.vocab = vocab;
+        highlighter.index = null;
+        if (highlighter.on && highlighter.observer) {
+          // A review answer changes no word, only its colour (learning or known), so the marks found
+          // on the page stay right and are only drawn again. New or removed words need a new scan.
+          if (before && currentIndex().phraseIndex === before) drawSoon();
+          else rescanSoon();
+        }
+        resolve();
+      });
+    });
+    return highlighter.words;
+  }
+
   async function startHighlighting() {
     highlighter.on = true;
-    if (!highlighter.vocab) highlighter.vocab = (await chrome.storage.local.get('vocab').catch(() => ({}))).vocab || null;
+    await watchWords();
     if (!highlighter.on) return;
     highlighter.style ??= Object.assign(document.createElement('style'), { textContent: HIGHLIGHT_CSS });
     (document.head || document.documentElement).append(highlighter.style);

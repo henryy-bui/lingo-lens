@@ -18,7 +18,8 @@ test('the package stays within its size budget', (t) => {
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {
-  const budgets = { website: 190, youtube: 250, udemy: 212 }; // KB
+  // Raised by 10 KB on 2026-12-08 for src/shared/vocab-cache.js, which every page needs to read the words in buckets.
+  const budgets = { website: 200, youtube: 260, udemy: 222 }; // KB
   const sizes = pageScriptBytes();
   for (const [page, budget] of Object.entries(budgets)) {
     t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);

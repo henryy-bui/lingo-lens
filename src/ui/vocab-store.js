@@ -3,6 +3,7 @@
  * The background worker keeps chrome.storage up to date. This store mirrors it live.
  */
 import '../shared/common.js';
+import '../shared/vocab-cache.js';
 import { buildVocabIndex } from '../shared/text-tools.js';
 
 const { normalizeTerm, DEFAULT_SETTINGS } = globalThis.LV;
@@ -42,9 +43,19 @@ export function createVocabStore() {
     store.version += 1;
   }
 
-  store.ready = Promise.all([chrome.storage.local.get('vocab'), chrome.storage.sync.get(['settings', 'sheetConfig'])]).then(
-    ([{ vocab }, { settings, sheetConfig }]) => {
+  // The words arrive once at the start, and again whenever some of them change.
+  let wordsLoaded = false;
+  const words = new Promise((resolve) => {
+    globalThis.LVVocab.watch((vocab) => {
       applyVocab(vocab);
+      if (wordsLoaded) emit();
+      wordsLoaded = true;
+      resolve();
+    });
+  });
+
+  store.ready = Promise.all([words, chrome.storage.sync.get(['settings', 'sheetConfig'])]).then(
+    ([, { settings, sheetConfig }]) => {
       store.settings = { ...DEFAULT_SETTINGS, ...(settings || {}) };
       store.configured = !!sheetConfig;
       emit();
@@ -54,10 +65,6 @@ export function createVocabStore() {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     let changed = false;
-    if (area === 'local' && changes.vocab) {
-      applyVocab(changes.vocab.newValue);
-      changed = true;
-    }
     if (area === 'sync' && changes.settings) {
       store.settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
       changed = true;

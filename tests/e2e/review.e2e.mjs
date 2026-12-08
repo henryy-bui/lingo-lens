@@ -125,7 +125,7 @@ describe('Review page', { skip: skipReason }, () => {
     await seedWords(setup, [{ ...SAMPLE_WORDS[0], key: 'retrieval', word: 'retrieval', meaning: 'getting something back', ipa: '/rɪtˈrivəl/' }]);
     await setSettings(setup, { reviewCards: 'flashcards' });
     // The words were loaded again, as from the sheet, so the background checks their pronunciation.
-    await setup.waitFor(`chrome.storage.local.get('vocab').then(({ vocab }) => vocab.entries[0].ipa === '/rɪˈtrivəl/')`, 10000);
+    await setup.waitFor(`chrome.storage.local.get(null).then((all) => Object.keys(all).filter((k) => k.startsWith('vocabBucket')).flatMap((k) => all[k]).concat(all.vocab?.entries || [])[0]?.ipa === '/rɪˈtrivəl/')`, 10000);
     const change = await setup.eval(`chrome.storage.local.get('outbox').then(({ outbox }) => outbox.items.find((item) => item.key === 'retrieval')?.fields)`);
     assert.deepEqual(change, { ipa: '/rɪˈtrivəl/' }, 'the sheet gets the corrected pronunciation too');
     await setup.close();

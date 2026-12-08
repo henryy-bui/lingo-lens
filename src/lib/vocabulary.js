@@ -6,12 +6,14 @@
  * instead of creating a second row.
  */
 import '../shared/common.js';
+import '../shared/vocab-cache.js';
 import { ApiError, AuthError, getAccount } from './auth.js';
 import * as api from './sheets.js';
 import { STATUS_LABELS, normalizeDate, normalizeEase, normalizeInterval, normalizeStatus } from '../shared/srs.js';
 import { addToOutbox, overlayOutbox, readOutbox, removeFromOutbox, setOutboxError, withStorageLock } from './outbox.js';
 
 const { normalizeTerm, normalizeSentence, formatIpa } = globalThis.LV;
+const cache = globalThis.LVVocab; // the cached words, in buckets (src/shared/vocab-cache.js)
 
 /* Columns every vocabulary sheet gets. */
 export const FIELDS = ['word', 'meaning', 'type', 'example', 'source', 'added'];
@@ -144,13 +146,13 @@ async function saveConfig(config) {
 
 export async function disconnectSheet() {
   await chrome.storage.sync.remove('sheetConfig');
-  await chrome.storage.local.remove('vocab');
+  await cache.clear();
 }
 
 /* ---------- which Google account the stored data belongs to ---------- */
 
 const OWNER_KEY = 'dataOwner'; // chrome.storage.local: email of the account the sheet link and words belong to
-const ACCOUNT_DATA = { sync: ['sheetConfig'], local: ['vocab', 'outbox', 'reviewLog'] };
+const ACCOUNT_DATA = { sync: ['sheetConfig'], local: [...cache.ALL_KEYS, 'outbox', 'reviewLog'] };
 
 const sameEmail = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
 
@@ -246,7 +248,7 @@ function cacheVocabulary(config, rows, columns) {
     // A sign in with another account may have removed this sheet while it was being read.
     const current = await getConfig();
     if (!current || sheetKey(current) !== key) return entries;
-    await chrome.storage.local.set({ vocab: { sheetKey: key, loadedAt: Date.now(), entries } });
+    await cache.replace({ sheetKey: key, loadedAt: Date.now(), entries });
     return entries;
   });
 }
@@ -254,23 +256,16 @@ function cacheVocabulary(config, rows, columns) {
 /** Changes one cached word straight away, before the sheet is updated. */
 export function patchCachedEntry(key, fields) {
   return withStorageLock(async () => {
-    const { vocab } = await chrome.storage.local.get('vocab');
-    const entry = vocab?.entries?.find((e) => e.key === key);
-    if (!entry) return null;
-    Object.assign(entry, fields);
-    await chrome.storage.local.set({ vocab });
-    return entry;
+    const [entry] = await cache.patch(new Map([[key, fields]]));
+    return entry || null;
   });
 }
 
 /** Shows a change that is waiting in the outbox in the cache, so the word is highlighted at once. */
 function overlayCached(config, items) {
   return withStorageLock(async () => {
-    const { vocab } = await chrome.storage.local.get('vocab');
     const key = sheetKey(config);
-    if (!vocab || vocab.sheetKey !== key) return;
-    vocab.entries = overlayOutbox(vocab.entries, items, key);
-    await chrome.storage.local.set({ vocab });
+    await cache.update(key, (entries) => overlayOutbox(entries, items, key));
   });
 }
 
@@ -390,9 +385,9 @@ export async function refreshVocabulary({ maxAgeMs = 0 } = {}) {
   const config = await getConfig();
   if (!config) return { count: 0, skipped: true };
   if (maxAgeMs > 0) {
-    const { vocab } = await chrome.storage.local.get('vocab');
-    if (vocab && vocab.sheetKey === sheetKey(config) && Date.now() - vocab.loadedAt < maxAgeMs) {
-      return { count: vocab.entries.length, cached: true };
+    const meta = await cache.readMeta();
+    if (meta && meta.sheetKey === sheetKey(config) && Date.now() - meta.loadedAt < maxAgeMs) {
+      return { count: meta.count, cached: true };
     }
   }
   const { rows, columns } = await readSheet(config);
@@ -591,13 +586,7 @@ export async function queueIpaUpdates(updates) {
   const list = (updates || []).map((u) => ({ key: u.key, ipa: formatIpa(u.ipa) })).filter((u) => u.key && u.ipa);
   if (!config || !list.length) return 0;
   for (const { key, ipa } of list) await addToOutbox({ sheetKey: sheetKey(config), kind: 'update', key, fields: { ipa } });
-  await withStorageLock(async () => {
-    const { vocab } = await chrome.storage.local.get('vocab');
-    if (!vocab?.entries) return;
-    const byKey = new Map(list.map((u) => [u.key, u.ipa]));
-    for (const entry of vocab.entries) if (byKey.has(entry.key)) entry.ipa = byKey.get(entry.key);
-    await chrome.storage.local.set({ vocab });
-  });
+  await withStorageLock(() => cache.patch(new Map(list.map((u) => [u.key, { ipa: u.ipa }]))));
   return list.length;
 }
 
@@ -772,7 +761,7 @@ export async function readAllEntries() {
     return { entries, fromCache: false, sheetTitle: config.spreadsheetTitle };
   } catch (err) {
     if (!isTemporaryFailure(err)) throw err;
-    const { vocab } = await chrome.storage.local.get('vocab');
+    const vocab = await cache.read();
     if (!vocab || vocab.sheetKey !== key) throw err;
     return { entries: vocab.entries, fromCache: true, sheetTitle: config.spreadsheetTitle };
   }

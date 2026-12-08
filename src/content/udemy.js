@@ -125,14 +125,13 @@
     settings = { ...DEFAULT_SETTINGS, ...(saved || {}) };
     applySettings();
   });
-  chrome.storage.local.get('vocab').then(({ vocab }) => setVocab(vocab));
+  globalThis.LVVocab.watch((vocab) => isAlive() && setVocab(vocab)); // now, and again whenever some words change
   chrome.storage.onChanged.addListener((changes, area) => {
     if (!isAlive()) return;
     if (area === 'sync' && changes.settings) {
       settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
       applySettings();
     }
-    if (area === 'local' && changes.vocab) setVocab(changes.vocab.newValue);
   });
 
   function setVocab(vocab) {

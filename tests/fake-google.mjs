@@ -39,6 +39,20 @@ export function installChromeMock({ signedIn = true } = {}) {
   return areas;
 }
 
+/**
+ * The cached words as a page would read them: { sheetKey, loadedAt, entries } in the order of the
+ * sheet's rows, or undefined when nothing is cached. storage is what installChromeMock returned.
+ */
+export function cachedWords(storage) {
+  const { vocabMeta: meta, vocab: legacy } = storage.local;
+  if (!meta) return legacy;
+  const entries = Object.keys(storage.local)
+    .filter((key) => key.startsWith('vocabBucket'))
+    .flatMap((key) => storage.local[key]);
+  const rowOf = (entry) => (entry.row > 0 ? entry.row : Infinity);
+  return { sheetKey: meta.sheetKey, loadedAt: meta.loadedAt, entries: entries.sort((x, y) => rowOf(x) - rowOf(y)) };
+}
+
 function colIndex(letters) {
   return letters.split('').reduce((n, ch) => n * 26 + (ch.charCodeAt(0) - 64), 0) - 1;
 }

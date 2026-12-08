@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { installChromeMock, createFakeSheets } from './fake-google.mjs';
+import { cachedWords, installChromeMock, createFakeSheets } from './fake-google.mjs';
 
 installChromeMock();
 const { connectSheet, connectSpreadsheetId, saveEntry, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries, importEntries } = await import('../src/lib/vocabulary.js');
@@ -93,7 +93,7 @@ test('a new word creates a row, and saving it again only adds the example to the
   assert.equal(third.status, 'duplicate');
   assert.equal(fake.tab('Vocab')[1][4].split('\n').length, 2, 'duplicate example is not added');
 
-  assert.deepEqual(storage.local.vocab.entries.map((e) => [e.key, e.examples]), [['give up', 2]]);
+  assert.deepEqual(cachedWords(storage).entries.map((e) => [e.key, e.examples]), [['give up', 2]]);
 });
 
 test('works with an existing sheet that uses its own headers and column order', async () => {
@@ -180,7 +180,7 @@ test('two quick saves of the same new word still produce one row', async () => {
 const offline = async () => {
   throw new TypeError('Failed to fetch');
 };
-const cached = (key) => storage.local.vocab.entries.find((e) => e.key === key);
+const cached = (key) => cachedWords(storage).entries.find((e) => e.key === key);
 
 test('a save made while offline is kept on this computer and sent later', async () => {
   const fake = createFakeSheets({ tabs: { Vocab: [] } });
@@ -241,7 +241,7 @@ test('many words saved while offline are sent with one read of the sheet', async
   assert.deepEqual(grid.slice(1).map((r) => r[0]), ['one', 'two', 'three', 'four']);
   assert.equal(grid[2][4], 'The word two.\nTwo again.');
   assert.equal(grid.find((r) => r[0] === 'three')[grid[0].indexOf('IPA')], '/θriː/');
-  assert.deepEqual(storage.local.vocab.entries.map((e) => [e.key, !!e.pending]), [['one', false], ['two', false], ['three', false], ['four', false]]);
+  assert.deepEqual(cachedWords(storage).entries.map((e) => [e.key, !!e.pending]), [['one', false], ['two', false], ['three', false], ['four', false]]);
 });
 
 test('the next save also sends what was waiting, in order', async () => {
@@ -471,11 +471,11 @@ test('signing in with another Google account clears the previous account data, b
   await rememberDataOwner('First@gmail.com');
   assert.equal(storage.sync.sheetConfig.owner, 'first@gmail.com', 'the sheet link is marked with its owner');
   assert.equal(await claimDataFor('first@gmail.com'), false, 'the same account keeps its data');
-  assert.ok(storage.sync.sheetConfig && storage.local.vocab && storage.local.outbox);
+  assert.ok(storage.sync.sheetConfig && cachedWords(storage) && storage.local.outbox);
 
   assert.equal(await claimDataFor('second@gmail.com'), true);
   assert.equal(storage.sync.sheetConfig, undefined);
-  assert.equal(storage.local.vocab, undefined);
+  assert.equal(cachedWords(storage), undefined);
   assert.equal(storage.local.outbox, undefined);
   assert.equal(storage.local.reviewLog, undefined);
   assert.deepEqual(storage.sync.settings, { lang: 'vi' });
@@ -493,7 +493,7 @@ test('data left without a known owner is cleared when someone signs in', async (
 
   assert.equal(await claimDataFor('new@gmail.com'), true);
   assert.equal(storage.sync.sheetConfig, undefined);
-  assert.equal(storage.local.vocab, undefined);
+  assert.equal(cachedWords(storage), undefined);
   assert.deepEqual(storage.sync.settings, { lang: 'vi' });
   assert.equal(storage.local.dataOwner, 'new@gmail.com');
 });
@@ -548,5 +548,5 @@ test('restoring a backup adds the missing words in one request and leaves existi
   assert.match(row('Resilient')['Date Added'], /^\d{4}-\d{2}-\d{2}$/);
   const appends = fake.calls.slice(before).filter((c) => c.method === 'POST' && c.pathname.endsWith(':append'));
   assert.equal(appends.length, 1, 'all new words go in one request');
-  assert.deepEqual(storage.local.vocab.entries.map((e) => e.key), ['run', 'take into account', 'resilient']);
+  assert.deepEqual(cachedWords(storage).entries.map((e) => e.key), ['run', 'take into account', 'resilient']);
 });

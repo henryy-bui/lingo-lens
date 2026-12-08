@@ -174,10 +174,9 @@
   }
 
   chrome.storage.sync.get('settings').then(({ settings }) => applySettings(settings));
-  chrome.storage.local.get('vocab').then(({ vocab }) => applyVocab(vocab));
+  globalThis.LVVocab.watch(applyVocab); // now, and again whenever some words change
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync' && changes.settings) applySettings(changes.settings.newValue);
-    if (area === 'local' && changes.vocab) applyVocab(changes.vocab.newValue);
   });
   send('REFRESH_VOCAB', { maxAgeMs: 5 * 60 * 1000 }).catch(() => {});
 

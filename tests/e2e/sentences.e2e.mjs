@@ -1,7 +1,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sleep } from './chrome.mjs';
-import { seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
+import { readWords, seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
 
 /*
  * Sentence practice with the learner's saved sentences. The translations are put in the page's cache
@@ -99,7 +99,8 @@ describe('Sentence practice', { skip: skipReason }, () => {
     assert.match(await text('#notice-text'), /You worked with 3 saved words in 2 sentences\./);
     assert.match(await text('#notice-text'), /give up: từ bỏpartly/);
 
-    const stored = await page.eval(`chrome.storage.local.get(['sentencePractice', 'vocab', 'outbox'])`);
+    const stored = await page.eval(`chrome.storage.local.get(['sentencePractice', 'outbox'])`);
+    stored.vocab = await readWords(page);
     assert.equal(stored.sentencePractice.stats['give up'].lastRating, 'partly');
     assert.equal(stored.sentencePractice.stats['high leverage'].lastRating, 'right');
     assert.deepEqual(stored.vocab.entries.map((e) => [e.key, e.status, e.due]), WORDS.map((e) => [e.key, e.status, e.due]));

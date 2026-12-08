@@ -6,6 +6,7 @@
  *
  *   npm run measure              the numbers that need no browser
  *   npm run measure -- --browser also times a long page and the save form in headless Chrome
+ *   npm run measure -- --vocab   also times one review answer with 2,000 and 10,000 saved words
  *   npm run measure -- --json    prints the numbers as JSON, for comparing two runs
  *
  * The lookup numbers use a pretend network where every request takes 100 ms, so they show how
@@ -206,6 +207,77 @@ async function browserTimes() {
   }
 }
 
+/**
+ * What one review answer costs with many saved words: the background changes one word in its cache,
+ * and every open tab is told. Measured for each size in `sizes`:
+ *   write      changing one word in the cache (what the background does)
+ *   told       from that write until a page hears about the change
+ *   pause      the longest time a website with highlighting on could not react, over five answers
+ */
+async function vocabChangeTimes(sizes = [2000, 10000]) {
+  const { setSettings, skipReason, startBrowser, startServer } = await import('../tests/e2e/setup.mjs');
+  const { sleep } = await import('../tests/e2e/chrome.mjs');
+  if (skipReason) return { skipped: skipReason };
+  const server = await startServer();
+  const session = await startBrowser();
+  const out = {};
+  try {
+    const popup = await session.page('src/help/help.html');
+    await popup.waitFor(`document.readyState === 'complete'`);
+    await setSettings(popup, { webHighlight: true, levelMarks: '' });
+    await popup.waitFor(`chrome.scripting.getRegisteredContentScripts().then((s) => s.length > 0)`);
+    for (const size of sizes) {
+      // Words shaped like the real cache: a meaning, three clipped examples, two sources and review fields.
+      const bytes = await popup.eval(`(async () => {
+        const entries = Array.from({ length: ${size} }, (_, i) => ({
+          key: 'word' + i, word: 'word' + i, ipa: '/ˈwɜːd/', meaning: 'the meaning of this word in my own language', type: 'noun', examples: 3,
+          examplesText: ['An example sentence that uses the word in a context of normal length here.', 'A second example sentence of similar length for the same word.', 'And a third one that is a little shorter.'],
+          sources: ['https://www.youtube.com/watch?v=abcdefghijk&t=120s', 'https://example.com/article'],
+          added: '2026-01-01', status: 'learning', due: '2026-12-10', interval: 7, ease: 2.5, row: i + 2,
+        }));
+        entries[0] = { ...entries[0], key: 'remember', word: 'remember' };
+        const vocab = { sheetKey: 'test-sheet:0', loadedAt: Date.now(), entries };
+        await globalThis.LVVocab.replace(vocab);
+        await chrome.storage.sync.set({ sheetConfig: { spreadsheetId: 'test-sheet', sheetId: 0, spreadsheetTitle: 'Test words', sheetTitle: 'Words', url: 'https://docs.google.com/spreadsheets/d/test-sheet' } });
+        return JSON.stringify(vocab).length;
+      })()`);
+      const page = await session.browser.open(`${server.origin}/article.html`);
+      await page.waitFor(`document.readyState === 'complete'`);
+      await page.waitFor(`(CSS.highlights.get('lingolens-learning')?.size || 0) > 0`, 30000);
+      await page.eval(`(() => {
+        window.__pause = 0;
+        new PerformanceObserver((list) => { for (const e of list.getEntries()) window.__pause = Math.max(window.__pause, e.duration); }).observe({ type: 'longtask' });
+        return true;
+      })()`);
+      const timings = await popup.eval(`(async () => {
+        const runs = [];
+        for (let i = 0; i < 5; i++) {
+          let heard;
+          const told = new Promise((resolve) => (heard = resolve));
+          const listener = (changes, area) => { if (globalThis.LVVocab.touches(changes, area)) heard(performance.now()); };
+          chrome.storage.onChanged.addListener(listener);
+          const started = performance.now();
+          await globalThis.LVVocab.patch(new Map([['word' + (1 + i), { status: 'learning', due: '2026-12-2' + i, interval: 9 + i }]]));
+          const written = performance.now();
+          const at = await told;
+          chrome.storage.onChanged.removeListener(listener);
+          runs.push({ write: written - started, told: at - started });
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+        const middle = (key) => runs.map((r) => r[key]).sort((a, b) => a - b)[2];
+        return { write: middle('write'), told: middle('told') };
+      })()`);
+      await sleep(800);
+      out[size] = { bytes, ...timings, pause: await page.eval('window.__pause') };
+      await page.close();
+    }
+    return out;
+  } finally {
+    await session.close();
+    await server.close();
+  }
+}
+
 /* ---------- report ---------- */
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
@@ -215,6 +287,7 @@ async function main() {
   const args = new Set(process.argv.slice(2));
   const result = { package: packageSize(), pageScriptBytes: pageScriptBytes(), startMs: startTimes(), lookups: await lookupTimes() };
   if (args.has('--browser')) result.browser = await browserTimes();
+  if (args.has('--vocab')) result.vocab = await vocabChangeTimes();
   if (args.has('--json')) return console.log(JSON.stringify(result, null, 2));
 
   const rows = [
@@ -232,6 +305,12 @@ async function main() {
     rows.push(['  longest pause of the page meanwhile', ms(result.browser.longestPause)]);
     rows.push(['Save form: meaning shown (real network)', ms(result.browser.formMeaning)]);
     rows.push(['Save form: synonyms shown (real network)', ms(result.browser.formRelated)]);
+  }
+  for (const [size, v] of Object.entries(result.vocab?.skipped ? {} : result.vocab || {})) {
+    rows.push([`One review answer with ${Number(size).toLocaleString('en')} saved words`, `cache ${kb(v.bytes)}`]);
+    rows.push(['  the background changes the word in its cache', ms(v.write)]);
+    rows.push(['  a page hears about the change', ms(v.told)]);
+    rows.push(['  longest pause of a website with highlighting on', ms(v.pause)]);
   }
   const width = Math.max(...rows.map(([label]) => label.length));
   for (const [label, value] of rows) console.log(`${label.padEnd(width)}  ${value}`);
