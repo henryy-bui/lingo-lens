@@ -16,7 +16,8 @@ test('the package stays within its size budget', (t) => {
   t.diagnostic(`package ${(total / MB).toFixed(2)} MB, src ${(parts.src / KB).toFixed(0)} KB, vendor ${(parts.vendor / KB).toFixed(0)} KB`);
   // Lowered from 6.6 MB on 2026-12-08, after the PDF.js toolbar images the reader never shows were removed.
   // Raised from 6.5 MB on 2026-12-08 for the smarter review (lapses, retention and the daily limit of reviews).
-  assert.ok(total < 6.55 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
+  // And to 6.65 MB on the same day for Coursera, the text reader and the controls of the lecture bar.
+  assert.ok(total < 6.65 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
   // Raised from 1050 KB on 2026-12-08 for the dark colours of the remaining pages and of the YouTube and Udemy panels,
   // and for the daily goal, the reminder, the checks of known words and the voice choice.
   // Raised again on 2026-12-08 for the My words page.
@@ -29,7 +30,9 @@ test('the scripts each page loads stay within their budgets', (t) => {
   // YouTube raised by 6 KB and Udemy by 4 KB on 2026-12-08 for the dark colours of their panels and the code that follows the theme.
   // Udemy raised by 6 KB on 2026-12-08, when its subtitle bar became a shared script that other lecture sites start too.
   // The Udemy budget counts udemy-hook.js too since 2026-12-08 (4 KB more). Coursera needs no script of that kind.
-  const budgets = { website: 200, youtube: 266, udemy: 236, coursera: 230 }; // KB
+  // Udemy and Coursera raised by 14 KB on 2026-12-08 for the controls they now share with YouTube: text size, place,
+  // blur, pausing after each line, stepping through the lines and the transcript.
+  const budgets = { website: 200, youtube: 266, udemy: 250, coursera: 244 }; // KB
   const sizes = pageScriptBytes();
   for (const [page, budget] of Object.entries(budgets)) {
     t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);

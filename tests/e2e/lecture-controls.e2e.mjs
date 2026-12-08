@@ -1,0 +1,118 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sleep } from './chrome.mjs';
+import { seedWords, setSettings, skipReason, startBrowser, startServer } from './setup.mjs';
+
+/*
+ * What the lecture subtitle bar (Udemy, Coursera) shares with the YouTube bar: text size, place,
+ * blur, pausing after each line, stepping through the lines and a transcript. Runs on the local
+ * page whose video can be moved to any moment.
+ */
+describe('Lecture subtitle bar controls', { skip: skipReason }, () => {
+  let session;
+  let server;
+  let popup;
+  let page;
+
+  const inBar = (expression) => `(() => { const root = document.querySelector('lingolens-udemy')?.shadowRoot; return root ? ${expression} : null; })()`;
+  const setting = async (key) => (await popup.eval(`chrome.storage.sync.get('settings')`)).settings[key];
+  const time = () => page.eval(`document.querySelector('video').currentTime`);
+  const line = () => page.eval(inBar(`root.querySelector('.bar:not(.empty) .line')?.textContent || ''`));
+
+  before(async () => {
+    server = await startServer();
+    session = await startBrowser();
+    popup = await session.page('src/popup/popup.html');
+    await popup.waitFor(`document.readyState === 'complete'`);
+    await seedWords(popup);
+    await setSettings(popup, { udemy: true, levelMarks: '', hideNativeCaptions: true, dualSubtitles: false, meaningLang: 'en', pauseOnHover: false });
+    await popup.waitFor(`chrome.scripting.getRegisteredContentScripts().then((s) => s.filter((x) => x.id.startsWith('lingolens-udemy')).length === 2)`);
+    page = await session.browser.open(`${server.origin}/udemy-practice.html`);
+    await page.waitFor(inBar(`root.querySelector('.bar:not(.empty) .line')?.textContent`));
+    await page.eval(`document.querySelector('video').pause(), true`);
+  });
+  after(async () => {
+    await session?.close();
+    await server?.close();
+  });
+
+  test('A+ and A- change the text size, which is kept in the settings', async () => {
+    const size = inBar(`parseFloat(getComputedStyle(root.querySelector('.bar')).fontSize)`);
+    assert.equal(await page.eval(size), 22);
+    await page.eval(inBar(`root.querySelector('[aria-label="Bigger subtitle text"]').click()`));
+    await page.waitFor(`${size} > 25`);
+    assert.equal(await setting('subtitleSize'), 115);
+    await page.eval(inBar(`root.querySelector('[aria-label="Smaller subtitle text"]').click()`));
+    await page.waitFor(`${size} === 22`);
+    assert.equal(await setting('subtitleSize'), 100);
+  });
+
+  test('the bar follows its saved place, and a double click on the grip puts it back', async () => {
+    const bottom = inBar(`Math.round(root.querySelector('.box').getBoundingClientRect().bottom)`);
+    const usual = await page.eval(bottom);
+    await setSettings(popup, { subtitleLift: 0.2 });
+    await page.waitFor(`${bottom} < ${usual - 60}`);
+    await page.eval(inBar(`root.querySelector('.grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`));
+    await page.waitFor(`${bottom} === ${usual}`);
+    assert.equal(await setting('subtitleLift'), 0);
+  });
+
+  test('blurred subtitles are for listening first', async () => {
+    assert.equal(await page.eval(inBar(`root.querySelector('.bar').classList.contains('blurred')`)), false);
+    await setSettings(popup, { blurSubtitles: true });
+    await page.waitFor(inBar(`root.querySelector('.bar').classList.contains('blurred')`));
+    assert.match(await page.eval(inBar(`getComputedStyle(root.querySelector('.line')).filter`)), /blur/);
+    await setSettings(popup, { blurSubtitles: false });
+    await page.waitFor(inBar(`!root.querySelector('.bar').classList.contains('blurred')`));
+  });
+
+  test('the transcript lists every line, marks the one playing and jumps to a clicked line', async () => {
+    await page.eval(inBar(`root.querySelector('.script-btn').click()`));
+    await page.waitFor(inBar(`root.querySelectorAll('.script button').length > 2`));
+    const lines = await page.eval(inBar(`[...root.querySelectorAll('.script button span')].map((s) => s.textContent)`));
+    assert.deepEqual(lines.slice(0, 3), ['Hello and welcome to the course.', '[Music]', 'Today we practise a well-known method.']);
+    assert.equal(await page.eval(inBar(`root.querySelector('.script time').textContent`)), '0:00');
+    await page.eval(inBar(`root.querySelectorAll('.script button')[2].click()`));
+    await page.waitFor(inBar(`root.querySelector('.script button.now span')?.textContent === 'Today we practise a well-known method.'`));
+    assert.ok((await time()) >= 3.5);
+    assert.equal(await line(), 'Today we practise a well-known method.');
+    if (process.env.LINGOLENS_SHOTS) {
+      const spot = await page.eval(inBar(`(() => { const r = root.querySelector('.bar').getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()`));
+      await page.hover(spot[0], spot[1]);
+      await sleep(300);
+      await page.screenshot(`${process.env.LINGOLENS_SHOTS}/lecture-controls.png`);
+    }
+    await page.eval(`document.querySelector('video').pause(), true`);
+    await page.eval(inBar(`root.querySelector('.learn-btn').click()`));
+    assert.equal(await page.eval(inBar(`[...root.querySelectorAll('.learn-panel')].filter((p) => !p.hidden).length`)), 1, 'one panel at a time');
+    await page.eval(inBar(`root.querySelector('.learn-close').click()`));
+  });
+
+  test('the arrows play the line before and the next line', async () => {
+    await page.eval(inBar(`root.querySelector('[aria-label="Play the line before"]').click()`));
+    await page.waitFor(inBar(`root.querySelector('.bar:not(.empty) .line')?.textContent === '[Music]'`));
+    await page.eval(`document.querySelector('video').pause(), true`);
+    await page.eval(inBar(`root.querySelector('[aria-label="Play the next line"]').click()`));
+    await page.waitFor(inBar(`root.querySelector('.bar:not(.empty) .line')?.textContent === 'Today we practise a well-known method.'`));
+    await page.eval(`document.querySelector('video').pause(), true`);
+  });
+
+  test('with auto pause on, the video stops at the end of each line and goes on when played again', async () => {
+    await setSettings(popup, { autoPause: true });
+    await sleep(300);
+    await page.eval(`(() => { const v = document.querySelector('video'); v.currentTime = 0.6; v.play(); return true; })()`);
+    await page.waitFor(`document.querySelector('video').paused && document.querySelector('video').currentTime > 2`);
+    const stopped = await time();
+    assert.ok(stopped > 2.2 && stopped < 2.9, `stopped at ${stopped}, the first line ends at 2.5`);
+    await page.eval(`document.querySelector('video').play(), true`);
+    await page.waitFor(`document.querySelector('video').paused && document.querySelector('video').currentTime > 3`);
+    const next = await time();
+    assert.ok(next > 3.2 && next < 3.9, `stopped at ${next}, the second line ends at 3.5`);
+    await setSettings(popup, { autoPause: false });
+  });
+
+  test('no errors were logged', async () => {
+    await sleep(200);
+    assert.deepEqual(page.errors(), []);
+  });
+});

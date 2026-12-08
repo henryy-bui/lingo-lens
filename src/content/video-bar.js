@@ -50,9 +50,21 @@
 :host { all: initial; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-.wrap { position: absolute; left: 0; right: 0; bottom: 12%; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; font-family: ${FONT}; }
-.bar { max-width: min(92%, 980px); padding: 8px 16px; border-radius: 10px; background: rgba(17, 24, 39, 0.86); color: #ffffff; font-size: 22px; line-height: 1.45; text-align: center; pointer-events: auto; user-select: none; }
+.wrap { position: absolute; left: 0; right: 0; bottom: calc(12% + var(--lv-lift, 0px)); transform: translateX(var(--lv-shift, 0px)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; font-family: ${FONT}; }
+.box { position: relative; display: flex; justify-content: center; max-width: min(92%, 980px); pointer-events: auto; }
+.box.empty { display: none; }
+.handle { position: absolute; left: 50%; bottom: 100%; display: flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 8px 8px 0 0; background: rgba(17, 24, 39, 0.86); transform: translateX(-50%); opacity: 0; transition: opacity 0.15s ease; }
+.box:hover .handle, .wrap.moving .handle, .handle:focus-within { opacity: 1; }
+.grip, .tool { display: grid; place-items: center; height: 24px; min-width: 28px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: #ffffff; font: 700 12px/1 ${FONT}; cursor: pointer; opacity: 0.85; }
+.grip:hover, .tool:hover { background: rgba(255, 255, 255, 0.16); opacity: 1; }
+.tool:disabled { opacity: 0.35; cursor: default; }
+.tool.big { font-size: 15px; }
+.grip { width: 34px; letter-spacing: 2px; cursor: grab; touch-action: none; }
+.grip:active { cursor: grabbing; }
+.bar { padding: 8px 16px; border-radius: 10px; background: rgba(17, 24, 39, 0.86); color: #ffffff; font-size: calc(22px * var(--lv-scale, 1)); line-height: 1.45; text-align: center; pointer-events: auto; user-select: none; }
 .bar.empty { display: none; }
+.bar.blurred .line, .bar.blurred .trans { filter: blur(7px); transition: filter 0.15s ease; }
+.box:hover .bar.blurred .line, .box:hover .bar.blurred .trans { filter: none; }
 .trans { margin-top: 2px; color: #fde68a; font-size: 0.78em; line-height: 1.4; }
 .trans.problem { color: #d1d5db; font-size: 0.6em; font-style: italic; }
 .w { display: inline; padding: 0 1px; border-radius: 4px; cursor: pointer; }
@@ -80,6 +92,14 @@
 .learn-close:hover { background: #f3f4f6; }
 .wrap .lp { max-height: 70vh; overflow: auto; }
 .learn-body { flex: 1; overflow-y: auto; padding: 10px 12px; overscroll-behavior: contain; }
+.script { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.script button { display: flex; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: 14.5px/1.45 ${FONT}; text-align: left; cursor: pointer; }
+.script button:hover { background: #f3f4f6; }
+.script button.now { background: #eef2ff; font-weight: 600; }
+.script time { flex: none; min-width: 42px; color: #4b5563; font-variant-numeric: tabular-nums; }
+[data-lv-theme="dark"] .script button:hover { background: #2c3245; }
+[data-lv-theme="dark"] .script button.now { background: #2a2d5a; }
+[data-lv-theme="dark"] .script time { color: #a9b1bf; }
 /* Dark colours (data-lv-theme, see themeFollower in video-shared.js). The --ll colours are for the Words to learn list. */
 .learn-panel[data-lv-theme="dark"] { color-scheme: dark; background: #1e2230; color: #f1f3f7; box-shadow: 0 0 0 1px #343a4d, 0 8px 30px rgba(0, 0, 0, 0.6); --ll-text: #f1f3f7; --ll-muted: #a9b1bf; --ll-line: #343a4d; --ll-bg: #1e2230; --ll-hover: #2c3245; --ll-accent: #a5b4fc; --ll-soft: #2a2d5a; --ll-soft-text: #dfe3ff; --ll-mark: #6b5d00; --ll-problem: #fca5a5; }
 [data-lv-theme="dark"] .learn-head { border-bottom-color: #343a4d; }
@@ -111,14 +131,18 @@
       trackListKey: '', // the <track> elements the list was last read from
       translationProblem: '', // shown under the line when translations could not be loaded
       lineTranslations: new Map(), // line text -> translation, for lines without a subtitle file
+      autoPausedCue: -1, // the line the video was last paused after, so it is not paused twice
+      moving: null, // while the bar is dragged to another place
     };
-    const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null, wrap: null, learnButton: null, learnPanel: null, learnBody: null, practiceButton: null, practiceSlot: null };
+    const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null, wrap: null, learnButton: null, learnPanel: null, learnBody: null, practiceButton: null, practiceSlot: null, box: null, grip: null, prev: null, next: null, scriptButton: null, scriptPanel: null, scriptBody: null };
     let shared = null;
     let practice = null; // the practice panel, once loaded
     const practising = () => !!practice?.isOpen();
     const toast = Video.toaster(() => ui.toast, 4000);
     const theme = Video.themeFollower({ onChange: () => paintTheme() });
-    const paintTheme = () => theme.paint(ui.wrap, ui.learnPanel);
+    const paintTheme = () => theme.paint(ui.wrap, ui.learnPanel, ui.scriptPanel);
+    const TEXT_SIZES = [70, 80, 90, 100, 115, 130, 150, 175]; // as on YouTube
+    let pauseTimer = 0;
 
     /* ---------- settings and saved words ---------- */
 
@@ -153,8 +177,142 @@
         return;
       }
       state.lineKey = '';
+      applyLook();
       updateLine();
+      renderLine();
+      armAutoPause();
       loadTranslations();
+    }
+
+    async function saveSettings(next) {
+      settings = next;
+      applySettings();
+      try {
+        await chrome.storage.sync.set({ settings: next });
+      } catch {
+        /* the extension was updated: the change holds until the page is reloaded */
+      }
+    }
+
+    /* ---------- the size and the place of the subtitles (the same settings as on YouTube) ---------- */
+
+    const MARGIN = 8;
+
+    /** Where the bar sits, in pixels: lifted from its usual place, and moved right (or left when negative). */
+    function savedPosition() {
+      const liftShare = Number(settings.subtitleLift) || 0;
+      const shiftShare = Number(settings.subtitleShift) || 0;
+      const container = state.container;
+      if (!container || !ui.box || (liftShare <= 0 && !shiftShare)) return { lift: 0, shift: 0 };
+      const { clientWidth: width, clientHeight: height } = container;
+      const maxShift = Math.max(0, (width - ui.box.offsetWidth) / 2 - MARGIN);
+      return {
+        lift: Math.max(0, Math.min(liftShare * height, height * 0.88 - ui.box.offsetHeight - 40)),
+        shift: Math.max(-maxShift, Math.min(maxShift, shiftShare * width)),
+      };
+    }
+
+    function setPosition(lift, shift) {
+      ui.wrap?.style.setProperty('--lv-lift', `${Math.round(lift)}px`);
+      ui.wrap?.style.setProperty('--lv-shift', `${Math.round(shift)}px`);
+    }
+
+    /** The text size and the place from the settings. */
+    function applyLook() {
+      if (!ui.wrap) return;
+      ui.wrap.style.setProperty('--lv-scale', String((Number(settings.subtitleSize) || 100) / 100));
+      if (!state.moving) {
+        const { lift, shift } = savedPosition();
+        setPosition(lift, shift);
+      }
+    }
+
+    function stepTextSize(direction) {
+      const current = Number(settings.subtitleSize) || 100;
+      const size = direction > 0 ? TEXT_SIZES.find((n) => n > current) : [...TEXT_SIZES].reverse().find((n) => n < current);
+      if (!size) return toast(`Subtitle text is already at its ${direction > 0 ? 'largest' : 'smallest'} size`, 'info');
+      toast(`Subtitle text size ${size}%`, 'info');
+      saveSettings({ ...settings, subtitleSize: size });
+    }
+
+    function onGripDown(event) {
+      if (event.button !== 0 || state.formOpen || !state.container) return;
+      event.preventDefault();
+      const around = state.container.getBoundingClientRect();
+      const box = ui.box.getBoundingClientRect();
+      const startLift = parseFloat(ui.wrap.style.getPropertyValue('--lv-lift')) || 0;
+      const startShift = parseFloat(ui.wrap.style.getPropertyValue('--lv-shift')) || 0;
+      state.moving = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startLift,
+        startShift,
+        maxLift: startLift + Math.max(0, box.top - around.top - MARGIN - 30),
+        minShift: startShift - Math.max(0, box.left - around.left - MARGIN),
+        maxShift: startShift + Math.max(0, around.right - box.right - MARGIN),
+      };
+      ui.grip.setPointerCapture(event.pointerId);
+      ui.wrap.classList.add('moving');
+    }
+
+    function onGripMove(event) {
+      const move = state.moving;
+      if (!move || event.pointerId !== move.pointerId) return;
+      setPosition(Math.max(0, Math.min(move.maxLift, move.startLift + move.startY - event.clientY)), Math.max(move.minShift, Math.min(move.maxShift, move.startShift + event.clientX - move.startX)));
+    }
+
+    function onGripUp(event) {
+      const move = state.moving;
+      if (!move || event.pointerId !== move.pointerId) return;
+      state.moving = null;
+      ui.wrap.classList.remove('moving');
+      const lift = parseFloat(ui.wrap.style.getPropertyValue('--lv-lift')) || 0;
+      const shift = parseFloat(ui.wrap.style.getPropertyValue('--lv-shift')) || 0;
+      if (Math.abs(lift - move.startLift) < 2 && Math.abs(shift - move.startShift) < 2) return;
+      // Kept as a share of the player, so the place fits every player size, on YouTube too.
+      saveSettings({ ...settings, subtitleLift: Number((lift / (state.container?.clientHeight || 1)).toFixed(4)), subtitleShift: Number((shift / (state.container?.clientWidth || 1)).toFixed(4)) });
+    }
+
+    function resetPosition() {
+      if (!(Number(settings.subtitleLift) > 0) && !Number(settings.subtitleShift)) return;
+      toast('The subtitles are back in their usual place', 'info');
+      saveSettings({ ...settings, subtitleLift: 0, subtitleShift: 0 });
+    }
+
+    /* ---------- moving through the lines, and pausing after each one ---------- */
+
+    /** Plays the line before (-1) or after (+1) the one on show, or the same one again (0). */
+    function stepLine(direction) {
+      const video = state.video;
+      if (!video || !state.cues.length) return;
+      const now = Captions.findCueIndex(state.cues, video.currentTime);
+      const target = state.cues[Math.max(0, Math.min(state.cues.length - 1, now + direction))];
+      if (!target) return;
+      state.autoPausedCue = -1;
+      video.currentTime = target.start + 0.001;
+      video.play().catch(() => {});
+    }
+
+    /**
+     * With "Pause automatically after each subtitle line" on, the video stops at the end of the line
+     * on show. The moment is timed from the line itself, because the video only reports its time a
+     * few times a second, which would cut words off or run into the next line.
+     */
+    function armAutoPause() {
+      clearTimeout(pauseTimer);
+      const video = state.video;
+      if (!settings[site.setting] || !settings.autoPause || !video || video.paused || state.formOpen || practising() || !state.cues.length) return;
+      const index = Captions.findCueIndex(state.cues, video.currentTime);
+      const cue = state.cues[index];
+      if (!cue || index === state.autoPausedCue || video.currentTime > cue.end) return;
+      const wait = ((cue.end - video.currentTime) / (video.playbackRate || 1)) * 1000 - 60;
+      pauseTimer = setTimeout(() => {
+        if (!settings.autoPause || video.paused || state.formOpen || practising() || state.cues[index] !== cue) return;
+        if (Math.abs(video.currentTime - cue.end) > 0.6) return armAutoPause(); // the learner jumped meanwhile
+        state.autoPausedCue = index;
+        video.pause();
+      }, Math.max(0, wait));
     }
 
     /* ---------- translations ---------- */
@@ -399,6 +557,9 @@
         state.video?.removeEventListener('timeupdate', updateLine);
         state.video = video;
         for (const type of ['timeupdate', 'seeked', 'play', 'pause']) video.addEventListener(type, updateLine);
+        // After a jump the line may be paused after again, even when it was the last one paused after.
+        video.addEventListener('seeked', () => (state.autoPausedCue = -1));
+        for (const type of ['seeked', 'play', 'pause', 'ratechange']) video.addEventListener(type, armAutoPause);
       }
       state.container = container;
       if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
@@ -406,6 +567,7 @@
       if (!ui.host) build();
       container.append(ui.host);
       state.lineKey = '';
+      applyLook();
       updateLine();
       refreshLearn();
     }
@@ -422,6 +584,26 @@
       ui.toast = h('div', { class: 'toast', role: 'status', hidden: true });
       ui.learnButton = h('button', { class: 'learn-btn', type: 'button', title: 'Harder words in this lecture that you have not saved yet', 'aria-pressed': 'false', hidden: true, onclick: () => toggleLearn() }, 'Words to learn');
       ui.practiceButton = h('button', { class: 'learn-btn', type: 'button', title: 'Dictation and shadowing: type or say the sentences of this lecture', 'aria-pressed': 'false', hidden: true, onclick: () => togglePractice() }, 'Practise');
+      ui.scriptButton = h('button', { class: 'learn-btn script-btn', type: 'button', title: 'Every line of this lecture. Click a line to play from there.', 'aria-pressed': 'false', hidden: true, onclick: () => toggleScript() }, 'Transcript');
+      ui.scriptBody = h('div', { class: 'learn-body' });
+      ui.scriptPanel = h(
+        'section',
+        { class: 'learn-panel', 'aria-label': 'Transcript', hidden: true },
+        h('div', { class: 'learn-head' }, h('span', null, 'Transcript'), h('button', { class: 'learn-close', type: 'button', title: 'Close', 'aria-label': 'Close', onclick: () => toggleScript(false) }, '×')),
+        ui.scriptBody
+      );
+      ui.prev = h('button', { class: 'tool', type: 'button', title: 'Play the line before', 'aria-label': 'Play the line before', onclick: () => stepLine(-1) }, '‹');
+      ui.next = h('button', { class: 'tool', type: 'button', title: 'Play the next line', 'aria-label': 'Play the next line', onclick: () => stepLine(1) }, '›');
+      ui.grip = h('div', { class: 'grip', title: 'Drag to move the subtitles. Double click to put them back.', 'aria-hidden': 'true' }, '⋯');
+      const handle = h(
+        'div',
+        { class: 'handle' },
+        ui.prev,
+        h('button', { class: 'tool', type: 'button', title: 'Smaller subtitle text', 'aria-label': 'Smaller subtitle text', onclick: () => stepTextSize(-1) }, 'A-'),
+        ui.grip,
+        h('button', { class: 'tool big', type: 'button', title: 'Bigger subtitle text', 'aria-label': 'Bigger subtitle text', onclick: () => stepTextSize(1) }, 'A+'),
+        ui.next
+      );
       ui.practiceSlot = h('div', { class: 'form-slot' });
       ui.learnBody = h('div', { class: 'learn-body' });
       ui.learnPanel = h(
@@ -430,9 +612,10 @@
         h('div', { class: 'learn-head' }, h('span', null, 'Words to learn'), h('button', { class: 'learn-close', type: 'button', title: 'Close', 'aria-label': 'Close', onclick: () => toggleLearn(false) }, '×')),
         ui.learnBody
       );
-      ui.wrap = h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.practiceSlot, ui.bar);
+      ui.box = h('div', { class: 'box empty' }, handle, ui.bar);
+      ui.wrap = h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.practiceSlot, ui.box);
       paintTheme();
-      root.append(h('style', null, CSS), ui.wrap, h('div', { class: 'top-btns' }, ui.learnButton, ui.practiceButton), ui.learnPanel);
+      root.append(h('style', null, CSS), ui.wrap, h('div', { class: 'top-btns' }, ui.learnButton, ui.practiceButton, ui.scriptButton), ui.learnPanel, ui.scriptPanel);
       if (shared) {
         root.prepend(h('style', null, shared.css));
         ui.formSlot.append(shared.form.el);
@@ -446,14 +629,19 @@
       ui.bar.addEventListener('pointerdown', onWordDown);
       ui.bar.addEventListener('pointerover', onWordOver);
       window.addEventListener('pointerup', onWordUp, true);
-      ui.bar.addEventListener('pointerenter', () => {
+      ui.grip.addEventListener('pointerdown', onGripDown);
+      ui.grip.addEventListener('pointermove', onGripMove);
+      ui.grip.addEventListener('pointerup', onGripUp);
+      ui.grip.addEventListener('pointercancel', onGripUp);
+      ui.grip.addEventListener('dblclick', resetPosition);
+      ui.box.addEventListener('pointerenter', () => {
         if (settings.pauseOnHover && state.video && !state.video.paused) {
           state.video.pause();
           state.pausedByHover = true;
         }
       });
-      ui.bar.addEventListener('pointerleave', () => {
-        if (state.pausedByHover && !state.formOpen && !state.dragging) {
+      ui.box.addEventListener('pointerleave', () => {
+        if (state.pausedByHover && !state.formOpen && !state.dragging && !state.moving) {
           state.pausedByHover = false;
           state.video?.play().catch(() => {});
         }
@@ -486,6 +674,7 @@
       ui.learnPanel.hidden = !open;
       ui.learnButton.setAttribute('aria-pressed', String(open));
       if (!open) return;
+      toggleScript(false);
       if (state.video && !state.video.paused) state.video.pause();
       refreshLearn();
     }
@@ -494,6 +683,9 @@
     async function refreshLearn() {
       if (ui.learnButton) ui.learnButton.hidden = !state.cues.length;
       if (ui.practiceButton) ui.practiceButton.hidden = !state.cues.length;
+      if (ui.scriptButton) ui.scriptButton.hidden = !state.cues.length;
+      if (!state.cues.length) toggleScript(false);
+      else renderScript();
       if (!ui.learnPanel || ui.learnPanel.hidden) return;
       try {
         const { list, suggest } = await loadLearn();
@@ -507,6 +699,46 @@
       } catch (err) {
         ui.learnBody.replaceChildren(err.message);
       }
+    }
+
+    /* ---------- the transcript: every line of the lecture, to read and to jump from ---------- */
+
+    let scriptCues = null; // the lines the list was drawn from
+
+    function toggleScript(open = !!ui.scriptPanel?.hidden) {
+      if (!ui.scriptPanel || ui.scriptPanel.hidden === !open) return;
+      ui.scriptPanel.hidden = !open;
+      ui.scriptButton.setAttribute('aria-pressed', String(open));
+      if (!open) return;
+      toggleLearn(false);
+      scriptCues = null;
+      renderScript();
+    }
+
+    function renderScript() {
+      if (!ui.scriptPanel || ui.scriptPanel.hidden) return;
+      if (scriptCues !== state.cues) {
+        scriptCues = state.cues;
+        const jump = (cue) => {
+          if (!state.video) return;
+          state.autoPausedCue = -1;
+          state.video.currentTime = cue.start + 0.001;
+          state.video.play().catch(() => {});
+        };
+        ui.scriptBody.replaceChildren(h('ol', { class: 'script' }, state.cues.map((cue, i) => h('li', null, h('button', { type: 'button', 'data-i': i, title: 'Play from here', onclick: () => jump(cue) }, h('time', null, Captions.formatTime(cue.start)), h('span', null, cue.text))))));
+      }
+      markScriptLine(true);
+    }
+
+    /** Marks the line that is playing, and keeps it in view unless the learner is reading elsewhere in the list. */
+    function markScriptLine(jumpTo = false) {
+      if (!ui.scriptPanel || ui.scriptPanel.hidden) return;
+      const now = ui.scriptBody.querySelector(`button[data-i="${state.cueIndex}"]`);
+      const before = ui.scriptBody.querySelector('button.now');
+      if (now === before && !jumpTo) return;
+      before?.classList.remove('now');
+      now?.classList.add('now');
+      if (now && (jumpTo || !ui.scriptPanel.matches(':hover'))) now.scrollIntoView({ block: 'center' });
     }
 
     /* ---------- practice: dictation and shadowing (shared module, loaded when first opened) ---------- */
@@ -537,6 +769,7 @@
       }
       if (state.formOpen) closeForm();
       toggleLearn(false);
+      toggleScript(false);
       try {
         await loadPractice();
       } catch {
@@ -550,6 +783,7 @@
       }
       ui.practiceButton?.setAttribute('aria-pressed', 'true');
       ui.bar?.classList.add('empty');
+      ui.box?.classList.add('empty');
       setNativeHidden(true);
     }
 
@@ -578,6 +812,8 @@
       if (state.formOpen || state.dragging || practising()) return;
       const line = currentLine();
       const key = line ? `${line.index}|${line.text}` : '';
+      markScriptLine();
+      if (state.video && !state.video.paused) armAutoPause();
       if (key === state.lineKey) return;
       state.lineKey = key;
       state.line = line;
@@ -592,9 +828,12 @@
 
     function renderLine() {
       if (!ui.bar) return;
-      if (practising()) return ui.bar.classList.add('empty');
-      const line = state.line;
+      const line = practising() ? null : state.line;
       ui.bar.classList.toggle('empty', !line);
+      ui.box.classList.toggle('empty', !line);
+      // Blurred for listening practice, until the mouse is on the bar or a word is being saved.
+      ui.bar.classList.toggle('blurred', !!settings.blurSubtitles && !state.formOpen && !state.selection);
+      for (const button of [ui.prev, ui.next]) button.disabled = !state.cues.length;
       if (!line) return ui.bar.replaceChildren();
       const marks = knownMarks(line.tokens);
       const sel = state.selection;
