@@ -131,6 +131,21 @@ describe('Review page', { skip: skipReason }, () => {
     await page.close();
   });
 
+  test('a sentence card reads the whole example aloud and asks for the missing word', async () => {
+    const page = await reviewOnly(dueWord('hear', { ...SAMPLE_WORDS[1], examplesText: ['She remembered the name of the street.'] }));
+    assert.equal(await page.eval(`document.querySelector('#question-text').textContent`), 'She  the name of the street.');
+    assert.equal(await page.eval(`document.querySelector('#question-play').hidden`), false);
+    await page.eval(`(() => { window.spoken = []; speechSynthesis.speak = (said) => window.spoken.push(said.text); document.querySelector('#question-play').click(); return true; })()`);
+    assert.deepEqual(await page.waitFor(`window.spoken.length && window.spoken`), ['She remembered the name of the street.'], 'the sentence, not the word alone');
+
+    await typeAnswer(page, 'remembered');
+    assert.equal(await page.eval(`document.querySelector('#check-result').textContent`), 'Correct, well done.');
+    assert.equal(await page.eval(`document.querySelector('#question-text mark').textContent`), 'remembered');
+    assert.equal(await focusedRating(page), 'good');
+    assert.deepEqual(page.errors(), []);
+    await page.close();
+  });
+
   test('a listening card shows the answer when the learner does not know it', async () => {
     const page = await reviewOnly(dueWord('listen', SAMPLE_WORDS[0]));
     assert.equal(await page.eval(`document.querySelector('#question-play').hidden`), false);

@@ -163,6 +163,7 @@ Press **K** (or **I already know this word**) to stop reviewing a word, and **Z*
 * **Type the word** from its meaning. The word is hidden in the meaning, so it does not give the answer away.
 * **Fill the gap** in one of your own saved sentences. The form in the sentence counts ("remembered", not "remember").
 * **Type what you hear.** The word is read aloud, and **Play again** repeats it.
+* **Listen to your sentence.** One of your saved sentences is read aloud in full and shown with the word left out, so you catch the word in running speech. **Play again** repeats the sentence.
 
 Press Enter to check. LingoLens says whether the answer is right, nearly right (a small typing slip, or another form of the word) or wrong, shows the whole card, and puts the focus on the fitting rating (Good, Hard or Again), so pressing Enter accepts it. You can still choose any rating. **Show a hint** gives the first letter and the length, and **I don't know** shows the answer. New words always start as a classic flashcard. Choose **Flashcards only** at the top of the review page, or in the popup, to turn the typed cards off.
 

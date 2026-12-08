@@ -19,15 +19,17 @@ test('the meaning hides the word so it does not give the answer away', () => {
 
 test('new words are always classic flashcards, others mix the kinds they can have', () => {
   assert.deepEqual(availableKinds({ key: 'run', word: 'run', status: '', due: '' }), ['meaning']);
-  assert.deepEqual(availableKinds(learning({ meaning: 'move fast', examplesText: ['She ran.'] })), ['meaning', 'spell', 'gap', 'listen']);
+  assert.deepEqual(availableKinds(learning({ meaning: 'move fast', examplesText: ['She ran.'] })), ['meaning', 'spell', 'gap', 'listen', 'hear']);
+  assert.deepEqual(availableKinds(learning({ meaning: 'move fast', examplesText: ['She ran.'] }), { canListen: false }), ['meaning', 'spell', 'gap'], 'no sentence to hear without a voice');
+  assert.deepEqual(availableKinds(learning({ meaning: 'move fast', examplesText: [] })), ['meaning', 'spell', 'listen'], 'nor without an example');
   assert.deepEqual(availableKinds(learning({ meaning: '', examplesText: ['No word.'] }), { canListen: false }), ['meaning']);
 
   const entry = learning({ meaning: 'move fast', examplesText: ['She ran.'] });
   assert.equal(pickKind(entry, { mixed: false }), 'meaning');
   assert.equal(pickKind(entry, { seed: 1 }), pickKind(entry, { seed: 1 }), 'the same card is drawn the same way again');
   const kinds = new Set();
-  for (let seed = 0; seed < 40; seed++) kinds.add(pickKind(entry, { seed }));
-  assert.deepEqual([...kinds].sort(), ['gap', 'listen', 'meaning', 'spell']);
+  for (let seed = 0; seed < 60; seed++) kinds.add(pickKind(entry, { seed }));
+  assert.deepEqual([...kinds].sort(), ['gap', 'hear', 'listen', 'meaning', 'spell']);
 });
 
 test('typed answers are right, another form of the word, close or wrong', () => {

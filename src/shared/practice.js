@@ -5,6 +5,7 @@
  *   spell    see the meaning, type the word
  *   gap      see one of the learner's own example sentences with the word left out, type it
  *   listen   hear the word, type it
+ *   hear     hear one of the learner's own example sentences, see it with the word left out, type the word
  *
  * New words are always shown as a classic flashcard first, because the learner has to see a word
  * before they can be asked to produce it. Pure functions only, so they run on the review page and
@@ -17,7 +18,10 @@ import { isNew } from './srs.js';
 
 const { normalizeTerm } = globalThis.LV;
 
-export const CARD_KINDS = Object.freeze(['meaning', 'spell', 'gap', 'listen']);
+export const CARD_KINDS = Object.freeze(['meaning', 'spell', 'gap', 'listen', 'hear']);
+
+/** The kinds that show an example with the word left out. */
+export const usesGap = (kind) => kind === 'gap' || kind === 'hear';
 
 /** The rating each result suggests. The learner still chooses, this one just gets the focus. */
 export const SUGGESTED_RATING = Object.freeze({ right: 'good', form: 'hard', close: 'hard', wrong: 'again', skipped: 'again' });
@@ -68,6 +72,8 @@ export function availableKinds(entry, { canListen = true } = {}) {
   if (String(entry.meaning || '').trim()) kinds.push('spell');
   if (gapExample(entry)) kinds.push('gap');
   if (canListen) kinds.push('listen');
+  // The word in running speech, which is harder to catch than the word alone.
+  if (canListen && gapExample(entry)) kinds.push('hear');
   return kinds;
 }
 

@@ -18,7 +18,7 @@ import { KNOWN_CHECKS_PER_DAY, buildQueue, queueOptions, describeInterval, isKno
 import { judgeAttempt } from '../shared/speaking.js';
 import { latestClip } from '../shared/clip.js';
 import { createClipPlayer } from '../ui/clip-player.js';
-import { SUGGESTED_RATING, checkAnswer, gapExample, gapTurn, letterHint, maskWord, pickKind } from '../shared/practice.js';
+import { SUGGESTED_RATING, checkAnswer, gapExample, gapTurn, letterHint, maskWord, pickKind, usesGap } from '../shared/practice.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
@@ -56,7 +56,7 @@ const session = {
   revealed: false,
   busy: false,
   clip: null, // the YouTube moment of the card on screen, see latestClip
-  kind: null, // the kind of card on screen: 'meaning', 'spell', 'gap' or 'listen', see practice.js
+  kind: null, // the kind of card on screen: 'meaning', 'spell', 'gap', 'listen' or 'hear', see practice.js
   kindKey: null, // the word the kind was picked for
   gap: null, // for a gap card: { before, answer, after }
   hinted: false, // the learner asked for a hint on this card
@@ -226,7 +226,7 @@ function renderCard() {
   showOnly('card');
   if (asks) $('answer-input').focus();
   else $('show').focus();
-  if (session.kind === 'listen') playQuestion({ quiet: true });
+  if (playsSound(session.kind)) playQuestion({ quiet: true });
 }
 
 /** How long until each answer brings the word back, on the rating buttons. */
@@ -242,23 +242,25 @@ const PROMPTS = {
   spell: 'Which word has this meaning? Type it.',
   gap: 'Which word is missing from your sentence? Type it.',
   listen: 'Listen, then type the word you hear.',
+  hear: 'Listen to your sentence, then type the word that is missing.',
 };
+const playsSound = (kind) => kind === 'listen' || kind === 'hear';
 
 /** The question and the answer box of a card that asks for the word. */
 function renderQuestion(entry) {
   const kind = session.kind;
   const asks = kind !== 'meaning';
-  session.gap = kind === 'gap' ? gapExample(entry, gapTurn(entry, session.shown.get(entry.key) || 0)) : null;
+  session.gap = usesGap(kind) ? gapExample(entry, gapTurn(entry, session.shown.get(entry.key) || 0)) : null;
   session.hinted = false;
   const text = $('question-text');
   text.className = 'question-text';
   if (kind === 'spell') text.textContent = maskWord(entry.meaning, entry);
-  else if (kind === 'gap') {
+  else if (usesGap(kind)) {
     text.classList.add('sentence');
     text.replaceChildren(session.gap.before, h('span', { class: 'gap', 'aria-label': 'missing word' }, ''), session.gap.after);
   } else text.replaceChildren();
   $('question').hidden = !asks;
-  $('question-play').hidden = kind !== 'listen';
+  $('question-play').hidden = !playsSound(kind);
 
   const input = $('answer-input');
   input.value = '';
@@ -272,14 +274,15 @@ function renderQuestion(entry) {
 
 /** What the card asks for: the form in the sentence for a gap card, the saved word otherwise. */
 function expectedAnswer(entry) {
-  return session.kind === 'gap' && session.gap ? session.gap.answer : entry.word;
+  return usesGap(session.kind) && session.gap ? session.gap.answer : entry.word;
 }
 
 function playQuestion({ quiet = false } = {}) {
   const entry = session.current && store.byKey.get(session.current);
   if (!entry) return;
   // Chrome may not play sound before the learner has clicked on the page. The button is there then.
-  speak(entry.word).catch((err) => !quiet && showError(err.message));
+  const text = session.kind === 'hear' && session.gap ? `${session.gap.before}${session.gap.answer}${session.gap.after}` : entry.word;
+  speak(text).catch((err) => !quiet && showError(err.message));
 }
 
 function showHint() {
@@ -298,7 +301,7 @@ function checkTyped(event) {
   if (!entry || session.revealed || session.kind === 'meaning') return;
   const typed = $('answer-input').value;
   const verdict =
-    session.kind === 'gap'
+    usesGap(session.kind)
       ? checkAnswer(typed, expectedAnswer(entry), { otherForms: [entry.word, entry.key] })
       : checkAnswer(typed, entry.word, { alsoRight: [entry.key] });
   if (verdict === 'empty') {
@@ -324,7 +327,7 @@ function finishTyped(entry, verdict) {
   result.hidden = false;
   $('answer-input').disabled = true;
   for (const btn of $('answer-form').querySelectorAll('button')) btn.disabled = true;
-  if (session.kind === 'gap' && session.gap) {
+  if (usesGap(session.kind) && session.gap) {
     $('question-text').replaceChildren(session.gap.before, h('mark', null, session.gap.answer), session.gap.after);
   }
   const suggested = verdict === 'right' && session.hinted ? 'hard' : SUGGESTED_RATING[verdict];
@@ -691,7 +694,7 @@ function listenToWord() {
   const entry = session.current && store.byKey.get(session.current);
   if (!entry) return;
   if (answerHidden()) {
-    if (session.kind === 'listen') playQuestion();
+    if (playsSound(session.kind)) playQuestion();
     return;
   }
   say(entry.word);
