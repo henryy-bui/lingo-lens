@@ -26,6 +26,7 @@ import {
 import { discardOutbox, readOutbox, withStorageLock } from './lib/outbox.js';
 import { ipaRepairs, looksBritish, lookupIpa, repairIpa, translateTexts } from './lib/dictionary.js';
 import { lookupInContext } from './lib/context-meaning.js';
+import { relatedWords } from './lib/thesaurus.js';
 import { speechUrls } from './lib/speech.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { countToday, isNew, schedule, todayStr } from './shared/srs.js';
@@ -466,6 +467,8 @@ const handlers = {
     if ((!result.phonetic || looksBritish(result.phonetic)) && result.term) result.phonetic = (await lookupIpa(result.term, { pos: result.pos })) || result.phonetic;
     return result;
   },
+  /* Popular synonyms and antonyms of the word, for the sense the lookup chose. Only the word is sent out. */
+  RELATED_WORDS: ({ term, pos, definition }) => relatedWords({ term, pos, definition }),
 
   /**
    * Saves a word from the "Words worth learning" list with the meaning the save form would have

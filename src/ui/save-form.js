@@ -104,7 +104,7 @@ export async function speak(text) {
 const SPEAKER_ICON = 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13';
 const SUGGESTIONS_SHOWN = 3; // the rest wait behind a "more" chip, to keep the form small
 
-export function createSaveForm({ store, embedded = false, exampleLabel = 'Example', onClose, onSaved } = {}) {
+export function createSaveForm({ store, embedded = false, dismissOutside = false, exampleLabel = 'Example', onClose, onSaved } = {}) {
   const s = {
     open: false,
     source: '',
@@ -118,6 +118,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     lookedUp: null,
     lookupTimer: null,
     lookupSeq: 0,
+    relatedSeq: 0,
     saving: false,
     pick: null,
     unlocked: false, // the learner chose Edit to change a saved meaning
@@ -129,10 +130,11 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
 
   const status = h('div', { class: 'sf-status' });
   const word = h('input', { class: 'sf-input sf-word', type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Pick a word in the example', 'aria-label': 'Word or phrase' });
-  const type = h('select', { class: 'sf-input sf-type', 'aria-label': 'Type' }, h('option', { value: '' }, 'Type'), WORD_TYPES.map((t) => h('option', { value: t }, t)));
+  const type = h('select', { class: 'sf-input sf-type', 'aria-label': 'Type', title: 'The type of this word or phrase' }, h('option', { value: '' }, 'Choose type'), WORD_TYPES.map((t) => h('option', { value: t }, t)));
   const phonetic = h('span', { class: 'sf-phonetic', title: 'Pronunciation in the International Phonetic Alphabet. It is saved with the word.' });
   const meaning = h('textarea', { class: 'sf-input', rows: 2, placeholder: 'Meaning', 'aria-label': 'Meaning' });
   const suggest = h('div', { class: 'sf-suggest' });
+  const related = h('div', { class: 'sf-related', hidden: true });
   const exampleView = h('div', { class: 'sf-example', 'aria-label': exampleLabel, title: `${exampleLabel}. Click or drag across words to change what you save.` });
   const exampleEdit = h('textarea', { class: 'sf-input', rows: 3, hidden: true, placeholder: 'Paste or type the sentence where you found this word' });
   const editToggle = h('button', { class: 'sf-link', type: 'button', title: 'Edit the example sentence' }, 'Edit');
@@ -149,20 +151,20 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     'section',
     { class: `sf-card${embedded ? ' sf-embedded' : ''}`, hidden: true, 'aria-label': 'Save to vocabulary' },
     h('header', { class: 'sf-head' },
-      speakWord,
       word,
-      phonetic,
       h('button', { class: 'sf-icon-btn', type: 'button', title: 'Close (Esc)', onclick: () => close() }, icon(ICONS.close, 16))
     ),
+    h('div', { class: 'sf-pron' }, speakWord, phonetic, type),
     status,
     meaning,
     suggest,
+    related,
     exampleView,
     exampleEdit,
     exampleTranslation,
     h('div', { class: 'sf-tools' }, listenExample, translateLink, editToggle),
     error,
-    h('footer', { class: 'sf-foot' }, type, saveButton)
+    h('footer', { class: 'sf-foot' }, saveButton)
   );
 
   /* ---------- helpers ---------- */
@@ -398,6 +400,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     const term = normalizeTerm(word.value);
     if (!term) {
       suggest.replaceChildren();
+      clearRelated();
       s.suggestionChips = [];
       phonetic.textContent = '';
       s.lookedUp = null;
@@ -411,6 +414,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
       s.lookedUp = key;
       s.allSuggestions = false;
       const seq = ++s.lookupSeq;
+      clearRelated();
       suggest.replaceChildren(h('span', { class: 'sf-muted' }, 'Looking up'));
       try {
         const data = await send('LOOKUP', { term, lang: store.settings.meaningLang, sentence });
@@ -429,6 +433,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
   function renderSuggestions(data, term) {
     s.ipa = { term, text: formatIpa(data.phonetic) };
     showIpa();
+    loadRelated(term, data.pos || data.definitions?.[0]?.pos || '', data.definitions?.[0]?.text || '');
     const inSentence = data.fromContext ? 'Meaning in this sentence' : 'Most likely meaning';
     const options = [];
     const add = (value, pos, title, label = value) => {
@@ -452,6 +457,26 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
       const guess = guessType(data.pos || data.partsOfSpeech?.[0], term);
       if (guess) setType(guess);
     }
+  }
+
+  /* ---------- synonyms and antonyms ---------- */
+
+  function clearRelated() {
+    s.relatedSeq += 1;
+    related.hidden = true;
+    related.replaceChildren();
+  }
+
+  /** Popular synonyms and antonyms for the chosen sense. They arrive after the meaning and only help the learner: they are not saved. */
+  async function loadRelated(term, pos, definition) {
+    clearRelated();
+    const seq = s.relatedSeq;
+    const data = await send('RELATED_WORDS', { term, pos, definition }).catch(() => null);
+    if (seq !== s.relatedSeq || !s.open || !data) return;
+    const row = (label, words) => (words?.length ? h('div', { class: 'sf-related-row' }, h('span', { class: 'sf-related-label' }, label), h('span', {}, words.join(', '))) : null);
+    const rows = [row('Synonyms', data.synonyms), row('Antonyms', data.antonyms)].filter(Boolean);
+    related.replaceChildren(...rows);
+    related.hidden = !rows.length;
   }
 
   /** The best few suggestions, with a chip that reveals the others. */
@@ -498,6 +523,17 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
   }
   el.addEventListener('keydown', handleKey);
 
+  // A floating form closes when the learner presses the mouse anywhere outside it, as a menu does.
+  if (dismissOutside) {
+    window.addEventListener(
+      'mousedown',
+      (event) => {
+        if (s.open && event.button === 0 && !event.composedPath().includes(el)) close();
+      },
+      true
+    );
+  }
+
   store.onChange(() => {
     if (s.open) updateExistence();
   });
@@ -517,6 +553,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     type.disabled = false;
     setType(word.value.includes(' ') ? 'collocation' : '');
     suggest.replaceChildren();
+    clearRelated();
     s.suggestionChips = [];
     phonetic.textContent = '';
     showError('');
@@ -533,6 +570,7 @@ export function createSaveForm({ store, embedded = false, exampleLabel = 'Exampl
     if (!s.open) return;
     clearTimeout(s.lookupTimer);
     s.lookupSeq += 1;
+    s.relatedSeq += 1;
     s.open = false;
     el.hidden = true;
     onClose?.();

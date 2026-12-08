@@ -320,6 +320,32 @@
     levelMarks: '',
   };
 
+  /* The save button shown next to selected text: a bookmark with a plus sign, drawn as one stroked path on a 24 by 24 grid. */
+  const SAVE_ICON = 'M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15.5L12 16.5l-6.5 4V5A1.5 1.5 0 0 1 7 3.5zM12 7v5.5M9.25 9.75h5.5';
+  const SAVE_BUTTON_SIZE = 36;
+
+  /**
+   * Where the round save button goes, as the left and top of its box. It sits just under the
+   * selected line and a little to the right of where the mouse was released, so the hand moves a
+   * short way down to reach it and the selected words stay readable. A selection made without the
+   * mouse uses the end of its last line. Near the bottom of the screen the button goes above the
+   * line instead, and it always stays inside the screen (below minTop, for pages with a toolbar).
+   *   lines: the selection's line boxes. point: { x, y } of the mouse, when there is one.
+   */
+  function placeSaveButton({ lines, point = null, width, height, size = SAVE_BUTTON_SIZE, minTop = 8, gap = 6 }) {
+    const boxes = (lines || []).filter((r) => r && r.width > 0.5 && r.height > 0.5);
+    if (!boxes.length) return { left: Math.max(8, (width - size) / 2), top: Math.max(minTop, 80) };
+    const distance = (r) => (point.y < r.top ? r.top - point.y : point.y > r.bottom ? point.y - r.bottom : 0);
+    const line = point ? boxes.reduce((best, r) => (distance(r) < distance(best) ? r : best), boxes[0]) : boxes[boxes.length - 1];
+    const anchor = point ? Math.min(Math.max(point.x, line.left), line.right) : line.right;
+    let top = line.bottom + gap;
+    if (top + size > height - 8) top = line.top - size - gap;
+    return {
+      left: Math.max(8, Math.min(anchor + 8, width - size - 8)),
+      top: Math.max(minTop, Math.min(top, height - size - 8)),
+    };
+  }
+
   root.LV = Object.freeze({
     cleanToken,
     normalizeTerm,
@@ -329,6 +355,9 @@
     buildTermIndex,
     matchTermAt,
     findKnownTerms,
+    placeSaveButton,
+    SAVE_ICON,
+    SAVE_BUTTON_SIZE,
     WORD_TYPES: Object.freeze(WORD_TYPES),
     DEFAULT_SETTINGS: Object.freeze(DEFAULT_SETTINGS),
   });

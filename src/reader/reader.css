@@ -566,18 +566,22 @@ summary.panel-heading { cursor: pointer; }
 .bubble {
   position: fixed;
   z-index: 25;
-  padding: 7px 12px;
-  border: 0;
-  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
   background: var(--accent);
   color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.3);
   cursor: pointer;
-  transform: translateX(-50%);
+  transition: transform 0.12s ease, background-color 0.12s ease;
 }
-.bubble:hover { background: var(--accent-dark); }
+.bubble:hover, .bubble:focus-visible { background: var(--accent-dark); transform: scale(1.1); }
+.bubble:active { transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) { .bubble { transition: none; } }
 
 .tip {
   position: fixed;

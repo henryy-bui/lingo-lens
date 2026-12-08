@@ -17,7 +17,7 @@
   if (globalThis.__vocabTubeWeb) return;
   globalThis.__vocabTubeWeb = true;
 
-  const { DEFAULT_SETTINGS } = globalThis.LV;
+  const { DEFAULT_SETTINGS, SAVE_ICON, SAVE_BUTTON_SIZE, placeSaveButton } = globalThis.LV;
   const MAX_TERM_WORDS = 8;
   const MAX_EXAMPLE_CHARS = 600;
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -30,20 +30,22 @@
 [hidden] { display: none !important; }
 .bubble {
   position: fixed;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px 6px 8px;
-  border: 0;
-  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  width: ${SAVE_BUTTON_SIZE}px;
+  height: ${SAVE_BUTTON_SIZE}px;
+  padding: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
   background: #4f46e5;
   color: #ffffff;
-  font: 600 13px/1.2 ${FONT};
-  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.35);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.3);
   cursor: pointer;
-  transform: translateX(-50%);
+  transition: transform 0.12s ease, background-color 0.12s ease;
 }
-.bubble:hover { background: #4338ca; }
+.bubble:hover, .bubble:focus-visible { background: #4338ca; transform: scale(1.1); }
+.bubble:active { transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) { .bubble { transition: none; } }
 .form-layer .sf-card { position: fixed; max-height: calc(100vh - 24px); overflow: auto; text-align: left; }
 .toast {
   position: fixed;
@@ -126,22 +128,14 @@
 
   /* ---------- UI shell (shadow DOM keeps the page's CSS out) ---------- */
 
-  function logoIcon() {
+  /** The save icon: a bookmark with a plus sign. */
+  function saveIcon() {
     const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '18');
-    svg.setAttribute('height', '18');
-    svg.setAttribute('aria-hidden', 'true');
-    const shapes = [
-      ['rect', { x: 3, y: 5, width: 18, height: 14, rx: 3.5, fill: 'none', stroke: '#ffffff', 'stroke-width': 2 }],
-      ['rect', { x: 6.5, y: 12.5, width: 6, height: 2.6, rx: 1.3, fill: '#facc15' }],
-      ['rect', { x: 14, y: 12.5, width: 3.5, height: 2.6, rx: 1.3, fill: '#ffffff' }],
-    ];
-    for (const [tag, attrs] of shapes) {
-      const el = document.createElementNS(SVG_NS, tag);
-      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-      svg.append(el);
-    }
+    const attrs = { viewBox: '0 0 24 24', width: 20, height: 20, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' };
+    for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, String(v));
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', SAVE_ICON);
+    svg.append(path);
     return svg;
   }
 
@@ -165,7 +159,9 @@
     bubble.type = 'button';
     bubble.className = 'bubble';
     bubble.hidden = true;
-    bubble.append(logoIcon(), document.createTextNode('Save to LingoLens'));
+    bubble.title = 'Save to LingoLens';
+    bubble.setAttribute('aria-label', 'Save to LingoLens');
+    bubble.append(saveIcon());
     bubble.addEventListener('mousedown', (event) => event.preventDefault());
     bubble.addEventListener('click', () => {
       if (!isAlive()) return retire(true);
@@ -203,10 +199,11 @@
     if (ui) ui.bubble.hidden = true;
   }
 
-  function showBubble(rect) {
+  function showBubble(range, point) {
     const { bubble } = ensureUi();
-    bubble.style.left = `${Math.min(Math.max(rect.left + rect.width / 2, 100), innerWidth - 100)}px`;
-    bubble.style.top = `${rect.top - 42 < 8 ? rect.bottom + 8 : rect.top - 42}px`;
+    const { left, top } = placeSaveButton({ lines: [...range.getClientRects()], point, width: innerWidth, height: innerHeight });
+    bubble.style.left = `${left}px`;
+    bubble.style.top = `${top}px`;
     bubble.hidden = false;
   }
 
@@ -252,7 +249,7 @@
       const store = m.createVocabStore();
       m.send('REFRESH_VOCAB', { maxAgeMs: 5 * 60 * 1000 }).catch(() => {});
       await store.ready;
-      shell.form = m.createSaveForm({ store, onSaved: (_result, message, kind) => toast(message, kind) });
+      shell.form = m.createSaveForm({ store, dismissOutside: true, onSaved: (_result, message, kind) => toast(message, kind) });
       shell.formLayer.append(shell.form.el);
       // The form grows after it opens (dictionary results), so place it again to keep it on screen.
       const replace = () => shell.form.isOpen() && formAnchor && placeForm(formAnchor);
@@ -324,11 +321,12 @@
   function onMouseUp(event) {
     if (!isAlive()) return retire(buttonAllowed() && !!currentSelection());
     if (event.button !== 0 || (ui && event.composedPath().includes(ui.host)) || !buttonAllowed()) return;
+    const point = { x: event.clientX, y: event.clientY };
     setTimeout(() => {
       const info = currentSelection();
       if (!info || info.text.length > 80 || info.text.split(' ').length > MAX_TERM_WORDS) return hideBubble();
       pending = info;
-      showBubble(info.range.getBoundingClientRect());
+      showBubble(info.range, point);
     }, 10);
   }
 

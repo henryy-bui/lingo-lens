@@ -135,6 +135,7 @@ send('REFRESH_VOCAB', { maxAgeMs: 5 * 60 * 1000 }).catch(() => {});
 
 const form = createSaveForm({
   store,
+  dismissOutside: true,
   onClose: () => window.getSelection()?.removeAllRanges(),
   onSaved: (_result, message, kind) => toast(message, kind),
 });
@@ -847,7 +848,7 @@ document.addEventListener('drop', (event) => {
 
 /* ---------- picking words from the text layer ---------- */
 
-function handleSelection(openDirectly) {
+function handleSelection(openDirectly, point = null) {
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return hideBubble();
   const range = selection.getRangeAt(0);
@@ -874,7 +875,7 @@ function handleSelection(openDirectly) {
     example = selected.length > 600 ? selected.slice(0, selected.lastIndexOf(' ', 600)) : selected;
   }
 
-  pending = { term, example, page, rect: selectionRect(range) };
+  pending = { term, example, page, rect: selectionRect(range), lines: selectionLines(range), point };
   if (openDirectly && term) openForm(pending);
   else showBubble(pending);
 }
@@ -884,8 +885,10 @@ function handleSelection(openDirectly) {
  * text layer's end-of-content helper, which stretches over the whole page, so the plain bounding
  * box would put the bubble and the form far away from the selected words.
  */
+const selectionLines = (range) => [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5 && r.height < 160);
+
 function selectionRect(range) {
-  const lines = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5 && r.height < 160);
+  const lines = selectionLines(range);
   if (!lines.length) return range.getBoundingClientRect();
   const left = Math.min(...lines.map((r) => r.left));
   const top = Math.min(...lines.map((r) => r.top));
@@ -894,11 +897,17 @@ function selectionRect(range) {
   return { left, top, right, bottom, width: right - left, height: bottom - top };
 }
 
-function showBubble({ rect, term }) {
+els.bubble.append(icon(globalThis.LV.SAVE_ICON, 20));
+
+/** The round save button, just under the selected line and next to where the mouse was released. */
+function showBubble({ rect, lines, point, term }) {
   const known = term && (store.find(term) || store.baseOf(term));
-  els.bubble.textContent = !term ? 'Pick a word from this text' : known ? 'Add this example to your sheet' : 'Save to LingoLens';
-  els.bubble.style.left = `${Math.min(Math.max(rect.left + rect.width / 2, 110), innerWidth - 110)}px`;
-  els.bubble.style.top = `${rect.top - 44 < 60 ? rect.bottom + 8 : rect.top - 44}px`;
+  const label = !term ? 'Pick a word from this text' : known ? 'Add this example to your sheet' : 'Save to LingoLens';
+  els.bubble.title = label;
+  els.bubble.setAttribute('aria-label', label);
+  const { left, top } = globalThis.LV.placeSaveButton({ lines: lines.length ? lines : [rect], point, width: innerWidth, height: innerHeight, minTop: 60 });
+  els.bubble.style.left = `${left}px`;
+  els.bubble.style.top = `${top}px`;
   els.bubble.hidden = false;
 }
 
@@ -939,7 +948,8 @@ function placeForm(rect) {
 document.addEventListener('mouseup', (event) => {
   if (event.button !== 0 || event.target.closest?.('.sf-card, .bubble, .toolbar, .screen, .sidebar, .findbar, .menu')) return;
   const openDirectly = event.detail === 2;
-  setTimeout(() => handleSelection(openDirectly), 0);
+  const point = { x: event.clientX, y: event.clientY };
+  setTimeout(() => handleSelection(openDirectly, point), 0);
 });
 document.addEventListener('mousedown', (event) => {
   if (!event.target.closest?.('.bubble')) hideBubble();

@@ -446,6 +446,7 @@ function listen() {
 
 const form = createSaveForm({
   store,
+  dismissOutside: true,
   exampleLabel: 'Sentence from the story',
   onSaved: (_result, message, kind) => {
     toast(message, kind);

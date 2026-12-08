@@ -96,7 +96,13 @@ describe('Highlighting on websites', { skip: skipReason }, () => {
     // Dictionary results make the form taller after it opens; a taller form must move up, not off the screen.
     await page.eval(`${root}.querySelector('.sf-card').style.paddingBottom = '220px', true`);
     await page.waitFor(`(() => { const r = ${root}.querySelector('.sf-card').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`, 3000);
-    await page.key('Escape');
+    // Pressing inside the form keeps it open, and pressing anywhere else on the page closes it.
+    const inside = await page.eval(`(() => { const r = ${root}.querySelector('.sf-status').getBoundingClientRect(); return [r.left + 5, r.top + 5]; })()`);
+    await page.click(inside[0], inside[1]);
+    await sleep(150);
+    assert.equal(await page.eval(`${root}.querySelector('.sf-card').hidden`), false);
+    await page.click(900, 20);
+    await page.waitFor(`${root}.querySelector('.sf-card').hidden`, 3000);
     await setSettings(popup, { webButton: false });
   });
 

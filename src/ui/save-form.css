@@ -33,7 +33,9 @@
 }
 .sf-icon-btn:hover { background: #f3f4f6; color: #111111; }
 .sf-speak { color: #4f46e5; }
-.sf-phonetic { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: #4b5563; }
+/* Under the word, as in a dictionary entry: the listen button, the IPA, and the type of word or phrase at the end. */
+.sf-pron { display: flex; align-items: center; gap: 2px; margin: -2px 0 6px; }
+.sf-phonetic { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #111111; }
 .sf-phonetic:empty { display: none; }
 
 .sf-input {
@@ -86,6 +88,12 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
 .sf-chip.sf-more { background: #ffffff; border-color: #d1d5db; color: #374151; }
 .sf-muted { color: #6b7280; font-size: 12px; }
 
+/* Popular synonyms and antonyms of the word */
+.sf-related { margin-bottom: 8px; color: #111111; font-size: 12.5px; }
+.sf-related-row { display: flex; gap: 6px; }
+.sf-related-row + .sf-related-row { margin-top: 2px; }
+.sf-related-label { flex: none; width: 66px; color: #4b5563; font-weight: 600; }
+
 /* The example sentence */
 .sf-example {
   max-height: 6.6em;
@@ -111,8 +119,8 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
 .sf-error { margin-bottom: 6px; color: #b91c1c; font-size: 12px; }
 
 /* Footer: type and save */
-.sf-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sf-input.sf-type { width: auto; max-width: 55%; padding: 6px 6px; font-size: 12.5px; }
+.sf-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.sf-input.sf-type { flex: none; width: auto; max-width: 50%; margin-left: auto; padding: 3px 4px; font-size: 12.5px; }
 .sf-btn { flex: none; padding: 7px 16px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
 .sf-btn.primary { background: #4f46e5; color: #ffffff; }
 .sf-btn.primary:hover { background: #4338ca; }

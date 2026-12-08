@@ -46,6 +46,7 @@
     "https://www.googleapis.com/*",
     "https://oauth2.googleapis.com/*",
     "https://api.dictionaryapi.dev/*",
+    "https://www.thesaurus.com/*",
     "https://translate.googleapis.com/*",
     "https://www.youtube-nocookie.com/*"
   ],
