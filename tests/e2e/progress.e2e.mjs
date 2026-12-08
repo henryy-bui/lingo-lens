@@ -13,9 +13,9 @@ describe('Progress page', { skip: skipReason }, () => {
     page = await session.page('src/progress/progress.html');
     await page.waitFor(`document.readyState === 'complete'`);
     const words = SAMPLE_WORDS.map((w, i) => ({ ...w, added: addDays(today, -i * 4) }));
-    words.push({ key: 'scrutiny', word: 'scrutiny', type: 'noun', status: 'learning', due: addDays(today, 2), row: 6, added: addDays(today, -1), sources: ['https://www.youtube.com/watch?v=zzzzzzzzzzz'] });
+    words.push({ key: 'scrutiny', word: 'scrutiny', type: 'noun', status: 'learning', due: addDays(today, 2), interval: 1, lapses: 5, row: 6, added: addDays(today, -1), sources: ['https://www.youtube.com/watch?v=zzzzzzzzzzz'] });
     await seedWords(page, words);
-    const history = { [today]: { reviewed: 6, fresh: 2 }, [addDays(today, -1)]: { reviewed: 4, fresh: 1 }, [addDays(today, -2)]: { reviewed: 9, fresh: 0 }, [addDays(today, -10)]: { reviewed: 3, fresh: 0 } };
+    const history = { [today]: { reviewed: 6, fresh: 2 }, [addDays(today, -1)]: { reviewed: 4, fresh: 1, tested: 2, forgot: 1 }, [addDays(today, -2)]: { reviewed: 9, fresh: 0, tested: 8, forgot: 1 }, [addDays(today, -10)]: { reviewed: 3, fresh: 0 } };
     await page.eval(`chrome.storage.local.set({ reviewHistory: ${JSON.stringify(history)} }).then(() => true)`);
     await page.waitFor(`document.querySelector('#total').textContent === '5'`);
   });
@@ -25,8 +25,10 @@ describe('Progress page', { skip: skipReason }, () => {
     const tiles = await page.eval(`[...document.querySelectorAll('.tile')].map((t) => t.innerText.replace(/\\n+/g, ' | '))`);
     assert.match(tiles[0], /^Day streak \| 3 days \| Best: 3 days$/);
     assert.match(tiles[1], /^Words saved \| 5 \| 2 learning, 1 known, 2 new$/);
-    assert.match(tiles[2], /^Reviews in the last 7 days \| 19 \| 3 in the 7 days before$/);
+    assert.match(tiles[2], /^Reviews in 7 days \| 19 \| 3 in the 7 days before$/);
     assert.match(tiles[3], /^Due today \| 1 \| Plus 2 new words$/);
+    assert.match(tiles[4], /^Words remembered \| 80% \| 8 of 10 reviews in 30 days\. 1 hard word$/);
+    assert.match(await page.eval(`document.querySelector('#retention-note a').href`), /words\.html\?status=hard$/);
   });
 
   test('the charts and their tables show the numbers', async () => {
@@ -40,6 +42,8 @@ describe('Progress page', { skip: skipReason }, () => {
   });
 
   test('pointing at a column shows its value', async () => {
+    // Scrolling hides the tooltip, so the chart is brought into view first and the page left to settle.
+    await page.eval(`new Promise((done) => { [...document.querySelectorAll('#chart-reviews .slot')].at(-1).scrollIntoView({ block: 'center' }); setTimeout(() => done(true), 300); })`);
     const point = await page.eval(`(() => { const s = [...document.querySelectorAll('#chart-reviews .slot')].at(-1).getBoundingClientRect(); return [s.left + s.width / 2, s.bottom - 5]; })()`);
     await page.hover(point[0], point[1]);
     const tip = await page.waitFor(`!document.querySelector('#tooltip').hidden && document.querySelector('#tooltip').innerText`);

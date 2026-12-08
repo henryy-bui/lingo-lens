@@ -9,8 +9,8 @@ import '../shared/vocab-cache.js';
 import '../shared/cefr-data.js';
 import '../shared/levels.js';
 import { h, send } from '../ui/dom.js';
-import { countToday, todayStr } from '../shared/srs.js';
-import { activeDays, forecast, reviewsPerDay, statusCounts, streaks, topSources, wordsByLevel, wordsPerWeek, LEVEL_ORDER } from '../shared/progress.js';
+import { countToday, isLeech, todayStr } from '../shared/srs.js';
+import { RETENTION_MIN, activeDays, forecast, retention, reviewsPerDay, statusCounts, streaks, topSources, wordsByLevel, wordsPerWeek, LEVEL_ORDER } from '../shared/progress.js';
 
 const $ = (id) => document.getElementById(id);
 const plural = (n, word, many = `${word}s`) => `${n.toLocaleString()} ${n === 1 ? word : many}`;
@@ -130,6 +130,14 @@ async function render() {
   const newLeft = countToday(entries, { today, newLimit: Number(current.newPerDay) || 0, newSeenToday: reviewLog?.date === today ? reviewLog.fresh : 0 }).fresh;
   $('due-today').textContent = upcoming[0].count.toLocaleString();
   $('due-note').textContent = newLeft ? `Plus ${plural(newLeft, 'new word')}` : counts.fresh ? 'No more new words today' : 'No new words waiting';
+
+  // How well learned words are remembered, and the words that keep being forgotten
+  const kept = retention(reviewHistory, today, 30);
+  const hard = entries.filter(isLeech).length;
+  $('retention').textContent = kept.rate == null ? 'No data yet' : `${kept.rate}%`;
+  $('retention').classList.toggle('quiet', kept.rate == null);
+  const keptNote = kept.rate == null ? `After ${RETENTION_MIN} reviews of learned words` : `${kept.remembered.toLocaleString()} of ${plural(kept.tested, 'review')} in 30 days`;
+  $('retention-note').replaceChildren(keptNote, ...(hard ? ['. ', h('a', { href: '../words/words.html?status=hard' }, plural(hard, 'hard word'))] : []));
 
   // Words saved per week
   const weeks = wordsPerWeek(entries, today, 12);

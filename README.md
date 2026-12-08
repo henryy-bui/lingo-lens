@@ -246,7 +246,7 @@ Exports are read fresh from your Google Sheet, so they include every example. If
 
 ## Progress, backup and help
 
-**My progress** (in the popup and on the review page) shows your streak (days in a row on which you reviewed, practised or saved a word), the words you saved each week, your reviews each day, how many words are due over the next seven days, your words by CEFR level and the places most of your words came from. Every chart has a table view.
+**My progress** (in the popup and on the review page) shows your streak (days in a row on which you reviewed, practised or saved a word), the words you saved each week, your reviews each day, how well you remembered the words you had already learned over the last 30 days (the share of those reviews you did not answer with **Again**), how many words are hard for you, how many words are due over the next seven days, your words by CEFR level and the places most of your words came from. Every chart has a table view.
 
 **Help and backup** (in the popup) has:
 

@@ -30,7 +30,7 @@ export async function getReviewLog() {
  * practised: sentences, lines of a video and stories, which count for the streak and the daily goal only.
  * checked: known words checked today, so only a few are asked each day.
  */
-export async function bumpReviewLog({ fresh = 0, reviewed = 0, practised = 0, checked = 0 }) {
+export async function bumpReviewLog({ fresh = 0, reviewed = 0, practised = 0, checked = 0, tested = 0, forgot = 0 }) {
   const log = await getReviewLog();
   log.fresh = Math.max(0, log.fresh + fresh);
   log.reviewed = Math.max(0, log.reviewed + reviewed);
@@ -38,7 +38,7 @@ export async function bumpReviewLog({ fresh = 0, reviewed = 0, practised = 0, ch
   log.checked = Math.max(0, log.checked + checked);
   // The progress page shows reviews per day and the streak from this history.
   const { reviewHistory } = await chrome.storage.local.get('reviewHistory');
-  const history = pruneHistory(addToHistory(reviewHistory, log.date, { fresh, reviewed, practised }), log.date);
+  const history = pruneHistory(addToHistory(reviewHistory, log.date, { fresh, reviewed, practised, tested, forgot }), log.date);
   await chrome.storage.local.set({ reviewLog: log, reviewHistory: history });
 }
 

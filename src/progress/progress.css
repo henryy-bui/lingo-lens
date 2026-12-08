@@ -101,7 +101,9 @@ main {
 
 .notice { margin: 0; padding: 12px 16px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
 
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px; }
+.tile-note a { color: var(--accent-text, inherit); }
+.tile-value.quiet { color: var(--muted); font-size: 20px; line-height: 1.8; white-space: nowrap; }
 .tile { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .tile-label { color: var(--muted); font-size: 13px; }
 .tile-value { margin-top: 2px; font-size: 30px; font-weight: 650; line-height: 1.2; }
@@ -156,7 +158,6 @@ main {
 .tooltip strong { display: block; font-size: 14px; }
 
 @media (max-width: 760px) {
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two-col { grid-template-columns: 1fr; }
 }
 @media (max-width: 420px) {

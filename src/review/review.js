@@ -531,7 +531,7 @@ async function rate(rating) {
       session.queue.splice(Math.min(AGAIN_GAP, session.queue.length), 0, key);
       requeued = true;
     }
-    session.history.push({ key, previous: result.previous, wasNew: result.wasNew, wasCheck: result.wasCheck, counted: true, requeued });
+    session.history.push({ key, previous: result.previous, wasNew: result.wasNew, wasCheck: result.wasCheck, tested: result.tested, lapsed: result.lapsed, counted: true, requeued });
     session.done += 1;
     if (result.wasNew) session.fresh += 1;
     next();
@@ -565,7 +565,7 @@ async function undo() {
   if (!last || session.busy) return;
   session.busy = true;
   try {
-    await send('RESTORE_REVIEW', { key: last.key, previous: last.previous, wasNew: last.wasNew, wasCheck: last.wasCheck, counted: last.counted });
+    await send('RESTORE_REVIEW', { key: last.key, previous: last.previous, wasNew: last.wasNew, wasCheck: last.wasCheck, tested: last.tested, lapsed: last.lapsed, counted: last.counted });
     session.history.pop();
     if (last.requeued) {
       const index = session.queue.indexOf(last.key);

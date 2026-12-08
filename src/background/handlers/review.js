@@ -2,7 +2,7 @@
  * Messages from the review page: an answer, a status change, undo and today's counts.
  */
 import { REVIEW_FIELDS, queueReviewUpdate } from '../../lib/vocabulary.js';
-import { isKnown, isNew, knownFields, schedule, todayStr } from '../../shared/srs.js';
+import { isKnown, isLearned, isNew, knownFields, schedule, todayStr } from '../../shared/srs.js';
 import { bumpReviewLog, getReviewLog, syncSoon } from '../sync.js';
 import { findCachedEntry } from './words.js';
 
@@ -17,9 +17,12 @@ export const reviewHandlers = {
     const fields = schedule(entry, rating, todayStr());
     if ('lapses' in fields) previous.lapses = entry.lapses || 0; // so that Undo takes the lapse back too
     await queueReviewUpdate(key, fields);
-    await bumpReviewLog({ fresh: wasNew ? 1 : 0, reviewed: 1, checked: wasCheck ? 1 : 0 });
+    // For the share of learned words that is remembered, on the progress page.
+    const tested = isLearned(entry);
+    const lapsed = 'lapses' in fields;
+    await bumpReviewLog({ fresh: wasNew ? 1 : 0, reviewed: 1, checked: wasCheck ? 1 : 0, tested: tested ? 1 : 0, forgot: lapsed ? 1 : 0 });
     syncSoon();
-    return { fields, previous, wasNew, wasCheck, lapsed: 'lapses' in fields };
+    return { fields, previous, wasNew, wasCheck, tested, lapsed };
   },
 
   async SET_STATUS({ key, status }) {
@@ -33,10 +36,10 @@ export const reviewHandlers = {
   },
 
   /** Undo: puts back the review fields a word had before the last answer. */
-  async RESTORE_REVIEW({ key, previous, wasNew, wasCheck = false, counted = true }) {
+  async RESTORE_REVIEW({ key, previous, wasNew, wasCheck = false, tested = false, lapsed = false, counted = true }) {
     await findCachedEntry(key);
     await queueReviewUpdate(key, previous || {});
-    if (counted) await bumpReviewLog({ fresh: wasNew ? -1 : 0, reviewed: -1, checked: wasCheck ? -1 : 0 });
+    if (counted) await bumpReviewLog({ fresh: wasNew ? -1 : 0, reviewed: -1, checked: wasCheck ? -1 : 0, tested: tested ? -1 : 0, forgot: lapsed ? -1 : 0 });
     syncSoon();
     return {};
   },

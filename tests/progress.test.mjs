@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeDays, addToHistory, forecast, goalLine, goalStatus, nextReminderAt, reminderMessage, pruneHistory, reviewsPerDay, sourceLabel, statusCounts, streaks, topSources, weekStart, wordsByLevel, wordsPerWeek } from '../src/shared/progress.js';
+import { addDays } from '../src/shared/srs.js';
+import { activeDays, addToHistory, retention, forecast, goalLine, goalStatus, nextReminderAt, reminderMessage, pruneHistory, reviewsPerDay, sourceLabel, statusCounts, streaks, topSources, weekStart, wordsByLevel, wordsPerWeek } from '../src/shared/progress.js';
 
 const TODAY = '2026-12-02'; // a Wednesday
 
@@ -123,4 +124,20 @@ test('the reminder says what is waiting, and says nothing when the learner is ca
   assert.equal(reminderMessage({ due: 5, fresh: 3 }, 4), '8 words are waiting for you today: 5 to review and 3 new. Keep your 4 day streak going.');
   assert.equal(reminderMessage({ due: 1, fresh: 0 }, 0), '1 word is waiting for you today: 1 to review.');
   assert.equal(reminderMessage({ due: 0, fresh: 0 }, 9), '');
+});
+
+test('the share of learned words that was remembered, over the last 30 days', () => {
+  let history = {};
+  for (let i = 0; i < 8; i++) history = addToHistory(history, TODAY, { reviewed: 1, tested: 1 });
+  history = addToHistory(history, TODAY, { reviewed: 1, tested: 1, forgot: 1 });
+  assert.deepEqual(history[TODAY], { reviewed: 9, fresh: 0, tested: 9, forgot: 1 });
+  assert.deepEqual(retention(history, TODAY), { tested: 9, forgot: 1, remembered: 8, rate: null }, 'too few answers to say');
+
+  history = addToHistory(history, addDays(TODAY, -29), { reviewed: 11, tested: 11, forgot: 3 });
+  history = addToHistory(history, addDays(TODAY, -30), { reviewed: 50, tested: 50, forgot: 50 });
+  assert.deepEqual(retention(history, TODAY), { tested: 20, forgot: 4, remembered: 16, rate: 80 }, 'the day 30 days ago is left out');
+
+  history = addToHistory(history, TODAY, { reviewed: -1, tested: -1, forgot: -1 });
+  assert.deepEqual(history[TODAY], { reviewed: 8, fresh: 0, tested: 8 }, 'an undo takes the answer back');
+  assert.deepEqual(retention({}, TODAY), { tested: 0, forgot: 0, remembered: 0, rate: null });
 });

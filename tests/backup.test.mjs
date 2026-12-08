@@ -51,3 +51,9 @@ test('merging review histories keeps the larger count for a day, so restoring tw
   assert.deepEqual(mergeHistory(merged, merged), merged);
   assert.deepEqual(mergeHistory({ '2026-12-01': { reviewed: 1, fresh: 0, practised: 2 } }, { '2026-12-01': { reviewed: 0, fresh: 0, practised: 5 } }), { '2026-12-01': { reviewed: 1, fresh: 0, practised: 5 } }, 'practice is kept too');
 });
+
+test('the counts of remembered and forgotten words are kept in a backup', () => {
+  const raw = JSON.stringify(buildBackup({ reviewHistory: { '2026-12-01': { reviewed: 5, fresh: 1, tested: 4, forgot: 1, other: 9 } } }));
+  assert.deepEqual(parseBackup(raw).backup.reviewHistory, { '2026-12-01': { reviewed: 5, fresh: 1, tested: 4, forgot: 1 } });
+  assert.deepEqual(mergeHistory({ '2026-12-01': { reviewed: 5, fresh: 1, tested: 2 } }, { '2026-12-01': { reviewed: 3, fresh: 0, tested: 4, forgot: 1 } }), { '2026-12-01': { reviewed: 5, fresh: 1, tested: 4, forgot: 1 } });
+});

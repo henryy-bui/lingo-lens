@@ -83,10 +83,13 @@ export function isDue(entry, today = todayStr()) {
  */
 export const LEECH_LAPSES = 4; // from here on a word is one the learner keeps forgetting
 
-export function isLapse(entry, rating) {
-  if (rating !== 'again' || !entry) return false;
+/** A word the learner had learned before this review: its answer says whether it was remembered. */
+export function isLearned(entry) {
+  if (!entry) return false;
   return isKnown(entry) || (!isNew(entry) && (entry.interval ?? 0) >= 1);
 }
+
+export const isLapse = (entry, rating) => rating === 'again' && isLearned(entry);
 
 /** A word forgotten so often that the plain reviews are not enough for it. */
 export const isLeech = (entry) => !isKnown(entry) && (entry?.lapses || 0) >= LEECH_LAPSES;

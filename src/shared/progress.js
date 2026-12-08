@@ -11,7 +11,7 @@ import { addDays, isKnown, isNew, normalizeDate, todayStr } from './srs.js';
 export const HISTORY_DAYS = 400;
 
 /**
- * Removes days older than HISTORY_DAYS from the review history ({ 'YYYY-MM-DD': { reviewed, fresh, practised } }).
+ * Removes days older than HISTORY_DAYS from the review history ({ 'YYYY-MM-DD': { reviewed, fresh, practised, tested, forgot } }).
  * reviewed: answers on review cards. fresh: new words started. practised: sentences translated,
  * lines of a video typed or said, and stories read, which never change the review schedule.
  */
@@ -20,14 +20,40 @@ export function pruneHistory(history, today = todayStr()) {
   return Object.fromEntries(Object.entries(history || {}).filter(([day]) => day > oldest));
 }
 
-/** Adds review counts to a day of the history and returns the new history. */
-export function addToHistory(history, day, { reviewed = 0, fresh = 0, practised = 0 } = {}) {
+/** The counts a day of the history may carry besides reviewed and fresh. They are only stored when above zero. */
+export const EXTRA_COUNTS = Object.freeze(['practised', 'tested', 'forgot']);
+
+/**
+ * Adds review counts to a day of the history and returns the new history.
+ * tested: answers on words the learner had already learned. forgot: how many of those were "Again".
+ */
+export function addToHistory(history, day, { reviewed = 0, fresh = 0, ...extra } = {}) {
   const next = { ...(history || {}) };
   const current = next[day] || { reviewed: 0, fresh: 0 };
   next[day] = { reviewed: Math.max(0, current.reviewed + reviewed), fresh: Math.max(0, current.fresh + fresh) };
-  const practice = Math.max(0, (current.practised || 0) + practised);
-  if (practice) next[day].practised = practice;
+  for (const name of EXTRA_COUNTS) {
+    const count = Math.max(0, (current[name] || 0) + (extra[name] || 0));
+    if (count) next[day][name] = count;
+  }
   return next;
+}
+
+/** Fewer answers than this say too little about how well words are remembered. */
+export const RETENTION_MIN = 10;
+
+/**
+ * How well learned words were remembered over the last `days` days: of the answers on words that
+ * had been learned before, the share that was not "Again". rate is null while there are too few.
+ */
+export function retention(history, today = todayStr(), days = 30) {
+  let tested = 0;
+  let forgot = 0;
+  for (let i = 0; i < days; i++) {
+    const counts = history?.[addDays(today, -i)];
+    tested += counts?.tested || 0;
+    forgot += Math.min(counts?.forgot || 0, counts?.tested || 0);
+  }
+  return { tested, forgot, remembered: tested - forgot, rate: tested >= RETENTION_MIN ? Math.round(((tested - forgot) / tested) * 100) : null };
 }
 
 /** Days on which the learner reviewed, practised or saved at least one word. */
