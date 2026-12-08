@@ -142,6 +142,8 @@ async function loadSources(term, lang, pos, signal) {
     if (best >= 0) result = { google, entries: [...(entries || []), ...found[best]], base: bases[best] };
   }
   signal?.throwIfAborted(); // a cancelled lookup has gaps, so it is not kept
+  // Nothing is kept when no service answered, so trying again (after coming back online) asks them again.
+  if (!google && !result.entries) return result;
   if (sources.size > 200) sources.clear();
   sources.set(key, result);
   return result;
@@ -155,22 +157,26 @@ async function loadSources(term, lang, pos, signal) {
  *   translation         a one word translation that clearly fits the chosen sense, or ''
  *   plainTranslation    the usual translation of the bare term, whatever the sentence
  *   fromContext         true when a sentence was used to choose
+ *   unavailable         true when no dictionary service could be reached (offline, or the services are down)
  * Answers are kept for the browser session. signal stops a lookup nobody waits for any more.
  */
 const answers = sessionCache('meaning', 100);
 
 export async function lookupInContext({ term, sentence = '', lang = 'en', signal }) {
   const clean = tidy(term).toLowerCase();
-  if (!clean) return { term: clean, phonetic: '', partsOfSpeech: [], definitions: [], translation: '', senseTranslation: '', plainTranslation: '', pos: '', fromContext: false };
+  if (!clean) return { term: clean, phonetic: '', partsOfSpeech: [], definitions: [], translation: '', senseTranslation: '', plainTranslation: '', pos: '', fromContext: false, unavailable: false };
   const context = tidy(sentence);
   // The sentence is part of the key only as a fingerprint, so it is not stored.
   const key = `${lang}|${clean}|${fingerprint(context)}`;
   const kept = await answers.get(key);
   if (kept) return kept;
-  const guessed = context ? guessPos(clean, context) : '';
-  const { google, entries } = await loadSources(clean, lang, guessed, signal);
+  const fromWords = context ? guessPos(clean, context) : '';
+  const { google, entries } = await loadSources(clean, lang, fromWords, signal);
 
   const senses = [...googleSenses(google), ...dictionarySenses(entries)];
+  // The words before the term are only a hint: "a powerful way" looks like a noun after "a", but
+  // no dictionary lists "powerful" as a noun. A guess that no sense agrees with is dropped.
+  const guessed = fromWords && senses.length && !senses.some((s) => s.pos === fromWords) ? '' : fromWords;
   const ranked = rankSenses(senses, { term: clean, context, pos: guessed });
   const chosen = ranked[0] || null;
   const pos = guessed || chosen?.pos || '';
@@ -196,6 +202,7 @@ export async function lookupInContext({ term, sentence = '', lang = 'en', signal
     senseTranslation,
     plainTranslation,
     fromContext: !!context,
+    unavailable: !google && !entries,
   };
   // Only a real answer is kept, so a word looked up while offline is tried again later.
   if ((google || entries) && (lang === 'en' || !chosen || senseTranslation)) await answers.set(key, result);

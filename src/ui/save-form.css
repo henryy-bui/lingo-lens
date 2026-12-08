@@ -66,7 +66,7 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
 .sf-status .sf-link { font-size: inherit; white-space: nowrap; }
 
 /* Suggestions for the meaning */
-.sf-suggest { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.sf-suggest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin-bottom: 8px; }
 .sf-suggest:empty { display: none; }
 .sf-chip {
   max-width: 100%;
@@ -93,6 +93,10 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
 .sf-related-row { display: flex; gap: 6px; }
 .sf-related-row + .sf-related-row { margin-top: 2px; }
 .sf-related-label { flex: none; width: 66px; color: #4b5563; font-weight: 600; }
+.sf-related-word { padding: 0; border: 0; background: none; color: #111111; font: inherit; cursor: pointer; }
+.sf-related-word:hover, .sf-related-word:focus-visible { color: #4338ca; text-decoration: underline; }
+.sf-problem { color: #7f1d1d; }
+.sf-suggest .sf-link { margin-left: 2px; }
 
 /* The example sentence */
 .sf-example {

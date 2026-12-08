@@ -12,7 +12,7 @@
  */
 import '../ui/report-errors.js';
 import '../shared/common.js';
-import { h, send } from '../ui/dom.js';
+import { h, icon, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { createSaveForm, speak } from '../ui/save-form.js';
 import { createPastePanel } from '../ui/claude-paste.js';
@@ -506,11 +506,14 @@ function selectedEnglish() {
   const line = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement)?.closest?.('.en');
   const say = line?.closest('[data-say]')?.dataset.say || line?.dataset.say;
   if (!line || !say) return null;
-  return { text: text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), sentence: say, rect: range.getBoundingClientRect() };
+  return { text: text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''), sentence: say, rect: range.getBoundingClientRect(), lines: range.getClientRects() };
 }
+
+$('save-bubble').append(icon(globalThis.LV.SAVE_ICON, 20));
 
 document.addEventListener('mouseup', (event) => {
   if (!reading || event.button !== 0 || event.target.closest('.word-pop, .save-bubble, .sf-card')) return;
+  const point = { x: event.clientX, y: event.clientY };
   setTimeout(() => {
     const picked = selectedEnglish();
     const bubble = $('save-bubble');
@@ -523,7 +526,10 @@ document.addEventListener('mouseup', (event) => {
       window.getSelection()?.removeAllRanges();
       openSaveForm(picked.text, picked.sentence, picked.rect);
     };
-    place(bubble, picked.rect, 8);
+    // The round save button, just under the selected line and next to where the mouse was released.
+    const spot = globalThis.LV.placeSaveButton({ lines: [...(picked.lines || [picked.rect])], point, width: innerWidth, height: innerHeight, minTop: 64 });
+    bubble.style.left = `${spot.left}px`;
+    bubble.style.top = `${spot.top}px`;
   });
 });
 

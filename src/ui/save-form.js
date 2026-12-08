@@ -104,6 +104,10 @@ export async function speak(text) {
 const SPEAKER_ICON = 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13';
 const SUGGESTIONS_SHOWN = 3; // the rest wait behind a "more" chip, to keep the form small
 
+/* Meanings typed into a form that was closed without saving (a click outside it, or Esc), by word, so reopening the word brings them back. */
+const drafts = new Map();
+const MAX_DRAFTS = 30;
+
 export function createSaveForm({ store, embedded = false, dismissOutside = false, exampleLabel = 'Example', onClose, onSaved } = {}) {
   // Tells the background which lookups belong to this form, so it can stop the stale ones. (crypto.randomUUID is missing on http pages.)
   const formId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -420,13 +424,30 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
       const seq = ++s.lookupSeq;
       clearRelated();
       suggest.replaceChildren(h('span', { class: 'sf-muted' }, 'Looking up'));
+      showRelatedLoading();
       try {
         const data = await send('LOOKUP', { term, lang: store.settings.meaningLang, sentence, formId });
-        if (seq === s.lookupSeq && s.open) renderSuggestions(data, term);
-      } catch {
-        if (seq === s.lookupSeq) suggest.replaceChildren();
+        if (seq !== s.lookupSeq || !s.open) return;
+        if (data.unavailable) showLookupProblem('The dictionary could not be reached. Please check your internet connection.');
+        else renderSuggestions(data, term);
+      } catch (err) {
+        if (seq !== s.lookupSeq || !s.open) return;
+        // After an update of LingoLens the page must be reloaded, and the message says so.
+        showLookupProblem(err.code === 'CONTEXT' ? err.message : 'The suggestions could not be loaded.', err.code !== 'CONTEXT');
       }
     }, delay);
+  }
+
+  /** Says why there are no suggestions, with a way to try again. The learner can still type a meaning and save. */
+  function showLookupProblem(message, canRetry = true) {
+    clearRelated();
+    s.suggestionChips = [];
+    const retry = h('button', { class: 'sf-link', type: 'button', title: 'Look this word up again' }, 'Try again');
+    retry.addEventListener('click', () => {
+      s.lookedUp = null;
+      scheduleLookup(0);
+    });
+    suggest.replaceChildren(h('span', { class: 'sf-muted sf-problem', role: 'status' }, message), ...(canRetry ? [retry] : []));
   }
 
   /**
@@ -454,6 +475,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
       h('button', { class: `sf-chip${i === 0 ? ' primary' : ''}`, type: 'button', 'data-value': o.value, 'data-pos': o.pos || '', title: o.title }, o.label)
     );
     showSuggestionChips();
+    if (!options.length) suggest.replaceChildren(h('span', { class: 'sf-muted', role: 'status' }, 'No suggestions were found for this. You can type your own meaning.'));
 
     if (s.existing && !s.unlocked) return;
     if (!s.meaningTouched && options[0]) meaning.value = options[0].value;
@@ -471,14 +493,29 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     related.replaceChildren();
   }
 
+  const relatedRow = (label, ...content) => h('div', { class: 'sf-related-row' }, h('span', { class: 'sf-related-label' }, label), h('span', { class: 'sf-related-words' }, content));
+
+  /** Holds the place of the synonyms while they are looked up, so the example and the Save button do not jump when they arrive. */
+  function showRelatedLoading() {
+    related.replaceChildren(relatedRow('Synonyms', h('span', { class: 'sf-muted' }, 'Looking up')), relatedRow('Antonyms', h('span', { class: 'sf-muted' }, 'Looking up')));
+    related.hidden = false;
+  }
+
+  /** A synonym or antonym. Clicking it reads it aloud. */
+  function relatedWord(text) {
+    const button = h('button', { class: 'sf-related-word', type: 'button', title: `Listen to "${text}"` }, text);
+    button.addEventListener('click', () => say(text));
+    return button;
+  }
+
   /** Popular synonyms and antonyms for the chosen sense. They arrive after the meaning and only help the learner: they are not saved. */
   async function loadRelated(term, pos, definition) {
-    clearRelated();
-    const seq = s.relatedSeq;
+    const seq = ++s.relatedSeq;
+    showRelatedLoading();
     const data = await send('RELATED_WORDS', { term, pos, definition, formId }).catch(() => null);
-    if (seq !== s.relatedSeq || !s.open || !data) return;
-    const row = (label, words) => (words?.length ? h('div', { class: 'sf-related-row' }, h('span', { class: 'sf-related-label' }, label), h('span', {}, words.join(', '))) : null);
-    const rows = [row('Synonyms', data.synonyms), row('Antonyms', data.antonyms)].filter(Boolean);
+    if (seq !== s.relatedSeq || !s.open) return;
+    const row = (label, words) => (words?.length ? relatedRow(label, words.flatMap((word, i) => (i ? [', ', relatedWord(word)] : [relatedWord(word)]))) : null);
+    const rows = [row('Synonyms', data?.synonyms), row('Antonyms', data?.antonyms)].filter(Boolean);
     related.replaceChildren(...rows);
     related.hidden = !rows.length;
   }
@@ -566,12 +603,34 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     s.lastKey = normalizeTerm(word.value);
     renderExample();
     updateExistence();
+    restoreDraft();
     scheduleLookup(0);
     (word.value ? (s.existing ? saveButton : meaning) : word).focus({ preventScroll: true });
   }
 
+  /** Keeps a meaning the learner typed but did not save, so a click outside the form does not lose it. */
+  function keepDraft() {
+    const key = normalizeTerm(word.value);
+    if (!key || !s.meaningTouched || meaning.disabled || !meaning.value.trim()) return;
+    drafts.delete(key);
+    drafts.set(key, { meaning: meaning.value, type: s.typeTouched ? type.value : '' });
+    if (drafts.size > MAX_DRAFTS) drafts.delete(drafts.keys().next().value);
+  }
+
+  function restoreDraft() {
+    const draft = drafts.get(s.lastKey);
+    if (!draft || meaning.disabled) return;
+    meaning.value = draft.meaning;
+    s.meaningTouched = true;
+    if (draft.type && !type.disabled) {
+      setType(draft.type);
+      s.typeTouched = true;
+    }
+  }
+
   function close() {
     if (!s.open) return;
+    keepDraft();
     clearTimeout(s.lookupTimer);
     s.lookupSeq += 1;
     s.relatedSeq += 1;
@@ -603,6 +662,8 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     saveButton.textContent = 'Saving';
     try {
       const result = await send('SAVE_ENTRY', { entry });
+      s.meaningTouched = false; // saved, so there is nothing left to keep for later
+      drafts.delete(normalizeTerm(entry.word));
       close();
       onSaved?.(result, ...resultMessage(result, entry.word));
     } catch (err) {

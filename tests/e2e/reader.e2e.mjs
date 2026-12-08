@@ -110,6 +110,48 @@ describe('PDF reader', { skip: skipReason }, () => {
     await page.key('Escape');
   });
 
+  test('the save form says when the dictionary cannot be reached, tries again, and keeps a typed meaning', async () => {
+    const card = `document.querySelector('.sf-card')`;
+    const open = async () => {
+      const point = await page.eval(`(() => {
+        const walker = document.createTreeWalker(document.querySelector('.page[data-page-number="1"] .textLayer'), NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const i = n.data.indexOf('powerful');
+          if (i < 0) continue;
+          const r = document.createRange(); r.setStart(n, i + 2); r.setEnd(n, i + 4);
+          const b = r.getBoundingClientRect();
+          return [b.left + b.width / 2, b.top + b.height / 2];
+        }
+      })()`);
+      await page.click(point[0], point[1], 2);
+      await page.waitFor(`!${card}.hidden`);
+    };
+
+    // The background answers that no dictionary service was in reach.
+    await page.eval(`(() => {
+      window.__send = chrome.runtime.sendMessage;
+      chrome.runtime.sendMessage = (message) => (message.type === 'LOOKUP' ? Promise.resolve({ ok: true, data: { term: message.term, definitions: [], partsOfSpeech: [], unavailable: true } }) : window.__send.call(chrome.runtime, message));
+      return true;
+    })()`);
+    await open();
+    await page.waitFor(`/could not be reached/.test(${card}.querySelector('.sf-suggest').innerText)`);
+    assert.equal(await page.eval(`${card}.querySelector('.sf-related').hidden`), true);
+
+    // Back in reach: Try again looks the word up.
+    await page.eval(`chrome.runtime.sendMessage = window.__send, true`);
+    await page.eval(`${card}.querySelector('.sf-suggest .sf-link').click(), true`);
+    await page.waitFor(`!!${card}.querySelector('.sf-chip')`, 15000);
+
+    // A click outside the form closes it without losing a meaning the learner typed.
+    await page.eval(`(() => { const m = ${card}.querySelector('textarea'); m.value = 'my own meaning'; m.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await page.click(300, 700);
+    await page.waitFor(`${card}.hidden`);
+    await open();
+    await page.waitFor(`!!${card}.querySelector('.sf-chip')`, 15000);
+    assert.equal(await page.eval(`${card}.querySelector('textarea').value`), 'my own meaning', 'a suggestion does not replace what the learner typed');
+    await page.key('Escape');
+  });
+
   test('no errors were logged', () => {
     assert.deepEqual(page.errors(), []);
   });

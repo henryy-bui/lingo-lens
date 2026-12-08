@@ -67,3 +67,37 @@ test('a one word translation is used only when it clearly links back to the chos
   assert.equal(pickSenseTranslation('bank', flat, money, 'noun'), '');
   assert.equal(pickSenseTranslation('bank', google, money, 'verb'), '');
 });
+
+test('a guess from the words before the term is dropped when no dictionary sense agrees', async (t) => {
+  const { lookupInContext } = await import('../src/lib/context-meaning.js');
+  const original = globalThis.fetch;
+  t.after(() => (globalThis.fetch = original));
+  const entry = (word, pos, definition) => [{ word, meanings: [{ partOfSpeech: pos, definitions: [{ definition }] }] }];
+  let online = true;
+  globalThis.fetch = async (url) => {
+    if (!online) throw new TypeError('Failed to fetch');
+    const { hostname, pathname } = new URL(url);
+    const word = decodeURIComponent(pathname.split('/').pop());
+    if (hostname !== 'api.dictionaryapi.dev') return Response.json({});
+    if (word === 'powerful') return Response.json(entry(word, 'adjective', 'Having great power or influence.'));
+    if (word === 'address') return Response.json([...entry(word, 'noun', 'The place where someone lives.'), ...entry(word, 'verb', 'To deal with a problem.')]);
+    return new Response('{}', { status: 404 });
+  };
+
+  // "a powerful way": the word after "a" is usually a noun, but "powerful" has no noun sense.
+  const powerful = await lookupInContext({ term: 'powerful', sentence: 'Reading is such a powerful way to learn.' });
+  assert.equal(powerful.pos, 'adjective');
+  assert.equal(powerful.unavailable, false);
+  // A guess the dictionary agrees with still chooses the sense.
+  const address = await lookupInContext({ term: 'address', sentence: 'Please write your address here.' });
+  assert.equal(address.pos, 'noun');
+  assert.equal(address.definitions[0].text, 'The place where someone lives.');
+
+  // With no service in reach the answer says so, and it is not kept, so a later try can succeed.
+  online = false;
+  const offline = await lookupInContext({ term: 'meticulous', sentence: 'A meticulous review.' });
+  assert.equal(offline.unavailable, true);
+  assert.deepEqual(offline.definitions, []);
+  online = true;
+  assert.equal((await lookupInContext({ term: 'meticulous', sentence: 'A meticulous review.' })).unavailable, false);
+});
