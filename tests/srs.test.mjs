@@ -5,8 +5,11 @@ import {
   buildQueue,
   countToday,
   describeInterval,
+  isCheckDue,
   isDue,
   isNew,
+  knownChecks,
+  knownFields,
   normalizeDate,
   normalizeEase,
   normalizeInterval,
@@ -112,4 +115,40 @@ test('interval labels', () => {
   assert.equal(describeInterval(8), '8 days');
   assert.equal(describeInterval(20), '3 wk');
   assert.equal(describeInterval(90), '3 mo');
+});
+
+test('a word marked as known gets a check date, and comes back for a check when that day has come', () => {
+  assert.deepEqual(knownFields(TODAY), { status: 'known', due: '2027-02-25' });
+  assert.ok(!isCheckDue(fresh({ status: 'known', due: '2027-02-25' }), TODAY));
+  assert.ok(isCheckDue(fresh({ status: 'known', due: TODAY }), TODAY));
+  assert.ok(isCheckDue(fresh({ status: 'known', due: '' }), TODAY), 'known words from before the checks have no date');
+  assert.ok(!isCheckDue(fresh({ status: 'learning', due: TODAY }), TODAY));
+  assert.ok(!isDue(fresh({ status: 'known', due: TODAY }), TODAY), 'a check is not an ordinary review, so the badge does not count it');
+});
+
+test('only a few known words are checked each day, the longest waiting first', () => {
+  const entries = [
+    fresh({ key: 'later', row: 2, status: 'known', due: '2027-01-01' }),
+    fresh({ key: 'b', row: 3, status: 'known', due: '2026-11-20' }),
+    fresh({ key: 'a', row: 4, status: 'known', due: '' }),
+    fresh({ key: 'c', row: 5, status: 'known', due: '2026-11-25' }),
+    fresh({ key: 'd', row: 6, status: 'known', due: TODAY }),
+    fresh({ key: 'learning', row: 7, status: 'learning', due: TODAY }),
+  ];
+  assert.deepEqual(knownChecks(entries, { today: TODAY }).map((e) => e.key), ['a', 'b', 'c']);
+  assert.deepEqual(knownChecks(entries, { today: TODAY, limit: 1 }).map((e) => e.key), ['a']);
+  assert.deepEqual(knownChecks(entries, { today: TODAY, limit: 0 }), []);
+  assert.deepEqual(knownChecks(entries, { today: TODAY, limit: -2 }), [], 'after more checks than the limit, as when the limit was lowered');
+});
+
+test('a check keeps the word known after Good or Easy, and brings it back to the reviews after Again or Hard', () => {
+  const known = fresh({ status: 'known', due: TODAY, interval: 30, ease: 2.5 });
+  assert.deepEqual(schedule(known, 'good', TODAY), { status: 'known', due: '2027-05-26' });
+  assert.deepEqual(schedule(known, 'easy', TODAY), { status: 'known', due: '2027-11-27' });
+  assert.deepEqual(schedule(known, 'again', TODAY), { status: 'learning', due: TODAY, interval: 0, ease: 2.3 });
+  assert.deepEqual(schedule(known, 'hard', TODAY), { status: 'learning', due: '2026-11-28', interval: 1, ease: 2.35 });
+  assert.deepEqual(schedule(fresh({ status: 'known' }), 'again', TODAY), { status: 'learning', due: TODAY, interval: 0, ease: 2.3 }, 'a known word that was never reviewed');
+  assert.deepEqual(previewIntervals(known), { again: 0, hard: 1, good: 180, easy: 365 });
+  assert.equal(describeInterval(180), '6 mo');
+  assert.equal(describeInterval(365), '1 yr');
 });

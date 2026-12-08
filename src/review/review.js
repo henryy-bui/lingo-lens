@@ -14,7 +14,7 @@ import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { speak } from '../ui/speak.js';
 import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
-import { buildQueue, describeInterval, isNew, previewIntervals, todayStr } from '../shared/srs.js';
+import { KNOWN_CHECKS_PER_DAY, buildQueue, describeInterval, isKnown, isNew, knownChecks, previewIntervals, todayStr } from '../shared/srs.js';
 import { judgeAttempt } from '../shared/speaking.js';
 import { latestClip } from '../shared/clip.js';
 import { createClipPlayer } from '../ui/clip-player.js';
@@ -116,7 +116,10 @@ async function buildSession({ moreNew = 0 } = {}) {
   const limit = focus ? Infinity : (Number(store.settings.newPerDay) || 0) + session.extraNew + moreNew;
   const { due, fresh } = buildQueue(entries, { today: todayStr(), newLimit: limit, newSeenToday: focus ? 0 : log.fresh });
   session.extraNew += moreNew;
-  session.queue = [...due, ...fresh].map((entry) => entry.key);
+  // A few words marked as known come back each day for a quick check (not in a review of one PDF's words).
+  const checks = focus || store.settings.checkKnown === false ? [] : knownChecks(entries, { today: todayStr(), limit: KNOWN_CHECKS_PER_DAY - (log.checked || 0) });
+  session.checks = new Set(checks.map((entry) => entry.key));
+  session.queue = [...due, ...checks, ...fresh].map((entry) => entry.key);
   next();
 }
 
@@ -132,7 +135,7 @@ function next() {
   while (session.queue.length) {
     const key = session.queue.shift();
     const entry = store.byKey.get(key);
-    if (entry && entry.status !== 'known') {
+    if (entry && (entry.status !== 'known' || session.checks?.has(key))) {
       session.current = key;
       session.shown.set(key, (session.shown.get(key) || 0) + 1);
       session.kind = null;
@@ -157,7 +160,7 @@ function renderCard() {
   const asks = session.kind !== 'meaning';
 
   const fresh = isNew(entry);
-  $('card-kind').textContent = fresh ? 'New word' : 'Review';
+  $('card-kind').textContent = fresh ? 'New word' : isKnown(entry) ? 'Still known?' : 'Review';
   $('card-kind').className = `chip${fresh ? ' new' : ''}`;
   $('card-type').textContent = entry.type || '';
   $('card-word').textContent = entry.word;
@@ -524,7 +527,7 @@ async function rate(rating) {
       session.queue.splice(Math.min(AGAIN_GAP, session.queue.length), 0, key);
       requeued = true;
     }
-    session.history.push({ key, previous: result.previous, wasNew: result.wasNew, counted: true, requeued });
+    session.history.push({ key, previous: result.previous, wasNew: result.wasNew, wasCheck: result.wasCheck, counted: true, requeued });
     session.done += 1;
     if (result.wasNew) session.fresh += 1;
     next();
@@ -558,7 +561,7 @@ async function undo() {
   if (!last || session.busy) return;
   session.busy = true;
   try {
-    await send('RESTORE_REVIEW', { key: last.key, previous: last.previous, wasNew: last.wasNew, counted: last.counted });
+    await send('RESTORE_REVIEW', { key: last.key, previous: last.previous, wasNew: last.wasNew, wasCheck: last.wasCheck, counted: last.counted });
     session.history.pop();
     if (last.requeued) {
       const index = session.queue.indexOf(last.key);

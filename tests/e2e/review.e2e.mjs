@@ -1,6 +1,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SAMPLE_WORDS, seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
+import { SAMPLE_WORDS, patchWord, readWords, seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
 import { pickKind } from '../../src/shared/practice.js';
 
 /** A due word whose first card in a session is of the given kind. The kind depends on the due date. */
@@ -40,14 +40,37 @@ describe('Review page', { skip: skipReason }, () => {
     await page.waitFor(`!document.querySelector('#card').hidden`);
     assert.equal(await page.eval(`document.querySelector('#card-word').textContent`), 'vocabulary');
     assert.equal(await page.eval(`document.querySelector('#card-ipa').textContent.trim()`), '/vəˈkæbjələri/');
-    assert.equal(await page.eval(`document.querySelector('#progress').textContent`), '3 words left');
+    assert.equal(await page.eval(`document.querySelector('#progress').textContent`), '4 words left', 'one due word, one known word to check and two new words');
 
     await page.key(' ', { code: 'Space', text: ' ' });
     await page.waitFor(`!document.querySelector('#answer').hidden`);
     assert.equal(await page.eval(`document.querySelector('#card-meaning').textContent`), 'the words a person knows');
     await page.key('3', { code: 'Digit3', text: '3' });
+
+    // A word marked as known comes back for a check, and stays known after "Good".
+    await page.waitFor(`document.querySelector('#card-word').textContent === 'context'`);
+    assert.equal(await page.eval(`document.querySelector('#card-kind').textContent`), 'Still known?');
+    await page.key(' ', { code: 'Space', text: ' ' });
+    await page.waitFor(`!document.querySelector('#answer').hidden`);
+    assert.match(await page.eval(`document.querySelector('.rate[data-rating="good"]').textContent`), /6 mo/);
+    await page.key('3', { code: 'Digit3', text: '3' });
     await page.waitFor(`document.querySelector('#card-word').textContent === 'remember'`);
+    const context = (await readWords(page)).entries.find((entry) => entry.key === 'context');
+    assert.equal(context.status, 'known');
+    assert.ok(context.due > new Date().toISOString().slice(0, 10), 'the next check has a date');
+    assert.equal((await page.eval(`chrome.storage.local.get('reviewLog')`)).reviewLog.checked, 1);
     assert.deepEqual(page.errors(), []);
+    await page.close();
+  });
+
+  test('known words are not checked when the setting is off', async () => {
+    const page = await session.page('src/review/review.html');
+    await patchWord(page, 'context', { due: '' });
+    await setSettings(page, { checkKnown: false });
+    await page.reload();
+    await page.waitFor(`!document.querySelector('#card').hidden`);
+    assert.equal(await page.eval(`document.querySelector('#progress').textContent`), '2 words left');
+    await setSettings(page, { checkKnown: true });
     await page.close();
   });
 
@@ -141,9 +164,6 @@ describe('Review page', { skip: skipReason }, () => {
     await page.waitFor(`document.querySelector('#answer-form').hidden && !document.querySelector('#show').hidden`);
     assert.equal(await page.eval(`document.querySelector('#card-word').textContent`), 'vocabulary');
     await page.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.reviewCards === 'flashcards')`);
-    await page.close();
-  });
-});
 
     // The end of the review shows the streak and the daily goal.
     await page.key(' ', { code: 'Space', text: ' ' });
@@ -152,3 +172,6 @@ describe('Review page', { skip: skipReason }, () => {
     const line = await page.waitFor(`document.querySelector('.goal-line')?.textContent`);
     assert.match(line, /^Day streak: \d+ days?\. (Today|Daily goal reached): \d+ of 20 answers\.$/);
     if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/review-finished.png`);
+    await page.close();
+  });
+});

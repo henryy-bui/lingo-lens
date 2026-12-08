@@ -2,7 +2,7 @@
  * Messages from the review page: an answer, a status change, undo and today's counts.
  */
 import { REVIEW_FIELDS, queueReviewUpdate } from '../../lib/vocabulary.js';
-import { isNew, schedule, todayStr } from '../../shared/srs.js';
+import { isKnown, isNew, knownFields, schedule, todayStr } from '../../shared/srs.js';
 import { bumpReviewLog, getReviewLog, syncSoon } from '../sync.js';
 import { findCachedEntry } from './words.js';
 
@@ -13,32 +13,32 @@ export const reviewHandlers = {
     const entry = await findCachedEntry(key);
     const previous = pickReviewFields(entry);
     const wasNew = isNew(entry);
+    const wasCheck = isKnown(entry); // a known word, checked to see whether it is still known
     const fields = schedule(entry, rating, todayStr());
     await queueReviewUpdate(key, fields);
-    await bumpReviewLog({ fresh: wasNew ? 1 : 0, reviewed: 1 });
+    await bumpReviewLog({ fresh: wasNew ? 1 : 0, reviewed: 1, checked: wasCheck ? 1 : 0 });
     syncSoon();
-    return { fields, previous, wasNew };
+    return { fields, previous, wasNew, wasCheck };
   },
 
   async SET_STATUS({ key, status }) {
     const entry = await findCachedEntry(key);
     const previous = pickReviewFields(entry);
-    const fields = status === 'known' ? { status: 'known' } : { status: 'learning', due: entry.due || todayStr(), interval: entry.interval ?? 0 };
+    const fields = status === 'known' ? knownFields(todayStr()) : { status: 'learning', due: entry.due || todayStr(), interval: entry.interval ?? 0 };
     await queueReviewUpdate(key, fields);
     syncSoon(1500);
     return { fields, previous };
   },
 
   /** Undo: puts back the review fields a word had before the last answer. */
-  async RESTORE_REVIEW({ key, previous, wasNew, counted = true }) {
+  async RESTORE_REVIEW({ key, previous, wasNew, wasCheck = false, counted = true }) {
     await findCachedEntry(key);
     await queueReviewUpdate(key, previous || {});
-    if (counted) await bumpReviewLog({ fresh: wasNew ? -1 : 0, reviewed: -1 });
+    if (counted) await bumpReviewLog({ fresh: wasNew ? -1 : 0, reviewed: -1, checked: wasCheck ? -1 : 0 });
     syncSoon();
     return {};
   },
 
-  async GET_REVIEW_LOG() {
   /**
    * Practice that does not change the review schedule (a sentence translated, a line of a video
    * typed or said, a story read): it counts for the streak and the daily goal.
@@ -48,6 +48,7 @@ export const reviewHandlers = {
     return {};
   },
 
+  async GET_REVIEW_LOG() {
     return getReviewLog();
   },
 };

@@ -68,8 +68,48 @@ export function isDue(entry, today = todayStr()) {
   return !entry.due || entry.due <= today;
 }
 
+/*
+ * Words marked as known come back for a quick check now and then, so a word marked by mistake, or
+ * forgotten since, is not lost for good. A known word has no review interval: its due date is the
+ * day of its next check.
+ */
+export const KNOWN_CHECK_DAYS = 90; // the first check after a word is marked as known
+export const KNOWN_CHECKS_PER_DAY = 3;
+const CHECK_INTERVALS = Object.freeze({ again: 0, hard: 1, good: 180, easy: 365 });
+
+/** A known word is ready for a check when its check date has come. Known words from before the checks have no date. */
+export function isCheckDue(entry, today = todayStr()) {
+  return isKnown(entry) && (!entry.due || entry.due <= today);
+}
+
+/** The known words to check today: the longest waiting first, up to `limit`. */
+export function knownChecks(entries, { today = todayStr(), limit = KNOWN_CHECKS_PER_DAY } = {}) {
+  if (limit <= 0) return [];
+  return (entries || [])
+    .filter((e) => isCheckDue(e, today))
+    .sort((a, b) => (a.due || '').localeCompare(b.due || '') || a.row - b.row)
+    .slice(0, limit);
+}
+
+/** The review fields for a word that was marked as known today. */
+export function knownFields(today = todayStr()) {
+  return { status: 'known', due: addDays(today, KNOWN_CHECK_DAYS) };
+}
+
+/**
+ * After a check: "Good" and "Easy" keep the word known and set the next check in six months or a
+ * year. "Again" and "Hard" bring it back into the daily reviews.
+ */
+function checkKnown(entry, rating, today) {
+  const days = CHECK_INTERVALS[rating];
+  if (rating === 'good' || rating === 'easy') return { status: 'known', due: addDays(today, days) };
+  const ease = clamp((entry.ease ?? DEFAULT_EASE) - (rating === 'again' ? 0.2 : 0.15), MIN_EASE, MAX_EASE);
+  return { status: 'learning', due: addDays(today, days), interval: days, ease: round2(ease) };
+}
+
 /** Days until the next review for each answer, without changing anything. */
 export function previewIntervals(entry) {
+  if (isKnown(entry)) return { ...CHECK_INTERVALS };
   const out = {};
   for (const rating of RATINGS) out[rating] = nextState(entry, rating).interval;
   return out;
@@ -107,6 +147,7 @@ function nextState(entry, rating) {
 /** Returns the review fields to store after the learner answers a card. */
 export function schedule(entry, rating, today = todayStr()) {
   if (!RATINGS.includes(rating)) throw new Error(`Unknown rating "${rating}".`);
+  if (isKnown(entry)) return checkKnown(entry, rating, today);
   const { interval, ease } = nextState(entry, rating);
   return { status: 'learning', due: addDays(today, interval), interval, ease };
 }
