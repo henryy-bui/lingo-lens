@@ -27,7 +27,8 @@
 
 .details { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 14px; border-top: 1px solid var(--line); }
 .details p { margin: 0; }
-.detail-meaning { padding-top: 10px; font-size: 16px; overflow-wrap: anywhere; }
+.detail-meaning { display: flex; align-items: center; gap: 4px; padding-top: 10px; font-size: 16px; overflow-wrap: anywhere; }
+.detail-meaning .listen { flex: none; }
 .detail-ipa { margin-right: 8px; color: var(--muted); }
 .detail-label { color: var(--muted); font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
 .detail-list { display: flex; flex-direction: column; gap: 5px; margin: 4px 0 0; padding: 0; list-style: none; }

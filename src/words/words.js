@@ -10,7 +10,7 @@ import '../ui/report-errors.js';
 import '../shared/common.js';
 import '../shared/cefr-data.js';
 import '../shared/levels.js';
-import { h, send } from '../ui/dom.js';
+import { h, icon, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { speak } from '../ui/speak.js';
 import { resultMessage } from '../ui/save-form.js';
@@ -18,6 +18,7 @@ import { todayStr } from '../shared/srs.js';
 import { PAGE_SIZE, dueText, listWords, statusOf } from '../shared/words-list.js';
 
 const $ = (id) => document.getElementById(id);
+const SPEAKER_ICON = 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'; // the same speaker as on the save form
 const STATUS_TEXT = { new: 'Not started', learning: 'Learning', known: 'Known' };
 const levelOf = (word) => globalThis.LVLevels.levelOf(word);
 
@@ -103,7 +104,7 @@ function details(entry, today) {
       'p',
       { class: 'detail-meaning' },
       entry.ipa ? h('span', { class: 'detail-ipa' }, entry.ipa) : null,
-      h('button', { class: 'link', type: 'button', onclick: () => speak(entry.word).catch((err) => toast(err.message, 'problem')) }, 'Listen')
+      h('button', { class: 'icon-btn listen', type: 'button', title: 'Listen to the word', 'aria-label': `Listen to ${entry.word}`, onclick: () => speak(entry.word).catch((err) => toast(err.message, 'problem')) }, icon(SPEAKER_ICON, 18))
     )
   );
   if (view.mode === 'edit') out.append(editForm(entry));

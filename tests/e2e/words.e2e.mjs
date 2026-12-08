@@ -56,6 +56,8 @@ describe('My words page', { skip: skipReason }, () => {
     await open('vocabulary');
     await page.waitFor(`!!document.querySelector('.details')`);
     assert.match(await page.eval(`document.querySelector('.details').innerText`), /\/vəˈkæbjələri\/[\s\S]*the words a person knows[\s\S]*youtube\.com\/watch[\s\S]*Saved on 2026-11-20\. Due today\./);
+    assert.equal(await page.eval(`document.querySelector('.details .listen').getAttribute('aria-label')`), 'Listen to vocabulary', 'a speaker button reads the word aloud');
+    assert.ok(await page.eval(`!!document.querySelector('.details .listen svg') && document.querySelector('.details .listen').textContent === ''`));
     await press('Mark as known');
     await page.waitFor(`document.querySelector('.word-item.open .tag')?.textContent === 'Known'`);
     const known = (await readWords(page)).entries.find((entry) => entry.key === 'vocabulary');
