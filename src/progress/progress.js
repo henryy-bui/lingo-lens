@@ -9,7 +9,7 @@ import '../shared/vocab-cache.js';
 import '../shared/cefr-data.js';
 import '../shared/levels.js';
 import { h, send } from '../ui/dom.js';
-import { todayStr } from '../shared/srs.js';
+import { countToday, todayStr } from '../shared/srs.js';
 import { activeDays, forecast, reviewsPerDay, statusCounts, streaks, topSources, wordsByLevel, wordsPerWeek, LEVEL_ORDER } from '../shared/progress.js';
 
 const $ = (id) => document.getElementById(id);
@@ -105,7 +105,7 @@ const REVIEWS = { one: 'review', many: 'reviews' };
 /* ---------- the page ---------- */
 
 async function render() {
-  const [vocab, { reviewHistory = {} }, { settings }] = await Promise.all([globalThis.LVVocab.read(), chrome.storage.local.get('reviewHistory'), chrome.storage.sync.get('settings')]);
+  const [vocab, { reviewHistory = {}, reviewLog }, { settings }] = await Promise.all([globalThis.LVVocab.read(), chrome.storage.local.get(['reviewHistory', 'reviewLog']), chrome.storage.sync.get('settings')]);
   const entries = vocab?.entries || [];
   const today = todayStr();
 
@@ -125,9 +125,11 @@ async function render() {
   $('week-reviews').textContent = lastWeek.toLocaleString();
   $('week-note').textContent = `${previousWeek.toLocaleString()} in the 7 days before`;
   const upcoming = forecast(entries, today, 7);
-  const newPerDay = Number(settings?.newPerDay) || 15;
+  // The same numbers as the popup and the toolbar: new words already started today are not counted again.
+  const current = { ...globalThis.LV.DEFAULT_SETTINGS, ...(settings || {}) };
+  const newLeft = countToday(entries, { today, newLimit: Number(current.newPerDay) || 0, newSeenToday: reviewLog?.date === today ? reviewLog.fresh : 0 }).fresh;
   $('due-today').textContent = upcoming[0].count.toLocaleString();
-  $('due-note').textContent = counts.fresh ? `Plus up to ${Math.min(newPerDay, counts.fresh)} new words` : 'No new words waiting';
+  $('due-note').textContent = newLeft ? `Plus ${plural(newLeft, 'new word')}` : counts.fresh ? 'No more new words today' : 'No new words waiting';
 
   // Words saved per week
   const weeks = wordsPerWeek(entries, today, 12);

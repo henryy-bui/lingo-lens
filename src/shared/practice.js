@@ -35,14 +35,18 @@ export function findGap(text, entry) {
   return { before: text.slice(0, match.start), answer: text.slice(match.start, match.end), after: text.slice(match.end) };
 }
 
-/** The newest example that contains the word, split around it, or null. */
-export function gapExample(entry) {
-  const examples = (entry?.examplesText || []).slice().reverse();
-  for (const text of examples) {
-    const gap = findGap(text, entry);
-    if (gap) return gap;
-  }
-  return null;
+/**
+ * An example that contains the word, split around it, or null. The newest one comes first, and
+ * `turn` moves on to the older ones, so a word with several examples does not always show the same sentence.
+ */
+export function gapExample(entry, turn = 0) {
+  const gaps = (entry?.examplesText || []).slice().reverse().map((text) => findGap(text, entry)).filter(Boolean);
+  return gaps.length ? gaps[Math.abs(Math.trunc(turn) || 0) % gaps.length] : null;
+}
+
+/** Which example a gap card shows this time: it changes with the review date and with each time the word is shown. */
+export function gapTurn(entry, seed = 0) {
+  return hash(`${entry?.key}|${entry?.due || ''}|gap`) + seed;
 }
 
 /** The meaning with the word itself hidden, so the question does not give the answer away. */

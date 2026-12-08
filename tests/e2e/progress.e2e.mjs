@@ -26,7 +26,7 @@ describe('Progress page', { skip: skipReason }, () => {
     assert.match(tiles[0], /^Day streak \| 3 days \| Best: 3 days$/);
     assert.match(tiles[1], /^Words saved \| 5 \| 2 learning, 1 known, 2 new$/);
     assert.match(tiles[2], /^Reviews in the last 7 days \| 19 \| 3 in the 7 days before$/);
-    assert.match(tiles[3], /^Due today \| 1 \| Plus up to 2 new words$/);
+    assert.match(tiles[3], /^Due today \| 1 \| Plus 2 new words$/);
   });
 
   test('the charts and their tables show the numbers', async () => {

@@ -18,7 +18,7 @@ import { KNOWN_CHECKS_PER_DAY, buildQueue, describeInterval, isKnown, isNew, kno
 import { judgeAttempt } from '../shared/speaking.js';
 import { latestClip } from '../shared/clip.js';
 import { createClipPlayer } from '../ui/clip-player.js';
-import { SUGGESTED_RATING, checkAnswer, gapExample, letterHint, maskWord, pickKind } from '../shared/practice.js';
+import { SUGGESTED_RATING, checkAnswer, gapExample, gapTurn, letterHint, maskWord, pickKind } from '../shared/practice.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
@@ -233,7 +233,7 @@ const PROMPTS = {
 function renderQuestion(entry) {
   const kind = session.kind;
   const asks = kind !== 'meaning';
-  session.gap = kind === 'gap' ? gapExample(entry) : null;
+  session.gap = kind === 'gap' ? gapExample(entry, gapTurn(entry, session.shown.get(entry.key) || 0)) : null;
   session.hinted = false;
   const text = $('question-text');
   text.className = 'question-text';
@@ -498,9 +498,6 @@ function renderFinished() {
       h('div', null, h('strong', null, tomorrow), h('span', null, 'due tomorrow'))
     )
   );
-}
-
-/* ---------- answering ---------- */
   showGoal();
 }
 
@@ -514,6 +511,9 @@ async function showGoal() {
   } catch {
     /* the numbers above are enough without it */
   }
+}
+
+/* ---------- answering ---------- */
 
 async function rate(rating) {
   if (!session.current || !session.revealed || session.busy) return;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { availableKinds, checkAnswer, findGap, gapExample, letterHint, maskWord, pickKind } from '../src/shared/practice.js';
+import { availableKinds, checkAnswer, findGap, gapExample, gapTurn, letterHint, maskWord, pickKind } from '../src/shared/practice.js';
 
 const learning = (fields) => ({ key: 'run', word: 'run', type: 'verb', status: 'learning', due: '2026-12-02', interval: 3, ease: 2.5, ...fields });
 
@@ -47,4 +47,12 @@ test('the hint shows the first letter and the length of each word', () => {
   assert.equal(letterHint('profound'), 'p _ _ _ _ _ _ _');
   assert.equal(letterHint("take into account"), 't _ _ _   i _ _ _   a _ _ _ _ _ _');
   assert.equal(letterHint("don't"), "d _ _ ' _");
+});
+
+test('a gap card moves through the examples of a word, newest first', () => {
+  const entry = { key: 'run', word: 'run', examplesText: ['I run every day.', 'No match here.', 'She runs fast.', 'They ran home.'] };
+  assert.deepEqual([0, 1, 2, 3].map((turn) => gapExample(entry, turn).answer), ['ran', 'runs', 'run', 'ran']);
+  assert.equal(gapExample({ key: 'x', word: 'x', examplesText: ['nothing'] }, 5), null);
+  assert.equal(gapTurn(entry, 1) - gapTurn(entry, 0), 1, 'each time the word is shown, the next example is used');
+  assert.notEqual(gapTurn({ ...entry, due: '2026-12-01' }), gapTurn({ ...entry, due: '2026-12-09' }), 'and it changes from one review to the next');
 });
