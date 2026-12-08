@@ -24,7 +24,7 @@ import { h, send } from '../ui/dom.js';
 import { createAiSettings } from '../ui/ai-settings.js';
 import { createPastePanel } from '../ui/claude-paste.js';
 import { createVocabStore } from '../ui/vocab-store.js';
-import { speak } from '../ui/save-form.js';
+import { speak } from '../ui/speak.js';
 import { todayStr } from '../shared/srs.js';
 import { firstLetters } from '../shared/line-practice.js';
 import {

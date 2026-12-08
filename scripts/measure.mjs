@@ -39,7 +39,7 @@ export function packageSize() {
 /** The scripts each kind of page loads before it does anything, from the manifest and the background worker. */
 export function pageScripts() {
   const manifest = JSON.parse(read('manifest.json'));
-  const background = read('src/background.js');
+  const background = read('src/background/pages.js');
   const listed = (name) => {
     const found = background.match(new RegExp(`${name}[^\\[]*\\[([^\\]]*)\\]`));
     return found ? [...found[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];

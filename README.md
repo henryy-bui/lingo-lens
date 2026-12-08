@@ -380,7 +380,10 @@ The LingoLens button in the player controls (next to the settings icon) shows or
 ```
 manifest.json               Extension manifest (MV3)
 src/config.js               Your Google OAuth client ID (Web application type)
-src/background.js           Service worker: Google sign in, Sheets calls, message routing
+src/background.js           Service worker: what runs at start, the events it listens to and message routing
+src/background/             The worker's features, one file each: registered scripts and pages, the review badge
+                            and syncing, lookups that can be stopped, pronunciation and the error log
+src/background/handlers/    The answer to each message, grouped by feature (account, words, review, data, AI, pages)
 src/lib/auth.js             chrome.identity tokens and an authenticated fetch for Google APIs
 src/lib/sheets.js           Thin Google Sheets API v4 client and A1 helpers
 src/lib/vocabulary.js       Vocabulary rules: header detection, add or update a row, local cache, syncing
@@ -394,6 +397,7 @@ src/lib/ai-story.js         Bilingual stories written by Claude, added to the li
 src/ui/claude-paste.js      Ask Claude in your own chat: the copy and paste steps shared by both AI pages
 src/offscreen/              Hidden page that plays the online pronunciation
 src/content/youtube.js      Subtitle bar and save form inside the YouTube player
+src/content/video-shared.js What the YouTube and Udemy subtitle bars share: words, marks and loading the shared panels
 src/content/overlay-styles.js  Styles for the overlay (inside a shadow root)
 src/content/youtube.css     Positions the overlay and hides YouTube's own subtitles
 src/content/yt-page-hook.js Runs in the YouTube page and passes the player's subtitle file to LingoLens
@@ -406,7 +410,8 @@ src/ui/dom-text.js          Maps a selection on a page to the text of its paragr
 src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picking, highlights, search,
                             thumbnails, contents, the Words panel, page colours and recent PDFs)
 src/sidepanel/              Side panel opened by the "Save to LingoLens" right click menu
-src/ui/save-form.js         Save form shared by the reader and the side panel
+src/ui/save-form.js         Save form shared by websites, YouTube, Udemy, the reader, stories and the side panel
+src/ui/speak.js             Reads a word or a sentence aloud
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
 src/ui/ai-settings.js       The AI settings window (service, key, model and AWS region) shared by the AI features
 src/popup/                  Sign in, sheet connection, review summary, sync status, PDF shortcuts and settings

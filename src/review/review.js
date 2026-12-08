@@ -11,7 +11,7 @@ import '../ui/report-errors.js';
 import '../shared/common.js';
 import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
-import { speak } from '../ui/save-form.js';
+import { speak } from '../ui/speak.js';
 import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
 import { buildQueue, describeInterval, isNew, previewIntervals, todayStr } from '../shared/srs.js';
 import { judgeAttempt } from '../shared/speaking.js';

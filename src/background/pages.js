@@ -1,0 +1,186 @@
+/*
+ * Where LingoLens runs and what it opens: the right click menu, the scripts registered for websites
+ * and Udemy, the rules that send PDF links to the reader, the side panel and LingoLens's own pages.
+ */
+import { CLIP_RULE_ID, clipRefererRule } from '../shared/clip.js';
+import { logError } from './log.js';
+
+const READER_PAGE = 'src/reader/reader.html';
+const PDF_URL_PATTERNS = ['*://*/*.pdf', '*://*/*.pdf?*', '*://*/*.PDF', '*://*/*.PDF?*', 'file:///*.pdf', 'file:///*.PDF'];
+
+export const readerUrl = (file) => chrome.runtime.getURL(READER_PAGE) + (file ? `?file=${encodeURIComponent(file)}` : '');
+
+export function setupContextMenus() {
+  chrome.contextMenus.removeAll(() => {
+    const ignoreErrors = () => void chrome.runtime.lastError;
+    chrome.contextMenus.create({ id: 'lv-save-selection', title: 'Save "%s" to LingoLens', contexts: ['selection'] }, ignoreErrors);
+    chrome.contextMenus.create(
+      { id: 'lv-open-pdf-link', title: 'Open PDF in LingoLens Reader', contexts: ['link'], targetUrlPatterns: PDF_URL_PATTERNS },
+      ignoreErrors
+    );
+    chrome.contextMenus.create(
+      { id: 'lv-open-pdf-page', title: 'Open this PDF in LingoLens Reader', contexts: ['page', 'frame'], documentUrlPatterns: PDF_URL_PATTERNS },
+      ignoreErrors
+    );
+  });
+}
+
+/* ---------- saving from any website ---------- */
+
+// Named before the extension became LingoLens. Chrome keeps this registration, so a new id would add the script twice.
+const WEB_SCRIPT_ID = 'vocabtube-web';
+const WEB_SCRIPT_FILES = ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/content/web.js'];
+export const ALL_SITES = ['<all_urls>'];
+const RESTRICTED_HOSTS = new Set(['chromewebstore.google.com', 'chrome.google.com']);
+
+/** Registers the website script when the Save button or highlighting is on and access was granted. */
+export async function syncWebScript() {
+  try {
+    const { settings } = await chrome.storage.sync.get('settings');
+    const wanted = !!(settings?.webButton || settings?.webHighlight) && (await chrome.permissions.contains({ origins: ALL_SITES }));
+    const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [WEB_SCRIPT_ID] });
+    if (wanted && registered.length === 0) {
+      await chrome.scripting.registerContentScripts([
+        { id: WEB_SCRIPT_ID, matches: ['http://*/*', 'https://*/*', 'file:///*'], js: WEB_SCRIPT_FILES, runAt: 'document_idle', persistAcrossSessions: true },
+      ]);
+    } else if (!wanted && registered.length > 0) {
+      await chrome.scripting.unregisterContentScripts({ ids: [WEB_SCRIPT_ID] });
+    }
+  } catch (err) {
+    logError('website script', err);
+  }
+}
+
+export function canRunOn(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return ['http:', 'https:', 'file:'].includes(protocol) && !RESTRICTED_HOSTS.has(hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Opens the save form on the page itself. activeTab (granted by the click or shortcut) allows the injection. */
+export async function openFormInPage(tabId, frameId = 0, selectionText = '') {
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: WEB_SCRIPT_FILES });
+  const res = await chrome.tabs.sendMessage(tabId, { type: 'LV_OPEN_SELECTION', selectionText }, { frameId });
+  if (!res?.ok) throw new Error(res?.error || 'Could not open the form on this page.');
+}
+
+/* ---------- Udemy ---------- */
+
+// Udemy for Business uses company.udemy.com, so every subdomain is included.
+export const UDEMY_MATCHES = ['https://*.udemy.com/*'];
+const UDEMY_SCRIPTS = [
+  { id: 'lingolens-udemy-hook', matches: UDEMY_MATCHES, js: ['src/content/udemy-hook.js'], runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true },
+  {
+    id: 'lingolens-udemy',
+    matches: UDEMY_MATCHES,
+    js: ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/video-shared.js', 'src/content/udemy.js'],
+    runAt: 'document_idle',
+    persistAcrossSessions: true,
+  },
+];
+
+/** Registers the Udemy scripts while the setting is on and access to udemy.com was granted. */
+export async function syncUdemyScripts() {
+  try {
+    const { settings } = await chrome.storage.sync.get('settings');
+    const wanted = !!settings?.udemy && (await chrome.permissions.contains({ origins: UDEMY_MATCHES }));
+    const ids = UDEMY_SCRIPTS.map((script) => script.id);
+    const registered = await chrome.scripting.getRegisteredContentScripts({ ids });
+    if (wanted && registered.length !== ids.length) {
+      if (registered.length) await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
+      await chrome.scripting.registerContentScripts(UDEMY_SCRIPTS);
+    } else if (!wanted && registered.length) {
+      await chrome.scripting.unregisterContentScripts({ ids: registered.map((script) => script.id) });
+    }
+  } catch (err) {
+    logError('Udemy scripts', err);
+  }
+}
+
+/* ---------- opening PDF links in the reader ---------- */
+
+const PDF_RULE_ID = 1;
+// Links that end in .pdf, with or without a query. The reader reads the whole link after ?file=.
+const PDF_LINK_REGEX = '^https?://[^?#]*\\.[pP][dD][fF](\\?[^#]*)?$';
+
+/** Adds or removes the rule that sends PDF links to the reader, to match the setting. */
+export async function syncPdfRule() {
+  try {
+    const { settings } = await chrome.storage.sync.get('settings');
+    const wanted = !!settings?.openPdfInReader && (await chrome.permissions.contains({ origins: ALL_SITES }));
+    const addRules = wanted
+      ? [
+          {
+            id: PDF_RULE_ID,
+            priority: 1,
+            action: { type: 'redirect', redirect: { regexSubstitution: `${chrome.runtime.getURL(READER_PAGE)}?file=\\0` } },
+            condition: { regexFilter: PDF_LINK_REGEX, resourceTypes: ['main_frame'] },
+          },
+        ]
+      : [];
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [PDF_RULE_ID], addRules });
+  } catch (err) {
+    logError('PDF link rule', err);
+  }
+}
+
+/**
+ * Lets the review card play the YouTube clip. Without a Referer, YouTube shows "Error 153", and
+ * Chrome sends none from an extension page, so this rule adds one (see clip.js).
+ */
+export async function syncClipRule() {
+  try {
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [CLIP_RULE_ID], addRules: [clipRefererRule(chrome.runtime.id)] });
+  } catch (err) {
+    logError('Clip rule', err);
+  }
+}
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Opens a PDF in Chrome's own viewer. When PDF links open in the reader, a rule for this session
+ * lets this one link through, so the learner's choice is kept until Chrome restarts.
+ */
+export async function openInChromeViewer(url, openerTabId) {
+  const rules = await chrome.declarativeNetRequest.getSessionRules();
+  const regexFilter = `^${escapeRegex(url.split('#')[0])}$`;
+  if (!rules.some((rule) => rule.condition.regexFilter === regexFilter)) {
+    const oldest = rules.length >= 50 ? [rules[0].id] : [];
+    const id = Math.max(1, ...rules.map((rule) => rule.id)) + 1;
+    await chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: oldest,
+      addRules: [{ id, priority: 2, action: { type: 'allow' }, condition: { regexFilter, resourceTypes: ['main_frame'] } }],
+    });
+  }
+  let index;
+  if (openerTabId != null) index = (await chrome.tabs.get(openerTabId).catch(() => null))?.index;
+  await chrome.tabs.create({ url, index: index != null ? index + 1 : undefined, openerTabId: openerTabId ?? undefined });
+}
+
+export function openSidePanel(tab, selectionText, pageUrl) {
+  // sidePanel.open must run straight away, while Chrome still treats this as a user action.
+  if (tab?.id != null && tab.id >= 0) chrome.sidePanel.open({ tabId: tab.id }).catch(() => {});
+  else if (tab?.windowId != null) chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+  chrome.storage.session.set({ pendingSelection: { text: selectionText || '', pageUrl: pageUrl || '', at: Date.now() } });
+}
+
+const EXTENSION_PAGES = { review: 'src/review/review.html', sentences: 'src/sentences/sentences.html', stories: 'src/stories/stories.html', progress: 'src/progress/progress.html', help: 'src/help/help.html', welcome: 'src/welcome/welcome.html' };
+
+export async function openExtensionPage(page) {
+  const path = EXTENSION_PAGES[page];
+  if (!path) throw new Error('This page does not exist.');
+  const url = chrome.runtime.getURL(path);
+  // getContexts finds our own pages without the "tabs" permission.
+  const [existing] = (await chrome.runtime.getContexts?.({ contextTypes: ['TAB'], documentUrls: [url] }).catch(() => [])) || [];
+  if (existing?.tabId >= 0) {
+    await chrome.tabs.update(existing.tabId, { active: true });
+    if (existing.windowId >= 0) await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
+  } else {
+    await chrome.tabs.create({ url });
+  }
+  return {};
+}

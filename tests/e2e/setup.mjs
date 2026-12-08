@@ -32,10 +32,10 @@ export function extensionCopy({ anthropicOrigin = '' } = {}) {
   manifest.host_permissions = [...new Set([...(manifest.host_permissions || []), '<all_urls>'])];
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   // Let the Udemy scripts run on the local test server too.
-  const background = join(dir, 'src', 'background.js');
+  const background = join(dir, 'src', 'background', 'pages.js');
   const code = readFileSync(background, 'utf8');
   const udemy = "const UDEMY_MATCHES = ['https://*.udemy.com/*'];";
-  if (!code.includes(udemy)) throw new Error('UDEMY_MATCHES was not found in background.js');
+  if (!code.includes(udemy)) throw new Error('UDEMY_MATCHES was not found in background/pages.js');
   writeFileSync(background, code.replace(udemy, "const UDEMY_MATCHES = ['https://*.udemy.com/*', 'http://127.0.0.1/*'];"));
   if (anthropicOrigin) {
     const providers = join(dir, 'src', 'shared', 'ai-providers.js');

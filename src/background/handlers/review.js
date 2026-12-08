@@ -1,0 +1,44 @@
+/*
+ * Messages from the review page: an answer, a status change, undo and today's counts.
+ */
+import { REVIEW_FIELDS, queueReviewUpdate } from '../../lib/vocabulary.js';
+import { isNew, schedule, todayStr } from '../../shared/srs.js';
+import { bumpReviewLog, getReviewLog, syncSoon } from '../sync.js';
+import { findCachedEntry } from './words.js';
+
+const pickReviewFields = (entry) => Object.fromEntries(REVIEW_FIELDS.map((field) => [field, entry[field] ?? (field === 'interval' || field === 'ease' ? null : '')]));
+
+export const reviewHandlers = {
+  async REVIEW_ENTRY({ key, rating }) {
+    const entry = await findCachedEntry(key);
+    const previous = pickReviewFields(entry);
+    const wasNew = isNew(entry);
+    const fields = schedule(entry, rating, todayStr());
+    await queueReviewUpdate(key, fields);
+    await bumpReviewLog({ fresh: wasNew ? 1 : 0, reviewed: 1 });
+    syncSoon();
+    return { fields, previous, wasNew };
+  },
+
+  async SET_STATUS({ key, status }) {
+    const entry = await findCachedEntry(key);
+    const previous = pickReviewFields(entry);
+    const fields = status === 'known' ? { status: 'known' } : { status: 'learning', due: entry.due || todayStr(), interval: entry.interval ?? 0 };
+    await queueReviewUpdate(key, fields);
+    syncSoon(1500);
+    return { fields, previous };
+  },
+
+  /** Undo: puts back the review fields a word had before the last answer. */
+  async RESTORE_REVIEW({ key, previous, wasNew, counted = true }) {
+    await findCachedEntry(key);
+    await queueReviewUpdate(key, previous || {});
+    if (counted) await bumpReviewLog({ fresh: wasNew ? -1 : 0, reviewed: -1 });
+    syncSoon();
+    return {};
+  },
+
+  async GET_REVIEW_LOG() {
+    return getReviewLog();
+  },
+};
