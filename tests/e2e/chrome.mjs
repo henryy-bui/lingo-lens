@@ -145,6 +145,10 @@ export async function launch({ extensionPath = '', width = 1280, height = 800, a
         await call('Page.reload');
         await page.waitFor('!window.__lingolensOld && document.readyState === "complete"');
       },
+      /** Makes the page see a computer with a dark (or light) theme. */
+      async prefersDark(on = true) {
+        await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] });
+      },
       async screenshot(file) {
         const { data } = await call('Page.captureScreenshot', { format: 'png' });
         writeFileSync(file, Buffer.from(data, 'base64'));

@@ -374,6 +374,7 @@ els.findWhole.addEventListener('change', () => dispatchFind('entirewordchange'))
 function applyTheme(theme) {
   if (theme === 'light') delete els.root.dataset.theme;
   else els.root.dataset.theme = theme;
+  els.root.dataset.lvTheme = theme === 'dark' ? 'dark' : 'light'; // the save form follows the page colours
   for (const swatch of els.displayMenu.querySelectorAll('[data-theme-choice]')) swatch.setAttribute('aria-checked', String(swatch.dataset.themeChoice === theme));
   writePref('theme', theme);
 }

@@ -1,13 +1,103 @@
 /* Styles for the shared save form (src/ui/save-form.js). Kept compact, as it opens on top of the video. */
 
+/* Colours. Light by default. */
+.sf-card {
+  color-scheme: light;
+  --sf-accent-ink: #1e1b4b;
+  --sf-accent-line: #c7d2fe;
+  --sf-accent-soft: #eef2ff;
+  --sf-accent-soft-2: #e0e7ff;
+  --sf-accent-text: #4f46e5;
+  --sf-accent-text-strong: #4338ca;
+  --sf-bad-ink: #450a0a;
+  --sf-bad-soft: #fee2e2;
+  --sf-bad-text: #7f1d1d;
+  --sf-dot: #9ca3af;
+  --sf-error: #b91c1c;
+  --sf-faint: #6b7280;
+  --sf-hover: #f3f4f6;
+  --sf-line: #e5e7eb;
+  --sf-line-2: #d1d5db;
+  --sf-muted: #4b5563;
+  --sf-note: #f5f3ff;
+  --sf-sunken: #fafafa;
+  --sf-surface: #ffffff;
+  --sf-surface-2: #f9fafb;
+  --sf-text: #111111;
+  --sf-text-2: #374151;
+  --sf-warn-text: #854d0e;
+  --sf-shadow: 0 12px 36px rgba(15, 23, 42, 0.28);
+}
+/*
+ * Dark colours: when the computer uses a dark theme, or when Appearance in the popup says Dark
+ * (the form then carries data-lv-theme). A page with colours of its own, such as the PDF reader,
+ * puts data-lv-theme on its root element and the form follows the page.
+ */
+@media (prefers-color-scheme: dark) {
+  .sf-card:not([data-lv-theme="light"], [data-lv-theme="light"] *) {
+    color-scheme: dark;
+    --sf-accent-ink: #dfe3ff;
+    --sf-accent-line: #4c4f9a;
+    --sf-accent-soft: #2a2d5a;
+    --sf-accent-soft-2: #3a3e7c;
+    --sf-accent-text: #a5b4fc;
+    --sf-accent-text-strong: #c7ceff;
+    --sf-bad-ink: #fecaca;
+    --sf-bad-soft: #4a1d1d;
+    --sf-bad-text: #fca5a5;
+    --sf-dot: #6b7280;
+    --sf-error: #fca5a5;
+    --sf-faint: #9aa3b2;
+    --sf-hover: #2c3245;
+    --sf-line: #343a4d;
+    --sf-line-2: #4a5166;
+    --sf-muted: #a9b1bf;
+    --sf-note: #262345;
+    --sf-sunken: #171a24;
+    --sf-surface: #1e2230;
+    --sf-surface-2: #262b3b;
+    --sf-text: #f1f3f7;
+    --sf-text-2: #d1d5db;
+    --sf-warn-text: #fcd34d;
+    --sf-shadow: 0 0 0 1px #343a4d, 0 12px 36px rgba(0, 0, 0, 0.6);
+  }
+}
+.sf-card[data-lv-theme="dark"], [data-lv-theme="dark"] .sf-card:not([data-lv-theme="light"]) {
+  color-scheme: dark;
+  --sf-accent-ink: #dfe3ff;
+  --sf-accent-line: #4c4f9a;
+  --sf-accent-soft: #2a2d5a;
+  --sf-accent-soft-2: #3a3e7c;
+  --sf-accent-text: #a5b4fc;
+  --sf-accent-text-strong: #c7ceff;
+  --sf-bad-ink: #fecaca;
+  --sf-bad-soft: #4a1d1d;
+  --sf-bad-text: #fca5a5;
+  --sf-dot: #6b7280;
+  --sf-error: #fca5a5;
+  --sf-faint: #9aa3b2;
+  --sf-hover: #2c3245;
+  --sf-line: #343a4d;
+  --sf-line-2: #4a5166;
+  --sf-muted: #a9b1bf;
+  --sf-note: #262345;
+  --sf-sunken: #171a24;
+  --sf-surface: #1e2230;
+  --sf-surface-2: #262b3b;
+  --sf-text: #f1f3f7;
+  --sf-text-2: #d1d5db;
+  --sf-warn-text: #fcd34d;
+  --sf-shadow: 0 0 0 1px #343a4d, 0 12px 36px rgba(0, 0, 0, 0.6);
+}
+
 .sf-card {
   width: 360px;
   max-width: calc(100vw - 24px);
   padding: 10px 12px 12px;
   border-radius: 12px;
-  background: #ffffff;
-  color: #111111;
-  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.28);
+  background: var(--sf-surface);
+  color: var(--sf-text);
+  box-shadow: var(--sf-shadow);
   font-family: Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   font-size: 13.5px;
   line-height: 1.4;
@@ -15,7 +105,7 @@
 }
 .sf-card *, .sf-card *::before, .sf-card *::after { box-sizing: border-box; }
 .sf-card [hidden] { display: none !important; }
-.sf-card.sf-embedded { width: auto; max-width: none; box-shadow: none; border: 1px solid #e5e7eb; }
+.sf-card.sf-embedded { width: auto; max-width: none; box-shadow: none; border: 1px solid var(--sf-line); }
 
 /* Header: listen, the word, its pronunciation, close */
 .sf-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
@@ -28,41 +118,41 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: #374151;
+  color: var(--sf-text-2);
   cursor: pointer;
 }
-.sf-icon-btn:hover { background: #f3f4f6; color: #111111; }
-.sf-speak { color: #4f46e5; }
+.sf-icon-btn:hover { background: var(--sf-hover); color: var(--sf-text); }
+.sf-speak { color: var(--sf-accent-text); }
 /* Under the word, as in a dictionary entry: the listen button, the IPA, and the type of word or phrase at the end. */
 .sf-pron { display: flex; align-items: center; gap: 2px; margin: -2px 0 6px; }
-.sf-phonetic { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #111111; }
+.sf-phonetic { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--sf-text); }
 .sf-phonetic:empty { display: none; }
 
 .sf-input {
   width: 100%;
   padding: 6px 8px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--sf-line-2);
   border-radius: 8px;
   outline: none;
-  background: #ffffff;
-  color: #111111;
+  background: var(--sf-surface);
+  color: var(--sf-text);
   font: inherit;
   resize: vertical;
 }
 .sf-input:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18); }
-.sf-input:disabled { background: #f9fafb; color: #374151; }
+.sf-input:disabled { background: var(--sf-surface-2); color: var(--sf-text-2); }
 .sf-input.sf-word { flex: 1; min-width: 0; padding: 4px 6px; border-color: transparent; font-size: 16px; font-weight: 700; }
-.sf-input.sf-word:hover { border-color: #e5e7eb; }
+.sf-input.sf-word:hover { border-color: var(--sf-line); }
 .sf-input.sf-word:focus { border-color: #4f46e5; }
 textarea.sf-input { display: block; margin-bottom: 6px; }
 
 /* One short status line, with its links */
-.sf-status { margin-bottom: 6px; font-size: 12px; font-weight: 600; color: #374151; }
+.sf-status { margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--sf-text-2); }
 .sf-status:empty { display: none; }
-.sf-status.new { color: #4338ca; }
-.sf-status.exists { color: #854d0e; }
-.sf-status.warn { padding: 6px 8px; border-radius: 8px; background: #fee2e2; color: #450a0a; font-weight: 400; }
-.sf-dot { margin: 0 6px; color: #9ca3af; }
+.sf-status.new { color: var(--sf-accent-text-strong); }
+.sf-status.exists { color: var(--sf-warn-text); }
+.sf-status.warn { padding: 6px 8px; border-radius: 8px; background: var(--sf-bad-soft); color: var(--sf-bad-ink); font-weight: 400; }
+.sf-dot { margin: 0 6px; color: var(--sf-dot); }
 .sf-status .sf-link { font-size: inherit; white-space: nowrap; }
 
 /* Suggestions for the meaning */
@@ -71,10 +161,10 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
 .sf-chip {
   max-width: 100%;
   padding: 2px 9px;
-  border: 1px solid #c7d2fe;
+  border: 1px solid var(--sf-accent-line);
   border-radius: 999px;
-  background: #eef2ff;
-  color: #1e1b4b;
+  background: var(--sf-accent-soft);
+  color: var(--sf-accent-ink);
   font: inherit;
   font-size: 12px;
   text-align: left;
@@ -85,17 +175,17 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
 }
 .sf-chip:hover { border-color: #4f46e5; }
 .sf-chip.primary { background: #4f46e5; border-color: #4f46e5; color: #ffffff; }
-.sf-chip.sf-more { background: #ffffff; border-color: #d1d5db; color: #374151; }
-.sf-muted { color: #6b7280; font-size: 12px; }
+.sf-chip.sf-more { background: var(--sf-surface); border-color: var(--sf-line-2); color: var(--sf-text-2); }
+.sf-muted { color: var(--sf-faint); font-size: 12px; }
 
 /* Popular synonyms and antonyms of the word */
-.sf-related { margin-bottom: 8px; color: #111111; font-size: 12.5px; }
+.sf-related { margin-bottom: 8px; color: var(--sf-text); font-size: 12.5px; }
 .sf-related-row { display: flex; gap: 6px; }
 .sf-related-row + .sf-related-row { margin-top: 2px; }
-.sf-related-label { flex: none; width: 66px; color: #4b5563; font-weight: 600; }
-.sf-related-word { padding: 0; border: 0; background: none; color: #111111; font: inherit; cursor: pointer; }
-.sf-related-word:hover, .sf-related-word:focus-visible { color: #4338ca; text-decoration: underline; }
-.sf-problem { color: #7f1d1d; }
+.sf-related-label { flex: none; width: 66px; color: var(--sf-muted); font-weight: 600; }
+.sf-related-word { padding: 0; border: 0; background: none; color: var(--sf-text); font: inherit; cursor: pointer; }
+.sf-related-word:hover, .sf-related-word:focus-visible { color: var(--sf-accent-text-strong); text-decoration: underline; }
+.sf-problem { color: var(--sf-bad-text); }
 .sf-suggest .sf-link { margin-left: 2px; }
 
 /* The example sentence */
@@ -103,24 +193,24 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
   max-height: 6.6em;
   overflow: auto;
   padding: 6px 8px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--sf-line);
   border-radius: 8px;
-  background: #fafafa;
+  background: var(--sf-sunken);
   line-height: 1.6;
   user-select: none;
 }
 .sf-tok { padding: 1px 2px; border-radius: 4px; cursor: pointer; }
-.sf-tok:hover { background: #e0e7ff; }
+.sf-tok:hover { background: var(--sf-accent-soft-2); }
 .sf-tok.sel { background: #4f46e5; color: #ffffff; }
-.sf-translation { margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: #f5f3ff; color: #111111; font-size: 12.5px; }
+.sf-translation { margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: var(--sf-note); color: var(--sf-text); font-size: 12.5px; }
 
 .sf-tools { display: flex; justify-content: flex-end; gap: 12px; margin: 4px 0 8px; }
 .sf-tools:not(:has(> :not([hidden]))) { display: none; }
-.sf-link { border: 0; background: none; padding: 0; color: #4f46e5; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.sf-link { border: 0; background: none; padding: 0; color: var(--sf-accent-text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .sf-link:hover { text-decoration: underline; }
 .sf-link:disabled { opacity: 0.5; cursor: default; text-decoration: none; }
 
-.sf-error { margin-bottom: 6px; color: #b91c1c; font-size: 12px; }
+.sf-error { margin-bottom: 6px; color: var(--sf-error); font-size: 12px; }
 
 /* Footer: type and save */
 .sf-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }

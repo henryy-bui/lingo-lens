@@ -413,6 +413,7 @@ src/sidepanel/              Side panel opened by the "Save to LingoLens" right c
 src/ui/save-form.js         Save form shared by websites, YouTube, Udemy, the reader, stories and the side panel
 src/ui/speak.js             Reads a word or a sentence aloud
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
+src/ui/theme.js             Light or dark colours for the popup and the review page, from Appearance in the popup
 src/ui/ai-settings.js       The AI settings window (service, key, model and AWS region) shared by the AI features
 src/popup/                  Sign in, sheet connection, review summary, sync status, PDF shortcuts and settings
 src/review/                 Flashcard review page

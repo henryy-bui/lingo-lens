@@ -1,10 +1,77 @@
 :root {
+  color-scheme: light;
   --accent: #4f46e5;
   --accent-dark: #4338ca;
   --text: #111111;
   --muted: #4b5563;
   --line: #e5e7eb;
   --bg: #f6f7fb;
+  --accent-text: #4f46e5;
+  --accent-text-strong: #4338ca;
+  --lv-accent-ink: #1e1b4b;
+  --lv-accent-soft: #eef2ff;
+  --lv-bad-ink: #450a0a;
+  --lv-bad-soft: #fee2e2;
+  --lv-bad-text: #7f1d1d;
+  --lv-good-ink: #052e16;
+  --lv-good-soft: #dcfce7;
+  --lv-hover: #f3f4f6;
+  --lv-line-2: #d1d5db;
+  --lv-surface: #ffffff;
+  --lv-surface-2: #f9fafb;
+  --lv-warn-line: #fcd34d;
+  --lv-warn-line-2: #fde68a;
+  --lv-warn-soft-2: #fffbeb;
+}
+
+/* Dark colours: when the computer uses a dark theme, or when Appearance in the popup says Dark. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-lv-theme="light"]) {
+    color-scheme: dark;
+    --text: #f1f3f7;
+    --muted: #a9b1bf;
+    --line: #343a4d;
+    --bg: #12141c;
+    --accent-text: #a5b4fc;
+    --accent-text-strong: #c7ceff;
+    --lv-accent-ink: #dfe3ff;
+    --lv-accent-soft: #2a2d5a;
+    --lv-bad-ink: #fecaca;
+    --lv-bad-soft: #4a1d1d;
+    --lv-bad-text: #fca5a5;
+    --lv-good-ink: #bbf7d0;
+    --lv-good-soft: #14412a;
+    --lv-hover: #2c3245;
+    --lv-line-2: #4a5166;
+    --lv-surface: #1e2230;
+    --lv-surface-2: #262b3b;
+    --lv-warn-line: #7a5c12;
+    --lv-warn-line-2: #5c4610;
+    --lv-warn-soft-2: #33290f;
+  }
+}
+:root[data-lv-theme="dark"] {
+  color-scheme: dark;
+  --text: #f1f3f7;
+  --muted: #a9b1bf;
+  --line: #343a4d;
+  --bg: #12141c;
+  --accent-text: #a5b4fc;
+  --accent-text-strong: #c7ceff;
+  --lv-accent-ink: #dfe3ff;
+  --lv-accent-soft: #2a2d5a;
+  --lv-bad-ink: #fecaca;
+  --lv-bad-soft: #4a1d1d;
+  --lv-bad-text: #fca5a5;
+  --lv-good-ink: #bbf7d0;
+  --lv-good-soft: #14412a;
+  --lv-hover: #2c3245;
+  --lv-line-2: #4a5166;
+  --lv-surface: #1e2230;
+  --lv-surface-2: #262b3b;
+  --lv-warn-line: #7a5c12;
+  --lv-warn-line-2: #5c4610;
+  --lv-warn-soft-2: #33290f;
 }
 
 * { box-sizing: border-box; }
@@ -25,7 +92,7 @@ body {
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  background: #ffffff;
+  background: var(--lv-surface);
   border-bottom: 1px solid var(--line);
 }
 .top h1 { margin: 0; font-size: 17px; }
@@ -38,7 +105,7 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--lv-surface);
 }
 .card h2 { margin: 0 0 8px; font-size: 14px; }
 .card p { margin: 0 0 10px; }
@@ -56,9 +123,9 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .input {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--lv-line-2);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--lv-surface);
   color: var(--text);
   font: inherit;
   outline: none;
@@ -73,26 +140,26 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 
 .btn {
   padding: 8px 14px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--lv-line-2);
   border-radius: 8px;
-  background: #ffffff;
+  background: var(--lv-surface);
   color: var(--text);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
-.btn:hover { background: #f3f4f6; }
+.btn:hover { background: var(--lv-hover); }
 .btn.primary { border-color: var(--accent); background: var(--accent); color: #ffffff; }
 .btn.primary:hover { background: var(--accent-dark); }
 .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
-.btn.ghost:hover { background: #f3f4f6; color: var(--text); }
+.btn.ghost:hover { background: var(--lv-hover); color: var(--text); }
 .btn.small { padding: 6px 12px; font-size: 13px; }
 .btn.block { display: block; width: 100%; }
 .btn:disabled { opacity: 0.6; cursor: default; }
 
 .sheet-title {
   display: block;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   text-decoration: none;
   overflow: hidden;
@@ -110,10 +177,10 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .site-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0 0 26px; }
 kbd {
   padding: 1px 6px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--lv-line-2);
   border-bottom-width: 2px;
   border-radius: 5px;
-  background: #f9fafb;
+  background: var(--lv-surface-2);
   font: inherit;
   font-size: 12px;
   white-space: nowrap;
@@ -123,12 +190,12 @@ kbd {
   margin: 12px 12px 0;
   padding: 9px 12px;
   border-radius: 10px;
-  background: #eef2ff;
-  color: #1e1b4b;
+  background: var(--lv-accent-soft);
+  color: var(--lv-accent-ink);
   font-size: 13px;
 }
-.message.error { background: #fee2e2; color: #450a0a; }
-.message.success { background: #dcfce7; color: #052e16; }
+.message.error { background: var(--lv-bad-soft); color: var(--lv-bad-ink); }
+.message.success { background: var(--lv-good-soft); color: var(--lv-good-ink); }
 
 .foot { padding: 0 16px 14px; }
 
@@ -138,11 +205,11 @@ kbd {
 .review-more { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 #review-summary { color: var(--text); }
 #review-progress:not(:empty) { margin-top: 8px; }
-.sync-card { border-color: #fcd34d; background: #fffbeb; }
+.sync-card { border-color: var(--lv-warn-line); background: var(--lv-warn-soft-2); }
 .sync-card .actions { margin-top: 8px; }
-.sync-error { margin-top: 4px; color: #7f1d1d; }
-.other-sheet { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #fde68a; }
+.sync-error { margin-top: 4px; color: var(--lv-bad-text); }
+.other-sheet { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--lv-warn-line-2); }
 
 .page-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; padding: 4px 16px 0; }
-.link-btn { padding: 4px 2px; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.link-btn:hover { color: var(--accent-dark); text-decoration: underline; }
+.link-btn { padding: 4px 2px; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.link-btn:hover { color: var(--accent-text-strong); text-decoration: underline; }

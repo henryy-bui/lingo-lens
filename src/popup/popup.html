@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LingoLens</title>
   <link rel="stylesheet" href="popup.css">
+  <script src="../ui/theme.js"></script>
 </head>
 <body>
   <header class="top">
@@ -205,6 +206,14 @@
           <option value="B2">B2 and harder</option>
           <option value="C1">C1 and harder</option>
           <option value="C2">C2 only</option>
+        </select>
+      </label>
+      <label class="select-row">
+        <span>Appearance</span>
+        <select data-setting="theme" class="input">
+          <option value="auto">Match my computer</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
         </select>
       </label>
       <p class="hint">Harder words get a coloured underline on YouTube, in PDFs and on websites, so you can spot the ones worth learning: green for B1, blue for B2, orange for C1 and red for C2. The levels come from the CEFR word lists.</p>

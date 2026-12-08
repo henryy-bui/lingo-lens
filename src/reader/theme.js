@@ -2,6 +2,7 @@
 try {
   const theme = localStorage.getItem('lingolens-reader-theme');
   if (theme === 'sepia' || theme === 'dark') document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.lvTheme = theme === 'dark' ? 'dark' : 'light'; // the save form follows the page colours
 } catch {
   /* storage not available: light colours */
 }

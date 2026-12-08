@@ -515,13 +515,25 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     );
   }
 
+  /**
+   * Light or dark colours, from "Appearance" in the popup. A page with colours of its own (the
+   * PDF reader) says which through data-lv-theme on its root element, and the form follows it.
+   */
+  function applyTheme() {
+    const theme = store.settings.theme;
+    if ((theme === 'light' || theme === 'dark') && !el.parentElement?.closest('[data-lv-theme]')) el.dataset.lvTheme = theme;
+    else delete el.dataset.lvTheme;
+  }
+
   store.onChange(() => {
+    applyTheme();
     if (s.open) updateExistence();
   });
 
   /* ---------- public API ---------- */
 
   function open({ term = '', example = '', source = '' } = {}) {
+    applyTheme();
     clearTimeout(s.lookupTimer);
     s.lookupSeq += 1;
     Object.assign(s, { open: true, source, example: example.replace(/\s+/g, ' ').trim(), editing: false, meaningTouched: false, typeTouched: false, draft: null, existing: null, lookedUp: null, pick: null, unlocked: false });

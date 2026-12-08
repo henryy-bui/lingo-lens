@@ -317,6 +317,8 @@
     reviewBadge: true,
     // Harder words the learner has not saved get a coloured underline: '' (off), or 'B1', 'B2', 'C1', 'C2' and harder.
     levelMarks: '',
+    // Colours of the save form, the popup and the review page: 'auto' (as the computer), 'light' or 'dark'.
+    theme: 'auto',
   };
 
   /* The save button shown next to selected text: a bookmark with a plus sign, drawn as one stroked path on a 24 by 24 grid. */
