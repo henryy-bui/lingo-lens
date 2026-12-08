@@ -15,7 +15,7 @@ import '../shared/common.js';
 import { h, icon, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { createSaveForm } from '../ui/save-form.js';
-import { speak } from '../ui/speak.js';
+import { pickVoice, speak } from '../ui/speak.js';
 import { createPastePanel } from '../ui/claude-paste.js';
 import { createAiSettings } from '../ui/ai-settings.js';
 import { todayStr } from '../shared/srs.js';
@@ -410,7 +410,7 @@ let listening = false;
 
 function englishVoice() {
   const voices = globalThis.speechSynthesis?.getVoices() || [];
-  return voices.find((v) => v.lang === 'en-US') || voices.find((v) => /^en/i.test(v.lang)) || null;
+  return pickVoice(voices) || null; // the accent chosen under Voice in the popup
 }
 
 function stopListening() {

@@ -323,7 +323,9 @@
     reviewReminder: '',
     // Harder words the learner has not saved get a coloured underline: '' (off), or 'B1', 'B2', 'C1', 'C2' and harder.
     levelMarks: '',
-    // Colours of the save form, the popup and the review page: 'auto' (as the computer), 'light' or 'dark'.
+    // The accent for reading aloud and for checking your pronunciation: 'en-US', 'en-GB' or 'en-AU'.
+    voice: 'en-US',
+    // Colours of every LingoLens page and panel: 'auto' (as the computer, or as YouTube on YouTube), 'light' or 'dark'.
     theme: 'auto',
   };
 

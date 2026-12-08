@@ -12,7 +12,7 @@ import '../shared/common.js';
 import { activeDays, goalLine, goalStatus, streaks } from '../shared/progress.js';
 import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
-import { speak } from '../ui/speak.js';
+import { speak, speechLang } from '../ui/speak.js';
 import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
 import { KNOWN_CHECKS_PER_DAY, buildQueue, describeInterval, isKnown, isNew, knownChecks, previewIntervals, todayStr } from '../shared/srs.js';
 import { judgeAttempt } from '../shared/speaking.js';
@@ -400,7 +400,7 @@ function practiseSpeaking() {
     return;
   }
   const rec = new Recognition();
-  rec.lang = 'en-US';
+  rec.lang = speechLang();
   rec.interimResults = false;
   rec.maxAlternatives = 5;
   recognition = rec;

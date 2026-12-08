@@ -12,6 +12,7 @@
  */
 import { h, icon, send } from './dom.js';
 import { VERDICT_TEXT, addToSession, bestAttempt, compareLine, firstLetters, hasWords, nextPracticeIndex, verdictFor } from '../shared/line-practice.js';
+import { speechLang } from './speak.js';
 
 export const PRACTICE_CSS = `
 .lp {
@@ -68,7 +69,6 @@ export const PRACTICE_CSS = `
 .lp-problem { margin: 6px 0 0; color: var(--lp-bad); font-size: 13px; }
 .lp-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--lp-muted); font-size: 12.5px; }
 .lp-keys { flex: 1; }
-`;
 /* Dark colours, when the host says so with data-lv-theme (see themeFollower in video-shared.js) */
 [data-lv-theme="dark"] .lp {
   color-scheme: dark;
@@ -77,6 +77,7 @@ export const PRACTICE_CSS = `
   --lp-good-soft: #14412a; --lp-good-ink: #bbf7d0; --lp-warn-soft: #4a3a10; --lp-warn-ink: #fde68a; --lp-bad-soft: #4a1d1d; --lp-bad-ink: #fecaca;
   box-shadow: 0 0 0 1px #343a4d, 0 12px 36px rgba(0, 0, 0, 0.6);
 }
+`;
 
 const ICONS = {
   close: 'M6 6l12 12M18 6L6 18',
@@ -111,8 +112,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
  * lines are [{ start, end, text }] in seconds, one per sentence.
  */
 export function createLinePractice({ getVideo, onClose }) {
-  const s = {
   let counted = new Set(); // lines already counted for the streak and the daily goal
+  const s = {
     open: false,
     lines: [],
     index: -1,
@@ -424,7 +425,7 @@ export function createLinePractice({ getVideo, onClose }) {
     if (video && !video.paused) video.pause();
     stopWatch();
     const rec = new Recognition();
-    rec.lang = 'en-US';
+    rec.lang = speechLang();
     rec.interimResults = false;
     rec.maxAlternatives = 5;
     s.listening = rec;

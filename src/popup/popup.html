@@ -178,7 +178,6 @@
         </select>
       </label>
       <label class="select-row">
-      <label class="select-row">
         <span>Daily goal</span>
         <select data-setting="dailyGoal" class="input">
           <option value="0">No goal</option>
@@ -202,6 +201,7 @@
         </select>
       </label>
       <p class="hint">Every answer counts towards the goal: review cards, sentences you translate, lines of a video you type or say, and stories you read. The reminder appears only on days when words are waiting, while Chrome is open.</p>
+      <label class="select-row">
         <span>Review cards</span>
         <select data-setting="reviewCards" class="input">
           <option value="mixed">Mixed: also type the word, fill gaps and listen</option>
@@ -235,6 +235,14 @@
         </select>
       </label>
       <label class="select-row">
+        <span>Voice, for listening and for checking how you say a word</span>
+        <select data-setting="voice" class="input">
+          <option value="en-US">American English</option>
+          <option value="en-GB">British English</option>
+          <option value="en-AU">Australian English</option>
+        </select>
+      </label>
+      <label class="select-row">
         <span>Appearance</span>
         <select data-setting="theme" class="input">
           <option value="auto">Match my computer</option>
@@ -242,6 +250,7 @@
           <option value="dark">Dark</option>
         </select>
       </label>
+      <p class="hint">Appearance applies to every LingoLens page and panel. On YouTube, Match my computer follows YouTube's own light or dark theme.</p>
       <p class="hint">Harder words get a coloured underline on YouTube, on Udemy, in PDFs and on websites, so you can spot the ones worth learning: green for B1, blue for B2, orange for C1 and red for C2. The levels come from the CEFR word lists.</p>
     </section>
   </main>
@@ -257,4 +266,3 @@
   <script type="module" src="popup.js"></script>
 </body>
 </html>
-      <p class="hint">Appearance applies to every LingoLens page and panel. On YouTube, Match my computer follows YouTube's own light or dark theme.</p>
