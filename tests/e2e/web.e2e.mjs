@@ -73,6 +73,33 @@ describe('Highlighting on websites', { skip: skipReason }, () => {
     await page.waitFor(`(CSS.highlights.get('lingolens-learning')?.size || 0) === 5`);
   });
 
+  test('the save form stays on screen when it grows next to a word at the bottom', async () => {
+    await setSettings(popup, { webButton: true });
+    await sleep(300);
+    const point = await page.eval(`(() => {
+      const p = document.createElement('p');
+      p.textContent = 'where the evaluator decides whether further searches are warranted.';
+      p.style.cssText = 'position: fixed; left: 40px; bottom: 30px; margin: 0;';
+      document.body.append(p);
+      const r = document.createRange();
+      const i = p.textContent.indexOf('further');
+      r.setStart(p.firstChild, i);
+      r.setEnd(p.firstChild, i + 7);
+      const b = r.getBoundingClientRect();
+      return [b.left + b.width / 2, b.top + b.height / 2];
+    })()`);
+    await page.click(point[0], point[1], 2);
+    const root = `document.querySelector('lingolens-root').shadowRoot`;
+    const bubble = await page.waitFor(`(() => { const b = ${root}.querySelector('.bubble'); if (!b || b.hidden) return null; const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    await page.click(bubble[0], bubble[1]);
+    await page.waitFor(`(() => { const c = ${root}.querySelector('.sf-card'); return !!c && !c.hidden && c.offsetHeight > 0; })()`);
+    // Dictionary results make the form taller after it opens; a taller form must move up, not off the screen.
+    await page.eval(`${root}.querySelector('.sf-card').style.paddingBottom = '220px', true`);
+    await page.waitFor(`(() => { const r = ${root}.querySelector('.sf-card').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`, 3000);
+    await page.key('Escape');
+    await setSettings(popup, { webButton: false });
+  });
+
   test('no errors were logged', async () => {
     await sleep(200);
     assert.deepEqual(page.errors(), []);

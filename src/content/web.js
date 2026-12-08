@@ -254,6 +254,10 @@
       await store.ready;
       shell.form = m.createSaveForm({ store, onSaved: (_result, message, kind) => toast(message, kind) });
       shell.formLayer.append(shell.form.el);
+      // The form grows after it opens (dictionary results), so place it again to keep it on screen.
+      const replace = () => shell.form.isOpen() && formAnchor && placeForm(formAnchor);
+      new ResizeObserver(replace).observe(shell.form.el);
+      window.addEventListener('resize', replace);
     }
     return m;
   }
@@ -293,6 +297,8 @@
     return { term: '', example: capExample(selected) };
   }
 
+  let formAnchor = null;
+
   function placeForm(rect) {
     const card = ui.form.el;
     const width = card.offsetWidth;
@@ -310,8 +316,9 @@
     const { term, example } = describe(info, m);
     const liveRange = info.range?.startContainer.isConnected ? info.range : null;
     const rect = liveRange?.getBoundingClientRect() || { left: innerWidth / 2, width: 0, top: 80, bottom: 80 };
+    formAnchor = { left: rect.left, width: rect.width, top: rect.top, bottom: rect.bottom };
     ui.form.open({ term, example, source: m.textFragmentUrl(location.href, example || term) });
-    placeForm(rect);
+    placeForm(formAnchor);
   }
 
   function onMouseUp(event) {
