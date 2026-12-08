@@ -167,14 +167,17 @@ function renderText() {
   else $('text-meta').replaceChildren(`${wordsText(item.words)}, added on ${shortDate(item.at)}`, ...(item.link ? ['. ', h('a', { href: item.link, target: '_blank', rel: 'noopener' }, 'Open where it comes from')] : []));
   $('text-body').replaceChildren(...paragraphs.map(paragraphEl));
   $('chapters').hidden = !chapter;
+  showContents(false);
   $('chapter-end').hidden = !chapter || reading.index >= reading.chapters.length - 1;
   if (chapter) {
-    const select = $('chapter-select');
-    if (select.dataset.book !== reading.book.id) {
-      select.dataset.book = reading.book.id;
-      select.replaceChildren(...reading.chapters.map((c, i) => h('option', { value: i }, `${i + 1}. ${c.title}`)));
+    const list = $('contents-list');
+    if (list.dataset.book !== reading.book.id) {
+      list.dataset.book = reading.book.id;
+      list.replaceChildren(...reading.chapters.map((c, i) => h('li', null, h('button', { class: 'contents-item', type: 'button', onclick: () => goToChapter(i) }, h('span', { class: 'number' }, `${i + 1}.`), h('span', null, c.title)))));
     }
-    select.value = String(reading.index);
+    // The chapter on screen is marked in the list of contents.
+    [...list.querySelectorAll('.contents-item')].forEach((button, i) => (i === reading.index ? button.setAttribute('aria-current', 'true') : button.removeAttribute('aria-current')));
+    $('contents-now').textContent = `${reading.index + 1}. ${chapter.title}`;
     $('chapter-prev').disabled = reading.index <= 0;
     $('chapter-next').disabled = reading.index >= reading.chapters.length - 1;
   }
@@ -191,7 +194,19 @@ const goToChapter = (index) => reading?.book && (location.hash = `book=${reading
 $('chapter-prev').addEventListener('click', () => goToChapter(reading.index - 1));
 $('chapter-next').addEventListener('click', () => goToChapter(reading.index + 1));
 $('chapter-next-end').addEventListener('click', () => goToChapter(reading.index + 1));
-$('chapter-select').addEventListener('change', () => goToChapter(Number($('chapter-select').value)));
+
+/** Opens or closes the list of chapters. When it opens, the chapter on screen is brought into view. */
+function showContents(open) {
+  $('contents-list').hidden = !open;
+  $('contents-toggle').setAttribute('aria-expanded', String(open));
+  if (open) $('contents-list').querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+$('contents-toggle').addEventListener('click', () => showContents($('contents-list').hidden));
+$('chapters').addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || $('contents-list').hidden) return;
+  showContents(false);
+  $('contents-toggle').focus();
+});
 
 /* ---------- words to learn ---------- */
 

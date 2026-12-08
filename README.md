@@ -146,7 +146,7 @@ Your newest twelve texts are kept on this computer only, so you can come back to
 
 ### EPUB books
 
-Choose **Open an EPUB book** to read an e-book in the EPUB format from your computer. The book opens one chapter at a time, with the same marks and the same ways to save a word as a pasted text. Move with **Previous**, **Next** or the list of chapters, and the book opens again at the chapter you were reading. The source saved with a word is the title of the book and its chapter, and the Progress page counts those words under the title of the book.
+Choose **Open an EPUB book** to read an e-book in the EPUB format from your computer. The book opens one chapter at a time, with the same marks and the same ways to save a word as a pasted text. Move with **Previous** and **Next**, or open **Contents** to see all chapters with the one you are reading highlighted, and the book opens again at the chapter you were reading. The source saved with a word is the title of the book and its chapter, and the Progress page counts those words under the title of the book.
 
 Your newest six books are kept on this computer only, as a copy of the file in the browser's storage for LingoLens, and nothing is uploaded. A book can be up to 40 MB. Chapters are named as in the book's own table of contents, or else by their first heading. Pictures, the contents page itself and footnote numbers are left out, so that you read plain text. Books with copy protection, as most shops sell them, cannot be opened, because only the app of the shop can read them. For such a book, you can paste a passage as a text instead.
 

@@ -75,8 +75,9 @@
       </div>
       <nav id="chapters" class="chapters" aria-label="Chapters" hidden>
         <button id="chapter-prev" class="btn small" type="button">Previous</button>
-        <select id="chapter-select" aria-label="Chapter"></select>
+        <button id="contents-toggle" class="contents-toggle" type="button" aria-expanded="false" aria-controls="contents-list" title="Show the chapters of this book"><span class="contents-label">Contents</span><span id="contents-now" class="contents-now"></span></button>
         <button id="chapter-next" class="btn small" type="button">Next</button>
+        <ol id="contents-list" class="contents-list" hidden></ol>
       </nav>
       <article class="panel reading">
         <h2 id="text-title"></h2>

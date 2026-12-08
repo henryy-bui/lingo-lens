@@ -47,18 +47,39 @@ describe('EPUB books in the text reader', { skip: skipReason }, () => {
     assert.equal(await page.eval(`document.querySelector('#text-title').textContent`), 'Chapter One: Seeds');
     assert.equal(await page.eval(`document.querySelector('#text-meta').textContent`), 'The Quiet & Curious Garden by Ada Reader. Chapter 1 of 2, 19 words');
     assert.deepEqual(await page.eval(`[...document.querySelectorAll('#text-body mark.known')].map((m) => m.textContent)`), ['remember', 'vocabulary', 'context']);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#chapter-select option')].map((o) => o.textContent)`), ['1. Chapter One: Seeds', '2. Chapter Two: Habits']);
+    assert.equal(await page.eval(`document.querySelector('#contents-now').textContent`), '1. Chapter One: Seeds');
+    assert.equal(await page.eval(`document.querySelector('#contents-list').hidden`), true);
     assert.equal(await page.eval(`document.querySelector('#chapter-prev').disabled`), true);
     assert.equal(await page.eval(`document.querySelector('#chapter-end').hidden`), false);
     if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/text-reader-book.png`);
   });
 
-  test('the next chapter opens, and a double click on a word there opens the save form with its sentence', async () => {
+  test('Next and Previous move between the chapters', async () => {
     await page.eval(`document.querySelector('#chapter-next-end').click(), true`);
     await page.waitFor(`document.querySelector('#text-title').textContent === 'Chapter Two: Habits'`);
+    await page.eval(`document.querySelector('#chapter-prev').click(), true`);
+    await page.waitFor(`document.querySelector('#text-title').textContent === 'Chapter One: Seeds'`);
+  });
+
+  test('the list of contents marks the chapter on screen and opens another chapter', async () => {
+    await page.eval(`document.querySelector('#contents-toggle').click(), true`);
+    await page.waitFor(`!document.querySelector('#contents-list').hidden`);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.contents-item')].map((b) => b.innerText.replace(/\\s+/g, ' '))`), ['1. Chapter One: Seeds', '2. Chapter Two: Habits']);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.contents-item')].map((b) => b.getAttribute('aria-current'))`), ['true', null]);
+    const [now, other] = await page.eval(`[...document.querySelectorAll('.contents-item')].map((b) => getComputedStyle(b).backgroundColor + getComputedStyle(b).fontWeight)`);
+    assert.notEqual(now, other, 'the chapter on screen looks different from the others');
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/text-reader-contents.png`);
+
+    await page.eval(`document.querySelectorAll('.contents-item')[1].click(), true`);
+    await page.waitFor(`document.querySelector('#text-title').textContent === 'Chapter Two: Habits'`);
+    assert.equal(await page.eval(`document.querySelector('#contents-list').hidden`), true, 'the list closes after a choice');
+    assert.equal(await page.eval(`document.querySelector('#contents-now').textContent`), '2. Chapter Two: Habits');
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.contents-item')].map((b) => b.getAttribute('aria-current'))`), [null, 'true']);
+  });
+
+  test('a double click on a word in a chapter opens the save form with its sentence', async () => {
     assert.equal(await page.eval(`document.querySelector('#chapter-next').disabled`), true);
     assert.equal(await page.eval(`document.querySelector('#chapter-end').hidden`), true);
-    assert.equal(await page.eval(`document.querySelector('#chapter-select').value`), '1');
     assert.equal(await page.eval(`document.querySelectorAll('#text-body p').length`), 3);
     assert.equal(await page.eval(`document.title`), 'The Quiet & Curious Garden | LingoLens Text reader');
 
