@@ -75,6 +75,13 @@ export function sourceOf(item, example = '', linkTo = (link) => link) {
   return item?.link ? linkTo(item.link, example) : `${SOURCE_PREFIX}${item?.title || 'Untitled text'}`;
 }
 
+/** The source saved with a word from an EPUB book: "The Title (EPUB), Chapter One". */
+export function bookSource(title, chapter = '') {
+  const book = `${String(title || 'Untitled book').replace(/\s+/g, ' ').trim()} (EPUB)`;
+  const part = String(chapter || '').replace(/\s+/g, ' ').trim();
+  return part ? `${book}, ${part}` : book;
+}
+
 /**
  * A paragraph cut into the pieces to draw: [{ text, key?, level? }]. known: the saved words found
  * in it, as [{ start, end, key }]. levels: the harder words, as [{ start, end, level }]. A saved

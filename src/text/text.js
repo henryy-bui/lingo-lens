@@ -1,12 +1,16 @@
 /*
  * The text reader page.
  *
- *   Library  paste a new text, and open the texts read before, which are kept on this computer
+ *   Library  paste a new text or open an EPUB book, and open the texts and books read before,
+ *            which are kept on this computer
  *   Reader   one text as clean paragraphs. Saved words are marked, harder words are underlined when
  *            level marks are on, and any word or short phrase can be saved with its sentence as
  *            the example. "Words to learn" lists the harder words that are not saved yet.
  *
- * The page address says what is shown: #read=<text id> for a text, nothing for the library.
+ * A book is read one chapter at a time, with the same marks and the same ways to save a word.
+ *
+ * The page address says what is shown: #read=<text id> for a text, #book=<book id>&ch=<chapter>
+ * for a chapter of a book, nothing for the library.
  */
 import '../ui/report-errors.js';
 import '../shared/common.js';
@@ -18,7 +22,10 @@ import { createSaveForm } from '../ui/save-form.js';
 import { LEARN_CSS, createLearnList } from '../ui/learn-list.js';
 import { suggestFrom, wordsToLearn } from '../shared/suggest.js';
 import { buildVocabIndex, extractSentence, findKnownTerms, textFragmentUrl, tidyTerm } from '../shared/text-tools.js';
-import { MAX_TEXT_CHARS, addText, cleanText, makeText, markParts, paragraphsOf, removeText, sourceOf } from '../shared/pasted-text.js';
+import { EpubError } from '../shared/epub.js';
+import { ZipError } from '../shared/zip.js';
+import { addBook, listBooks, openBook, removeBook, setBookChapter } from './books.js';
+import { MAX_TEXT_CHARS, addText, bookSource, cleanText, countWords, makeText, markParts, paragraphsOf, removeText, sourceOf } from '../shared/pasted-text.js';
 
 const $ = (id) => document.getElementById(id);
 const { normalizeTerm, matchTermAt } = globalThis.LV;
@@ -27,7 +34,8 @@ const STORE_KEY = 'pastedTexts';
 
 const store = createVocabStore();
 let texts = []; // the texts kept on this computer, the newest first
-let reading = null; // the text on screen: { item, paragraphs }
+let books = []; // the EPUB books kept on this computer, the newest first
+let reading = null; // the text on screen: { item, paragraphs }, and for a chapter of a book also { book, chapters, index }
 let phraseIndex = new Map();
 let toastTimer = 0;
 
@@ -47,6 +55,21 @@ const saveTexts = () => chrome.storage.local.set({ [STORE_KEY]: texts });
 /* ---------- the library ---------- */
 
 function renderLibrary() {
+  $('book-list').replaceChildren(
+    ...books.map((book) =>
+      h(
+        'li',
+        { class: 'recent-item' },
+        h(
+          'button',
+          { class: 'recent-open', type: 'button', onclick: () => (location.hash = `book=${book.id}&ch=${book.chapter || 0}`) },
+          h('strong', null, book.title),
+          h('span', null, `${book.author ? `${book.author}, ` : ''}${book.chapters} ${book.chapters === 1 ? 'chapter' : 'chapters'}${book.chapter ? `, you are in chapter ${book.chapter + 1}` : ''}`)
+        ),
+        h('button', { class: 'btn small danger', type: 'button', 'aria-label': `Remove ${book.title}`, onclick: () => removeBookItem(book) }, 'Remove')
+      )
+    )
+  );
   $('recent').hidden = texts.length === 0;
   $('recent-list').replaceChildren(
     ...texts.map((item) =>
@@ -66,6 +89,29 @@ async function removeItem(item) {
   renderLibrary();
   toast(`Removed "${item.title}" from this computer. The words you saved from it stay in your sheet.`);
 }
+
+async function removeBookItem(book) {
+  await removeBook(book.id);
+  books = await listBooks();
+  renderLibrary();
+  toast(`Removed "${book.title}" from this computer. The words you saved from it stay in your sheet.`);
+}
+
+$('book-input').addEventListener('change', async () => {
+  const file = $('book-input').files?.[0];
+  $('book-input').value = '';
+  if (!file) return;
+  $('book-note').textContent = `Opening ${file.name}`;
+  try {
+    const entry = await addBook(file);
+    books = await listBooks();
+    $('book-note').textContent = '';
+    location.hash = `book=${entry.id}&ch=0`;
+  } catch (err) {
+    // The reasons a book cannot be read are written for the learner. Anything else is a fault.
+    $('book-note').textContent = err instanceof EpubError ? err.message : err instanceof ZipError ? 'This file is not an EPUB book, or it is damaged.' : 'This book could not be opened. Please try again.';
+  }
+});
 
 $('paste-text').addEventListener('input', () => {
   const length = cleanText($('paste-text').value).length;
@@ -115,11 +161,37 @@ function renderText() {
   if (!reading) return;
   const { item, paragraphs } = reading;
   phraseIndex = buildVocabIndex([...store.byKey.values()]).phraseIndex;
-  $('text-title').textContent = item.title;
-  $('text-meta').replaceChildren(`${wordsText(item.words)}, added on ${shortDate(item.at)}`, ...(item.link ? ['. ', h('a', { href: item.link, target: '_blank', rel: 'noopener' }, 'Open where it comes from')] : []));
+  const chapter = reading.chapters?.[reading.index];
+  $('text-title').textContent = chapter ? chapter.title : item.title;
+  if (chapter) $('text-meta').textContent = `${item.title}${item.author ? ` by ${item.author}` : ''}. Chapter ${reading.index + 1} of ${reading.chapters.length}, ${wordsText(countWords(paragraphs.join(' ')))}`;
+  else $('text-meta').replaceChildren(`${wordsText(item.words)}, added on ${shortDate(item.at)}`, ...(item.link ? ['. ', h('a', { href: item.link, target: '_blank', rel: 'noopener' }, 'Open where it comes from')] : []));
   $('text-body').replaceChildren(...paragraphs.map(paragraphEl));
+  $('chapters').hidden = !chapter;
+  $('chapter-end').hidden = !chapter || reading.index >= reading.chapters.length - 1;
+  if (chapter) {
+    const select = $('chapter-select');
+    if (select.dataset.book !== reading.book.id) {
+      select.dataset.book = reading.book.id;
+      select.replaceChildren(...reading.chapters.map((c, i) => h('option', { value: i }, `${i + 1}. ${c.title}`)));
+    }
+    select.value = String(reading.index);
+    $('chapter-prev').disabled = reading.index <= 0;
+    $('chapter-next').disabled = reading.index >= reading.chapters.length - 1;
+  }
   renderLearn();
 }
+
+/** What is saved with a word as its source: the link or the title of a text, or the book and its chapter. */
+function sourceNow(example) {
+  const chapter = reading?.chapters?.[reading.index];
+  return chapter ? bookSource(reading.item.title, chapter.title) : sourceOf(reading?.item, example, textFragmentUrl);
+}
+
+const goToChapter = (index) => reading?.book && (location.hash = `book=${reading.book.id}&ch=${index}`);
+$('chapter-prev').addEventListener('click', () => goToChapter(reading.index - 1));
+$('chapter-next').addEventListener('click', () => goToChapter(reading.index + 1));
+$('chapter-next-end').addEventListener('click', () => goToChapter(reading.index + 1));
+$('chapter-select').addEventListener('change', () => goToChapter(Number($('chapter-select').value)));
 
 /* ---------- words to learn ---------- */
 
@@ -128,7 +200,7 @@ const learnList = createLearnList({
   formatAt: (index) => `Paragraph ${index + 1}`,
   jumpTitle: 'Go to the paragraph where it is used first',
   onJump: (word) => showParagraph(word.at),
-  sourceFor: (word) => sourceOf(reading?.item, word.example, textFragmentUrl),
+  sourceFor: (word) => sourceNow(word.example),
 });
 $('learn-panel').append(learnList.el);
 
@@ -178,7 +250,7 @@ let formAnchor = null;
 function openSaveForm(term, example, rect) {
   $('save-bubble').hidden = true;
   formAnchor = rect;
-  form.open({ term, example, source: sourceOf(reading?.item, example, textFragmentUrl) });
+  form.open({ term, example, source: sourceNow(example) });
   place(form.el, rect);
 }
 new ResizeObserver(() => form.isOpen() && formAnchor && place(form.el, formAnchor)).observe(form.el);
@@ -260,16 +332,33 @@ window.addEventListener('scroll', () => ($('save-bubble').hidden = true), { pass
 
 /* ---------- which view is shown ---------- */
 
-function route() {
-  const id = new URLSearchParams(location.hash.slice(1)).get('read');
-  const item = id ? texts.find((text) => text.id === id) : null;
+let routing = 0;
+async function route() {
+  const mine = ++routing;
+  const params = new URLSearchParams(location.hash.slice(1));
+  const id = params.get('read') || params.get('book');
+  let item = params.get('read') ? texts.find((text) => text.id === id) : null;
+  let next = item ? { item, paragraphs: paragraphsOf(item.text) } : null;
+  const book = params.get('book') ? books.find((entry) => entry.id === id) : null;
+  if (book) {
+    // The book is read from its file, which takes a moment the first time.
+    const opened = await openBook(book.id).catch(() => null);
+    if (mine !== routing) return;
+    if (opened) {
+      const index = Math.max(0, Math.min(opened.chapters.length - 1, Number.parseInt(params.get('ch'), 10) || 0));
+      item = { id: book.id, title: opened.title, author: opened.author };
+      next = { item, paragraphs: opened.chapters[index].paragraphs, book, chapters: opened.chapters, index };
+      setBookChapter(book.id, index).then(async () => (books = await listBooks()), () => {});
+    } else toast('This book is no longer on this computer. Please open its file again.', 'problem');
+  }
   if (form.isOpen()) form.close();
   $('save-bubble').hidden = true;
   $('loading').hidden = true;
-  reading = item ? { item, paragraphs: paragraphsOf(item.text) } : null;
+  reading = next;
   $('library-view').hidden = !!item;
   $('reader-view').hidden = !item;
   document.title = item ? `${item.title} | LingoLens Text reader` : 'LingoLens Text reader';
+  if (!$('learn-panel').hidden && item) renderLearn();
   if (item) {
     renderText();
     window.scrollTo(0, 0);
@@ -289,7 +378,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 store.onChange(() => reading && !form.isOpen() && renderText());
 
-Promise.all([chrome.storage.local.get(STORE_KEY), store.ready]).then(([saved]) => {
+Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), store.ready]).then(([saved, kept]) => {
   texts = Array.isArray(saved[STORE_KEY]) ? saved[STORE_KEY] : [];
+  books = kept;
   route();
 });

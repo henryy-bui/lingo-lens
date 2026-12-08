@@ -78,6 +78,7 @@ test('sources are named by site, with YouTube, Udemy and PDFs grouped by name', 
   assert.equal(sourceLabel('https://business.udemy.com/course/x/learn/lecture/1?start=60'), 'Udemy');
   assert.equal(sourceLabel('https://www.coursera.org/learn/learning-how-to-learn/lecture/abc/intro?t=60'), 'Coursera');
   assert.equal(sourceLabel('Pasted text: An email from Anna'), 'Pasted text');
+  assert.equal(sourceLabel('The Quiet Garden (EPUB), Chapter One'), 'The Quiet Garden');
   assert.equal(sourceLabel('https://arxiv.org/files/Deep%20Learning.pdf#page=3'), 'Deep Learning.pdf');
   assert.equal(sourceLabel('notes.pdf (local file), page 2'), 'notes.pdf');
   assert.equal(sourceLabel('https://www.bbc.co.uk/news/article#:~:text=word'), 'bbc.co.uk');

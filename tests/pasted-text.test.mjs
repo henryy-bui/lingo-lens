@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_TEXTS, MAX_TEXT_CHARS, addText, cleanLink, cleanText, countWords, makeText, markParts, paragraphsOf, removeText, sourceOf, titleOf } from '../src/shared/pasted-text.js';
+import { MAX_TEXTS, MAX_TEXT_CHARS, addText, bookSource, cleanLink, cleanText, countWords, makeText, markParts, paragraphsOf, removeText, sourceOf, titleOf } from '../src/shared/pasted-text.js';
 
 test('pasted text is tidied and cut into paragraphs', () => {
   assert.equal(cleanText('  One\r\ntwo \t\n\n\n\nthree four  '), 'One\ntwo\n\nthree four');
@@ -36,6 +36,8 @@ test('a text gets a title, a link and a place in the list', () => {
 
   assert.equal(sourceOf(first, 'Hello world.', (link, example) => `${link}#${example.length}`), 'https://example.com#12');
   assert.equal(sourceOf(again), 'Pasted text: Renamed');
+  assert.equal(bookSource(' The  Quiet Garden ', 'Chapter One'), 'The Quiet Garden (EPUB), Chapter One');
+  assert.equal(bookSource('', ''), 'Untitled book (EPUB)');
 });
 
 test('saved words and harder words are marked in a paragraph, saved words first', () => {

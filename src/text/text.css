@@ -23,6 +23,12 @@
 .recent-open span { color: var(--muted); font-size: 13px; }
 .btn.danger { border-color: var(--again); color: var(--again); }
 
+#book-list:empty { display: none; }
+.file-btn { cursor: pointer; }
+.file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chapters { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.chapters select { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--lv-line-3); border-radius: 8px; background: var(--lv-surface); color: var(--text); font: inherit; }
+.chapter-end { margin: 20px 0 0; text-align: center; }
 .reader-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .reader-top .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #ffffff; }
 .reading h2 { font-size: 22px; overflow-wrap: anywhere; }

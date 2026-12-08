@@ -215,6 +215,8 @@ export function sourceLabel(source) {
   const local = text.match(/^(.+?\.pdf) \(local file\)/i);
   if (local) return local[1];
   if (text.startsWith('Pasted text: ')) return 'Pasted text';
+  const book = text.match(/^(.+?) \(EPUB\)/);
+  if (book) return book[1];
   let url;
   try {
     url = new URL(text);

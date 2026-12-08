@@ -144,6 +144,12 @@ The text is shown as clean paragraphs. Your saved words are marked, words you ma
 
 Your newest twelve texts are kept on this computer only, so you can come back to them. They are not written to your Google Sheet and are not part of a backup. **Remove** deletes a text from the computer, and the words you saved from it stay in your sheet. A text can be up to 60,000 characters long, which is about 10,000 words.
 
+### EPUB books
+
+Choose **Open an EPUB book** to read an e-book in the EPUB format from your computer. The book opens one chapter at a time, with the same marks and the same ways to save a word as a pasted text. Move with **Previous**, **Next** or the list of chapters, and the book opens again at the chapter you were reading. The source saved with a word is the title of the book and its chapter, and the Progress page counts those words under the title of the book.
+
+Your newest six books are kept on this computer only, as a copy of the file in the browser's storage for LingoLens, and nothing is uploaded. A book can be up to 40 MB. Pictures, tables of contents and footnote numbers are left out, so that you read plain text. Books with copy protection, as most shops sell them, cannot be opened, because only the app of the shop can read them. For such a book, you can paste a passage as a text instead.
+
 ## My words
 
 **My words** (in the popup and on the review page) lists every word you saved. Type in the search box to find a word by the word itself, its meaning, its type or one of its examples. Capital letters and accents make no difference, and the **/** key jumps to the search box. The filters show only the words that are not started, being learned, due today, hard for you or known, or the words of one CEFR level, and you can sort by date, by alphabet, by the next review or by how often you forgot a word. **Hard for me** lists the words you forgot four times or more, which are good candidates for a clearer meaning, a better example or a round of sentence practice. A long list is shown fifty words to a page, with page buttons under the list.
@@ -463,7 +469,7 @@ src/review/                 Flashcard review page
 src/sentences/              Sentence practice: translating saved sentences into your language and back into English
 src/stories/                Bilingual stories: writing stories around saved words, the library, and reading in two languages
 src/words/                  My words page: the list of saved words with search, filters, editing and deleting
-src/text/                   Text reader: paste a text, read it with saved words marked, save new words
+src/text/                   Text reader: paste a text or open an EPUB book, read it with saved words marked, save new words
 src/progress/               Progress page: streak, words per week, reviews per day, forecast, levels, sources
 src/help/                   Help page: backup and restore, common questions and diagnostics
 src/welcome/                Welcome page opened after install, and the sample PDF
@@ -486,6 +492,8 @@ src/shared/cefr-data.js     CEFR word list (A1 to C2), made by scripts/make-cefr
 src/shared/levels.js        The CEFR level of any word or word form, and level marks for a piece of text
 src/shared/words-list.js    Search, filters and sorting for the My words page
 src/shared/pasted-text.js   Text reader: paragraphs, titles, marks and the list of kept texts
+src/shared/zip.js           Reads the files of a ZIP archive, which is what an EPUB book is
+src/shared/epub.js          Reads an EPUB book into chapters of plain paragraphs
 src/shared/progress.js      Streak, weekly and daily counts and the review forecast for the progress page
 src/shared/backup.js        The backup file: building, reading, the restore preview and merging
 src/shared/diagnostics.js   Error log entries, redaction of personal details and the diagnostics text

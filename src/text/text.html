@@ -26,7 +26,7 @@
     <div id="library-view" hidden>
       <section class="panel" aria-labelledby="paste-title">
         <h2 id="paste-title">Read a text</h2>
-        <p class="muted">Paste any English text: an article, an email, a transcript or a page of a book. LingoLens shows it with your saved words marked, and you can save new words together with their sentence.</p>
+        <p class="muted">Paste any English text: an article, an email, a transcript or a message. LingoLens shows it with your saved words marked, and you can save new words together with their sentence.</p>
         <form id="paste-form" class="paste-form" autocomplete="off">
           <label class="field">
             <span>Text</span>
@@ -49,6 +49,16 @@
         </form>
       </section>
 
+      <section class="panel" aria-labelledby="book-title">
+        <h2 id="book-title">Read an EPUB book</h2>
+        <p class="muted">Open an e-book in the EPUB format from this computer. LingoLens shows its text chapter by chapter, with your saved words marked. Books with copy protection, as most shops sell them, cannot be opened.</p>
+        <div class="paste-actions">
+          <label class="btn file-btn">Open an EPUB book<input id="book-input" type="file" accept=".epub,application/epub+zip" hidden></label>
+          <span id="book-note" class="muted small" role="status"></span>
+        </div>
+        <ul id="book-list" class="recent-list"></ul>
+      </section>
+
       <section id="recent" class="panel" aria-labelledby="recent-title" hidden>
         <h2 id="recent-title">Your texts</h2>
         <p class="muted">The newest twelve texts are kept on this computer only.</p>
@@ -59,15 +69,21 @@
     <!-- The reader: one text -->
     <div id="reader-view" hidden>
       <div class="reader-top">
-        <button id="back" class="btn small" type="button">All texts</button>
+        <button id="back" class="btn small" type="button">All texts and books</button>
         <span class="spacer"></span>
         <button id="learn-toggle" class="btn small" type="button" aria-pressed="false">Words to learn</button>
       </div>
+      <nav id="chapters" class="chapters" aria-label="Chapters" hidden>
+        <button id="chapter-prev" class="btn small" type="button">Previous</button>
+        <select id="chapter-select" aria-label="Chapter"></select>
+        <button id="chapter-next" class="btn small" type="button">Next</button>
+      </nav>
       <article class="panel reading">
         <h2 id="text-title"></h2>
         <p id="text-meta" class="muted small"></p>
         <p class="muted small hint-line">Double click a word to save it, or select a few words and press the round button. Click a marked word to see what you saved.</p>
         <div id="text-body" class="text-body" lang="en"></div>
+        <p id="chapter-end" class="chapter-end" hidden><button id="chapter-next-end" class="btn primary" type="button">Next chapter</button></p>
       </article>
       <aside id="learn-panel" class="panel learn" aria-label="Words to learn" hidden></aside>
     </div>
