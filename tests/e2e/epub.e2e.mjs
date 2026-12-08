@@ -47,7 +47,7 @@ describe('EPUB books in the text reader', { skip: skipReason }, () => {
     assert.equal(await page.eval(`document.querySelector('#text-title').textContent`), 'Chapter One: Seeds');
     assert.equal(await page.eval(`document.querySelector('#text-meta').textContent`), 'The Quiet & Curious Garden by Ada Reader. Chapter 1 of 2, 19 words');
     assert.deepEqual(await page.eval(`[...document.querySelectorAll('#text-body mark.known')].map((m) => m.textContent)`), ['remember', 'vocabulary', 'context']);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#chapter-select option')].map((o) => o.textContent)`), ['1. Chapter One: Seeds', '2. Part 2']);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#chapter-select option')].map((o) => o.textContent)`), ['1. Chapter One: Seeds', '2. Chapter Two: Habits']);
     assert.equal(await page.eval(`document.querySelector('#chapter-prev').disabled`), true);
     assert.equal(await page.eval(`document.querySelector('#chapter-end').hidden`), false);
     if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/text-reader-book.png`);
@@ -55,7 +55,7 @@ describe('EPUB books in the text reader', { skip: skipReason }, () => {
 
   test('the next chapter opens, and a double click on a word there opens the save form with its sentence', async () => {
     await page.eval(`document.querySelector('#chapter-next-end').click(), true`);
-    await page.waitFor(`document.querySelector('#text-title').textContent === 'Part 2'`);
+    await page.waitFor(`document.querySelector('#text-title').textContent === 'Chapter Two: Habits'`);
     assert.equal(await page.eval(`document.querySelector('#chapter-next').disabled`), true);
     assert.equal(await page.eval(`document.querySelector('#chapter-end').hidden`), true);
     assert.equal(await page.eval(`document.querySelector('#chapter-select').value`), '1');
@@ -78,7 +78,7 @@ describe('EPUB books in the text reader', { skip: skipReason }, () => {
     await page.waitFor(`document.querySelectorAll('#book-list li').length === 1`);
     assert.equal(await page.eval(`document.querySelector('#book-list .recent-open').innerText`), 'The Quiet & Curious Garden\nAda Reader, 2 chapters, you are in chapter 2');
     await page.eval(`document.querySelector('#book-list .recent-open').click(), true`);
-    await page.waitFor(`!document.querySelector('#reader-view').hidden && document.querySelector('#text-title').textContent === 'Part 2'`);
+    await page.waitFor(`!document.querySelector('#reader-view').hidden && document.querySelector('#text-title').textContent === 'Chapter Two: Habits'`);
 
     await page.eval(`document.querySelector('#back').click(), true`);
     await page.waitFor(`!document.querySelector('#library-view').hidden`);

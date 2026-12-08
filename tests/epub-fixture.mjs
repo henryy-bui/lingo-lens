@@ -48,7 +48,7 @@ export const BOOK = {
     <manifest><item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="text/ch%201.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/><item id="css" href="style.css" media-type="text/css"/></manifest>
     <spine><itemref idref="cover"/><itemref idref="nav"/><itemref idref="c1"/><itemref idref="c2"/></spine></package>`,
   'OEBPS/cover.xhtml': page('<div><img src="cover.jpg" alt=""/></div><p>Cover</p>'),
-  'OEBPS/nav.xhtml': page('<nav><ol><li>One</li></ol></nav>'),
+  'OEBPS/nav.xhtml': page('<nav epub:type="landmarks"><ol><li><a href="cover.xhtml">Cover</a></li></ol></nav><nav epub:type="toc"><h2>Contents</h2><ol><li><a href="text/ch%201.xhtml">Chapter One: <span>Seeds</span></a></li><li><a href="text/ch2.xhtml#top">Chapter Two: Habits</a><ol><li><a href="text/ch2.xhtml#list">The list</a></li></ol></li></ol></nav>'),
   'OEBPS/text/ch 1.xhtml': page('<h1>Chapter One: <em>Seeds</em></h1><p>Good learners remember new vocabulary by reading a lot.<sup><a href="#n1">1</a></sup></p><p>They scrutinize every sentence<br/>and take the context into account.</p><!-- a note --><script>bad()</script>'),
   'OEBPS/text/ch2.xhtml': page('<p class="first">This habit is profound, although it looks simple. It&#8217;s &ldquo;slow&rdquo; work&hellip;</p><ul><li>First point of the list here.</li><li>Second point of the list here.</li></ul>', 'Two'),
 };

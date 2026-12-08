@@ -47,23 +47,54 @@ export function resolvePath(base, href) {
   return parts.join('/');
 }
 
-/** The package file: { title, author, chapters }, where chapters are the paths of the pages in reading order. */
+/**
+ * The package file: { title, author, chapters, contents }, where chapters are the paths of the pages in
+ * reading order and contents are the paths of the book's own tables of contents (EPUB 3 first, then EPUB 2).
+ */
 export function parseOpf(xml, opfPath = '') {
   const text = String(xml ?? '');
   const field = (name) => plain(text.match(new RegExp(`<dc:${name}\\b[^>]*>([\\s\\S]*?)</dc:${name}>`, 'i'))?.[1] || '');
   const pages = new Map();
+  const contents = { nav: '', ncx: '' };
   for (const [tag] of text.matchAll(/<(?:\w+:)?item\b[^>]*>/gi)) {
     const type = attribute(tag, 'media-type').toLowerCase();
     const properties = attribute(tag, 'properties');
     // The contents page of an EPUB 3 book ("nav") repeats the chapter titles and is not for reading.
-    if ((type === 'application/xhtml+xml' || type === 'text/html') && !/\bnav\b/.test(properties)) pages.set(attribute(tag, 'id'), resolvePath(opfPath, attribute(tag, 'href')));
+    const path = resolvePath(opfPath, attribute(tag, 'href'));
+    if (/\bnav\b/.test(properties)) contents.nav ||= path;
+    else if (type === 'application/x-dtbncx+xml') contents.ncx ||= path;
+    else if (type === 'application/xhtml+xml' || type === 'text/html') pages.set(attribute(tag, 'id'), path);
   }
   const chapters = [];
   for (const [tag] of text.matchAll(/<(?:\w+:)?itemref\b[^>]*>/gi)) {
     const path = pages.get(attribute(tag, 'idref'));
     if (path && !chapters.includes(path)) chapters.push(path);
   }
-  return { title: field('title'), author: field('creator'), chapters };
+  return { title: field('title'), author: field('creator'), chapters, contents: [contents.nav, contents.ncx].filter(Boolean) };
+}
+
+/**
+ * The chapter names of a book's table of contents, as a Map from the path of a page to its name.
+ * Reads both kinds: the contents page of EPUB 3 (links in a <nav>) and the toc.ncx file of EPUB 2.
+ * When several entries lead into one page, the first one names it.
+ */
+export function parseContents(markup, path = '') {
+  const text = String(markup ?? '').replace(/<!--[\s\S]*?-->/g, ' ');
+  const names = new Map();
+  const add = (href, label) => {
+    const page = resolvePath(path, href);
+    const name = plain(label);
+    if (page && name && !names.has(page)) names.set(page, name);
+  };
+  if (/<(?:\w+:)?navMap\b/i.test(text)) {
+    for (const [, label, content] of text.matchAll(/<(?:\w+:)?navLabel\b[^>]*>([\s\S]*?)<\/(?:\w+:)?navLabel>\s*(<(?:\w+:)?content\b[^>]*>)/gi)) add(attribute(content, 'src'), label);
+    return names;
+  }
+  // A contents page can also hold a list of page numbers and of landmarks. The chapters are in the "toc" list.
+  const lists = [...text.matchAll(/<nav\b([^>]*)>([\s\S]*?)<\/nav>/gi)];
+  const list = lists.find(([, attributes]) => /\btoc\b/.test(attribute(attributes, 'epub:type') || attribute(attributes, 'role'))) ?? lists[0];
+  for (const [, tag, label] of (list?.[2] ?? '').matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi)) add(attribute(tag, 'href'), label);
+  return names;
 }
 
 const BLOCKS = 'p|div|h[1-6]|li|blockquote|tr|section|article|aside|header|footer|pre|figcaption|dt|dd|table|ul|ol|hr|title';
@@ -92,7 +123,8 @@ export class EpubError extends Error {}
 
 /**
  * Reads a whole book from an opened archive (see readZip): { title, author, chapters }, where each
- * chapter is { title, paragraphs }. Pages without text, such as the cover, are left out.
+ * chapter is { title, paragraphs }. Pages without text, such as the cover, are left out. A chapter
+ * is named by the book's table of contents, or else by its first heading, or else "Part 3".
  */
 export async function readEpub(zip, { fallbackTitle = 'Untitled book' } = {}) {
   if (!zip.has('META-INF/container.xml')) throw new EpubError('This file is not an EPUB book.');
@@ -108,15 +140,22 @@ export async function readEpub(zip, { fallbackTitle = 'Untitled book' } = {}) {
     }
   }
 
+  const names = new Map();
+  for (const path of book.contents) {
+    if (names.size || !zip.has(path)) continue;
+    for (const [page, name] of parseContents(await zip.text(path).catch(() => ''), path)) names.set(page, name);
+  }
+
   const chapters = [];
   for (const path of book.chapters) {
     if (!zip.has(path)) continue;
     const { heading, paragraphs } = pageText(await zip.text(path));
-    // The heading is shown as the title of the chapter, so it is not repeated as its first line.
-    if (heading && paragraphs[0] === heading) paragraphs.shift();
+    const title = (names.get(path) || heading).slice(0, 120);
+    // The title is shown above the chapter, so it is not repeated as its first line.
+    if (title && paragraphs[0] === title) paragraphs.shift();
     // A page with only its title, or a few words, is a cover or a divider between parts.
     if (paragraphs.join(' ').length < 40) continue;
-    chapters.push({ title: heading.slice(0, 120) || `Part ${chapters.length + 1}`, paragraphs });
+    chapters.push({ title: title || `Part ${chapters.length + 1}`, paragraphs });
   }
   if (!chapters.length) throw new EpubError('LingoLens found no text in this book. It may consist of pictures only.');
   return { title: book.title.slice(0, 160) || fallbackTitle, author: book.author.slice(0, 120), chapters };
