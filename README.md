@@ -441,7 +441,7 @@ src/shared/levels.js        The CEFR level of any word or word form, and level m
 src/shared/progress.js      Streak, weekly and daily counts and the review forecast for the progress page
 src/shared/backup.js        The backup file: building, reading, the restore preview and merging
 src/shared/diagnostics.js   Error log entries, redaction of personal details and the diagnostics text
-vendor/pdfjs/               PDF.js 6.5.438 (Apache License 2.0), unmodified
+vendor/pdfjs/               PDF.js 6.5.438 (Apache License 2.0), unmodified, without the toolbar images the reader never shows
 scripts/setup.mjs           Creates the extension key and saves your OAuth client ID
 scripts/make-icons.mjs      Draws the extension icons
 scripts/make-sample-pdf.mjs Prints scripts/sample-article.html to src/welcome/sample.pdf

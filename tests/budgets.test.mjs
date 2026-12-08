@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { lookupTimes, packageSize, pageScriptBytes } from '../scripts/measure.mjs';
 
 /*
@@ -13,7 +14,8 @@ const MB = 1024 * KB;
 test('the package stays within its size budget', (t) => {
   const { total, parts } = packageSize();
   t.diagnostic(`package ${(total / MB).toFixed(2)} MB, src ${(parts.src / KB).toFixed(0)} KB, vendor ${(parts.vendor / KB).toFixed(0)} KB`);
-  assert.ok(total < 6.6 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
+  // Lowered from 6.6 MB on 2026-12-08, after the PDF.js toolbar images the reader never shows were removed.
+  assert.ok(total < 6.5 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
   assert.ok(parts.src < 1050 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
@@ -34,4 +36,14 @@ test('a word lookup makes few requests, and none when asked again', async (t) =>
   assert.ok(meaning.requests <= 5, `the meaning of an inflected word took ${meaning.requests} requests`);
   assert.equal(meaningAgain.requests, 0, 'the same word in the same sentence is answered from the kept answers');
   assert.ok(related.requests <= 3, `the synonyms of an inflected word took ${related.requests} requests`);
+});
+
+test('every image the PDF.js styles ask for is still in the package', () => {
+  const web = new URL('../vendor/pdfjs/web/', import.meta.url);
+  const css = readFileSync(new URL('pdf_viewer.css', web), 'utf8');
+  const asked = [...new Set([...css.matchAll(/url\(["']?(images\/[^"')]+)["']?\)/g)].map((m) => m[1]))];
+  assert.ok(asked.length > 20, 'the styles refer to images');
+  assert.deepEqual(asked.filter((path) => !existsSync(new URL(path, web))), []);
+  // Notes and attachments in a PDF get their icon by name at run time (see imageResourcesPath in reader.js).
+  for (const name of ['note', 'comment', 'paperclip', 'pushpin']) assert.ok(existsSync(new URL(`images/annotation-${name}.svg`, web)), name);
 });

@@ -150,6 +150,8 @@ const viewer = new PDFViewer({
   linkService,
   findController,
   textLayerMode: 1,
+  // The icons of notes and attachments in a PDF are drawn from this folder.
+  imageResourcesPath: assetUrl('web/images/'),
   // Draws only the visible part of a page in full detail when zoomed in far, which keeps memory low.
   enableDetailCanvas: true,
 });
