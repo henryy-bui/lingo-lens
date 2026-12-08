@@ -935,12 +935,7 @@ window.addEventListener('resize', () => form.isOpen() && formAnchor && placeForm
 
 function placeForm(rect) {
   const card = form.el;
-  const width = card.offsetWidth;
-  const height = Math.min(card.offsetHeight, innerHeight - 76);
-  let top = rect.bottom + 12;
-  if (top + height > innerHeight - 12) top = rect.top - height - 12;
-  top = Math.max(64, Math.min(top, innerHeight - height - 12));
-  const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, innerWidth - width - 12));
+  const { left, top } = globalThis.LV.placeCard({ anchor: rect, card: { width: card.offsetWidth, height: card.offsetHeight }, width: innerWidth, height: innerHeight, minTop: 64 });
   card.style.top = `${top}px`;
   card.style.left = `${left}px`;
 }

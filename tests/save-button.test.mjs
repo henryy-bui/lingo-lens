@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../src/shared/common.js';
 
-const { placeSaveButton, SAVE_BUTTON_SIZE: SIZE } = globalThis.LV;
+const { placeSaveButton, placeCard, SAVE_BUTTON_SIZE: SIZE } = globalThis.LV;
 const box = (left, top, width, height = 20) => ({ left, top, width, height, right: left + width, bottom: top + height });
 const screen = { width: 1280, height: 800 };
 
@@ -27,4 +27,19 @@ test('the save button stays on screen', () => {
   assert.deepEqual(placeSaveButton({ lines: [box(0, 0, 0, 0), box(50, 100, 60)], ...screen }), { left: 118, top: 126 });
   const none = placeSaveButton({ lines: [], ...screen });
   assert.ok(none.left > 0 && none.top > 0);
+});
+
+test('a card sits under its text, centred, and stays on screen', () => {
+  const card = { width: 360, height: 300 };
+  // Room below: under the text and centred on it.
+  assert.deepEqual(placeCard({ anchor: box(400, 200, 100), card, ...screen }), { left: 270, top: 232 });
+  // No room below: above the text.
+  assert.deepEqual(placeCard({ anchor: box(400, 700, 100), card, ...screen }), { left: 270, top: 700 - 300 - 12 });
+  // At the edges it moves in, and it never goes under a toolbar.
+  assert.deepEqual(placeCard({ anchor: box(0, 200, 40), card, ...screen }), { left: 12, top: 232 });
+  assert.deepEqual(placeCard({ anchor: box(1250, 200, 30), card, ...screen }), { left: 1280 - 360 - 12, top: 232 });
+  // A card taller than the screen starts at the top, so its first part can be read.
+  assert.deepEqual(placeCard({ anchor: box(400, 300, 100), card: { width: 360, height: 2000 }, ...screen, minTop: 64 }), { left: 270, top: 64 });
+  // A custom gap, as the small pop ups use.
+  assert.equal(placeCard({ anchor: box(400, 200, 100), card, ...screen, gap: 10 }).top, 230);
 });

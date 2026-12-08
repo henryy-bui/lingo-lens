@@ -346,6 +346,22 @@
     };
   }
 
+  /**
+   * Where a card that belongs to some text goes (the save form, or a small pop up), as its left
+   * and top. It sits under the text, centred on it. When there is no room below it goes above,
+   * and it always stays inside the screen (below minTop, for pages with a toolbar).
+   *   anchor: the box of the text. card: { width, height } of the card as it is now.
+   */
+  function placeCard({ anchor, card, width, height, minTop = 12, gap = 12 }) {
+    const tall = Math.min(card.height, height - minTop - 12);
+    let top = anchor.bottom + gap;
+    if (top + tall > height - 12) top = anchor.top - tall - gap;
+    return {
+      left: Math.max(12, Math.min(anchor.left + anchor.width / 2 - card.width / 2, width - card.width - 12)),
+      top: Math.max(minTop, Math.min(top, height - tall - 12)),
+    };
+  }
+
   root.LV = Object.freeze({
     cleanToken,
     normalizeTerm,
@@ -356,6 +372,7 @@
     matchTermAt,
     findKnownTerms,
     placeSaveButton,
+    placeCard,
     SAVE_ICON,
     SAVE_BUTTON_SIZE,
     WORD_TYPES: Object.freeze(WORD_TYPES),

@@ -456,12 +456,9 @@ const form = createSaveForm({
 $('form-layer').append(form.el);
 
 function place(el, rect, gap = 10) {
-  const width = el.offsetWidth;
-  const height = el.offsetHeight;
-  let top = rect.bottom + gap;
-  if (top + height > innerHeight - 12) top = rect.top - height - gap;
-  el.style.top = `${Math.max(64, Math.min(top, innerHeight - height - 12))}px`;
-  el.style.left = `${Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, innerWidth - width - 12))}px`;
+  const { left, top } = globalThis.LV.placeCard({ anchor: rect, card: { width: el.offsetWidth, height: el.offsetHeight }, width: innerWidth, height: innerHeight, minTop: 64, gap });
+  el.style.top = `${top}px`;
+  el.style.left = `${left}px`;
 }
 
 let formAnchor = null;

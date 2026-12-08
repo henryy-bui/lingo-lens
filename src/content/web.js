@@ -17,7 +17,7 @@
   if (globalThis.__vocabTubeWeb) return;
   globalThis.__vocabTubeWeb = true;
 
-  const { DEFAULT_SETTINGS, SAVE_ICON, SAVE_BUTTON_SIZE, placeSaveButton } = globalThis.LV;
+  const { DEFAULT_SETTINGS, SAVE_ICON, SAVE_BUTTON_SIZE, placeSaveButton, placeCard } = globalThis.LV;
   const MAX_TERM_WORDS = 8;
   const MAX_EXAMPLE_CHARS = 600;
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -287,12 +287,7 @@
 
   function placeForm(rect) {
     const card = ui.form.el;
-    const width = card.offsetWidth;
-    const height = Math.min(card.offsetHeight, innerHeight - 24);
-    let top = rect.bottom + 12;
-    if (top + height > innerHeight - 12) top = rect.top - height - 12;
-    top = Math.max(12, Math.min(top, innerHeight - height - 12));
-    const left = Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, innerWidth - width - 12));
+    const { left, top } = placeCard({ anchor: rect, card: { width: card.offsetWidth, height: card.offsetHeight }, width: innerWidth, height: innerHeight });
     card.style.top = `${top}px`;
     card.style.left = `${left}px`;
   }
