@@ -2,7 +2,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seedWords, setSettings, skipReason, startBrowser, startServer } from './setup.mjs';
 
-/* Dark colours for the popup, the review page and the save form, and the Appearance setting. */
+/* Dark colours for the LingoLens pages and the save form, and the Appearance setting. */
 describe('Light and dark colours', { skip: skipReason }, () => {
   let session;
   let server;
@@ -54,6 +54,24 @@ describe('Light and dark colours', { skip: skipReason }, () => {
     assert.equal(await page.eval(`getComputedStyle(document.body).color`), 'rgb(241, 243, 247)');
     if (shots) await page.screenshot(`${shots}/review-dark.png`);
     await page.close();
+  });
+
+  test('the other pages are dark on a dark computer, and follow Appearance', async () => {
+    const body = `getComputedStyle(document.body).backgroundColor`;
+    for (const name of ['sidepanel', 'help', 'welcome', 'progress', 'sentences', 'stories']) {
+      const page = await session.page(`src/${name}/${name}.html`);
+      await page.waitFor(`document.readyState === 'complete'`);
+      assert.equal(await page.eval(body), 'rgb(246, 247, 251)', `${name} is light on a light computer`);
+      await page.prefersDark(true);
+      assert.equal(await page.eval(body), 'rgb(18, 20, 28)', `${name} is dark on a dark computer`);
+      if (shots) await page.screenshot(`${shots}/${name}-dark.png`);
+      await setSettings(popup, { theme: 'light' });
+      await page.waitFor(`document.documentElement.dataset.lvTheme === 'light'`);
+      assert.equal(await page.eval(body), 'rgb(246, 247, 251)', `${name}: Light wins over a dark computer`);
+      await setSettings(popup, { theme: 'auto' });
+      await page.waitFor(`!document.documentElement.dataset.lvTheme`);
+      await page.close();
+    }
   });
 
   test('the save form on a website is dark on a dark computer, and follows Appearance', async () => {

@@ -43,6 +43,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Harder words marked by level (optional).** Words you have not saved yet get a coloured underline by their CEFR level (B1, B2, C1 or C2 and harder), on YouTube, Udemy, in PDFs and on websites, so you can spot the ones worth learning.
 * **PDF links open in the reader (optional).** Links that end in .pdf open straight in the LingoLens Reader. The reader menu still opens any PDF in Chrome's own viewer.
 * **Progress page.** Your daily streak, words saved per week, reviews per day, the reviews coming up this week, your words by CEFR level and where your words come from.
+* **Light and dark colours.** Every LingoLens page and panel follows your computer's light or dark theme, or the one you choose under **Appearance** in the popup. On YouTube, **Match my computer** follows YouTube's own theme, so the transcript panel always fits the page around it.
 * **Backup and restore.** Download every word with its examples and review progress, your settings and your review history as one file, and restore it later into any sheet. Words already in the sheet are never changed.
 * **A guided start.** A welcome page opens after you install LingoLens and walks you through signing in, choosing a sheet and your language, with a sample PDF to try.
 * **Help when something goes wrong.** The Help page has answers to common questions and a **Copy diagnostics** button that copies your set up and recent problems, with personal details removed, for a problem report.
@@ -229,7 +230,7 @@ Exports are read fresh from your Google Sheet, so they include every example. If
 
 ## Progress, backup and help
 
-**My progress** (in the popup and on the review page) shows your streak (days in a row on which you reviewed or saved a word), the words you saved each week, your reviews each day, how many words are due over the next seven days, your words by CEFR level and the places most of your words came from. Every chart has a table view, and the page follows your system's light or dark mode.
+**My progress** (in the popup and on the review page) shows your streak (days in a row on which you reviewed, practised or saved a word), the words you saved each week, your reviews each day, how many words are due over the next seven days, your words by CEFR level and the places most of your words came from. Every chart has a table view.
 
 **Help and backup** (in the popup) has:
 
@@ -413,7 +414,7 @@ src/sidepanel/              Side panel opened by the "Save to LingoLens" right c
 src/ui/save-form.js         Save form shared by websites, YouTube, Udemy, the reader, stories and the side panel
 src/ui/speak.js             Reads a word or a sentence aloud
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
-src/ui/theme.js             Light or dark colours for the popup and the review page, from Appearance in the popup
+src/ui/theme.js             Light or dark colours for every LingoLens page, from Appearance in the popup
 src/ui/ai-settings.js       The AI settings window (service, key, model and AWS region) shared by the AI features
 src/popup/                  Sign in, sheet connection, review summary, sync status, PDF shortcuts and settings
 src/review/                 Flashcard review page

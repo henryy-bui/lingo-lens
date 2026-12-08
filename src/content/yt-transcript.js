@@ -16,13 +16,24 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .panel {
+  --tp-bg: #ffffff; --tp-text: #111111; --tp-text-2: #374151; --tp-muted: #4b5563; --tp-line: #e5e7eb; --tp-line-2: #d1d5db; --tp-line-soft: #eef0f3;
+  --tp-hover: #f3f4f6; --tp-hover-2: #f9fafb; --tp-accent: #4f46e5; --tp-soft: #eef2ff; --tp-soft-text: #312e81; --tp-word-hover: #e0e7ff;
+}
+/* Dark colours: data-lv-theme is set by youtube.js (see themeFollower in video-shared.js). The --ll colours are for the Words to learn list. */
+.panel[data-lv-theme="dark"] {
+  color-scheme: dark;
+  --tp-bg: #1e2230; --tp-text: #f1f3f7; --tp-text-2: #d1d5db; --tp-muted: #a9b1bf; --tp-line: #343a4d; --tp-line-2: #4a5166; --tp-line-soft: #2c3245;
+  --tp-hover: #2c3245; --tp-hover-2: #262b3b; --tp-accent: #a5b4fc; --tp-soft: #2a2d5a; --tp-soft-text: #dfe3ff; --tp-word-hover: #3a3f7a;
+  --ll-text: #f1f3f7; --ll-muted: #a9b1bf; --ll-line: #343a4d; --ll-bg: #1e2230; --ll-hover: #2c3245; --ll-accent: #a5b4fc; --ll-soft: #2a2d5a; --ll-soft-text: #dfe3ff; --ll-mark: #6b5d00; --ll-problem: #fca5a5;
+}
+.panel {
   display: flex;
   flex-direction: column;
   height: var(--lv-height, 460px);
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--tp-line);
   border-radius: 12px;
-  background: #ffffff;
-  color: #111111;
+  background: var(--tp-bg);
+  color: var(--tp-text);
   font: 14px/1.45 ${FONT};
   overflow: hidden;
   margin-bottom: 20px;
@@ -30,36 +41,36 @@
 .panel.collapsed { height: auto; }
 .panel.collapsed .status, .panel.collapsed .list, .panel.collapsed .foot, .panel.collapsed .learn { display: none; }
 .learn { flex: 1; overflow-y: auto; padding: 10px 12px; overscroll-behavior: contain; }
-.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid #eef0f3; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--tp-line-soft); }
 .title { flex: 1; font-size: 15px; font-weight: 700; }
 .chip {
   padding: 3px 10px;
-  border: 1px solid #d1d5db;
+  border: 1px solid var(--tp-line-2);
   border-radius: 999px;
-  background: #ffffff;
-  color: #374151;
+  background: var(--tp-bg);
+  color: var(--tp-text-2);
   font: 600 12px/1.5 ${FONT};
   cursor: pointer;
 }
-.chip[aria-pressed="true"] { border-color: #4f46e5; background: #eef2ff; color: #312e81; }
-.icon-btn { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: #374151; font: 700 16px/1 ${FONT}; cursor: pointer; }
-.icon-btn:hover, .chip:hover { background: #f3f4f6; }
+.chip[aria-pressed="true"] { border-color: var(--tp-accent); background: var(--tp-soft); color: var(--tp-soft-text); }
+.icon-btn { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--tp-text-2); font: 700 16px/1 ${FONT}; cursor: pointer; }
+.icon-btn:hover, .chip:hover { background: var(--tp-hover); }
 /* While the learner practises dictation, the lines are blurred so the answer is not on screen. */
 .panel.masked .list .row { filter: blur(6px); user-select: none; }
-.status { padding: 10px 14px; color: #374151; font-size: 13px; }
+.status { padding: 10px 14px; color: var(--tp-text-2); font-size: 13px; }
 .status:empty { display: none; }
 .status button { margin-left: 8px; padding: 4px 12px; border: 0; border-radius: 999px; background: #4f46e5; color: #ffffff; font: 600 12px/1.4 ${FONT}; cursor: pointer; }
 .list { position: relative; flex: 1; overflow-y: auto; padding: 4px 0; overscroll-behavior: contain; }
 .row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 12px; border-left: 3px solid transparent; cursor: pointer; }
-.row:hover { background: #f9fafb; }
-.row.active { border-left-color: #4f46e5; background: #eef2ff; }
-.time { flex: none; width: 48px; padding: 1px 0 0; border: 0; background: none; color: #4f46e5; font: 600 12px/1.6 ${FONT}; text-align: left; cursor: pointer; }
+.row:hover { background: var(--tp-hover-2); }
+.row.active { border-left-color: var(--tp-accent); background: var(--tp-soft); }
+.time { flex: none; width: 48px; padding: 1px 0 0; border: 0; background: none; color: var(--tp-accent); font: 600 12px/1.6 ${FONT}; text-align: left; cursor: pointer; }
 .time:hover { text-decoration: underline; }
 .body { flex: 1; min-width: 0; }
-.text { color: #111111; }
-.tr { margin-top: 2px; color: #4b5563; font-size: 13px; }
+.text { color: var(--tp-text); }
+.tr { margin-top: 2px; color: var(--tp-muted); font-size: 13px; }
 .w { border-radius: 4px; padding: 0 1px; cursor: pointer; }
-.w:hover { background: #e0e7ff; }
+.w:hover { background: var(--tp-word-hover); }
 .w.known { box-shadow: inset 0 -2px 0 #facc15; background: rgba(250, 204, 21, 0.18); }
 .w.known.mastered { box-shadow: inset 0 -1px 0 rgba(202, 138, 4, 0.6); background: none; }
 .w.lvl { text-decoration: underline 2px; text-underline-offset: 0.2em; }
@@ -67,11 +78,11 @@
 .w.lvl-b2 { text-decoration-color: #2563eb; }
 .w.lvl-c1 { text-decoration-color: #ea580c; }
 .w.lvl-c2 { text-decoration-color: #dc2626; }
-.foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid #eef0f3; }
-.keys { flex: 1; color: #4b5563; font-size: 11.5px; }
-.keys b { color: #111111; }
-.small-btn { padding: 3px 8px; border: 1px solid #d1d5db; border-radius: 6px; background: #ffffff; color: #111111; font: 600 12px/1.4 ${FONT}; cursor: pointer; }
-.small-btn:hover { background: #f3f4f6; }
+.foot { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--tp-line-soft); }
+.keys { flex: 1; color: var(--tp-muted); font-size: 11.5px; }
+.keys b { color: var(--tp-text); }
+.small-btn { padding: 3px 8px; border: 1px solid var(--tp-line-2); border-radius: 6px; background: var(--tp-bg); color: var(--tp-text); font: 600 12px/1.4 ${FONT}; cursor: pointer; }
+.small-btn:hover { background: var(--tp-hover); }
 `;
 
   function create({
@@ -317,6 +328,7 @@
 
     return {
       host,
+      themeEl: panel,
       mount(container) {
         if (host.parentElement !== container) container.prepend(host);
       },

@@ -16,12 +16,15 @@ test('the package stays within its size budget', (t) => {
   t.diagnostic(`package ${(total / MB).toFixed(2)} MB, src ${(parts.src / KB).toFixed(0)} KB, vendor ${(parts.vendor / KB).toFixed(0)} KB`);
   // Lowered from 6.6 MB on 2026-12-08, after the PDF.js toolbar images the reader never shows were removed.
   assert.ok(total < 6.5 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
-  assert.ok(parts.src < 1050 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised from 1050 KB on 2026-12-08 for the dark colours of the remaining pages and of the YouTube and Udemy panels,
+  // and for the daily goal, the reminder, the checks of known words and the voice choice.
+  assert.ok(parts.src < 1100 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {
   // Raised by 10 KB on 2026-12-08 for src/shared/vocab-cache.js, which every page needs to read the words in buckets.
-  const budgets = { website: 200, youtube: 260, udemy: 222 }; // KB
+  // YouTube raised by 6 KB and Udemy by 4 KB on 2026-12-08 for the dark colours of their panels and the code that follows the theme.
+  const budgets = { website: 200, youtube: 266, udemy: 226 }; // KB
   const sizes = pageScriptBytes();
   for (const [page, budget] of Object.entries(budgets)) {
     t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);

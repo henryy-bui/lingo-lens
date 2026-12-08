@@ -64,6 +64,11 @@
 .learn-close:hover { background: #f3f4f6; }
 .wrap .lp { max-height: 70vh; overflow: auto; }
 .learn-body { flex: 1; overflow-y: auto; padding: 10px 12px; overscroll-behavior: contain; }
+/* Dark colours (data-lv-theme, see themeFollower in video-shared.js). The --ll colours are for the Words to learn list. */
+.learn-panel[data-lv-theme="dark"] { color-scheme: dark; background: #1e2230; color: #f1f3f7; box-shadow: 0 0 0 1px #343a4d, 0 8px 30px rgba(0, 0, 0, 0.6); --ll-text: #f1f3f7; --ll-muted: #a9b1bf; --ll-line: #343a4d; --ll-bg: #1e2230; --ll-hover: #2c3245; --ll-accent: #a5b4fc; --ll-soft: #2a2d5a; --ll-soft-text: #dfe3ff; --ll-mark: #6b5d00; --ll-problem: #fca5a5; }
+[data-lv-theme="dark"] .learn-head { border-bottom-color: #343a4d; }
+[data-lv-theme="dark"] .learn-close { color: #d1d5db; }
+[data-lv-theme="dark"] .learn-close:hover { background: #2c3245; }
 `;
 
   let settings = { ...DEFAULT_SETTINGS };
@@ -89,11 +94,13 @@
     translationProblem: '', // shown under the line when translations could not be loaded
     lineTranslations: new Map(), // line text -> translation, for lines without a subtitle file
   };
-  const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null, learnButton: null, learnPanel: null, learnBody: null, practiceButton: null, practiceSlot: null };
+  const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null, wrap: null, learnButton: null, learnPanel: null, learnBody: null, practiceButton: null, practiceSlot: null };
   let shared = null;
   let practice = null; // the practice panel, once loaded
   const practising = () => !!practice?.isOpen();
   const toast = Video.toaster(() => ui.toast, 4000);
+  const theme = Video.themeFollower({ onChange: () => paintTheme() });
+  const paintTheme = () => theme.paint(ui.wrap, ui.learnPanel);
 
   /* ---------- settings and saved words ---------- */
 
@@ -404,7 +411,9 @@
       h('div', { class: 'learn-head' }, h('span', null, 'Words to learn'), h('button', { class: 'learn-close', type: 'button', title: 'Close', 'aria-label': 'Close', onclick: () => toggleLearn(false) }, '×')),
       ui.learnBody
     );
-    root.append(h('style', null, CSS), h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.practiceSlot, ui.bar), h('div', { class: 'top-btns' }, ui.learnButton, ui.practiceButton), ui.learnPanel);
+    ui.wrap = h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.practiceSlot, ui.bar);
+    paintTheme();
+    root.append(h('style', null, CSS), ui.wrap, h('div', { class: 'top-btns' }, ui.learnButton, ui.practiceButton), ui.learnPanel);
     if (shared) {
       root.prepend(h('style', null, shared.css));
       ui.formSlot.append(shared.form.el);

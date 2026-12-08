@@ -77,6 +77,28 @@ describe('Udemy subtitle bar', { skip: skipReason }, () => {
   });
 
   test('marks harder words when level marks are on', async () => {
+  test('the panels are dark on a dark computer, and follow Appearance', async () => {
+    const shots = process.env.LINGOLENS_SHOTS;
+    const panel = inBar(`getComputedStyle(root.querySelector('.learn-panel')).backgroundColor`);
+    const item = inBar(`getComputedStyle(root.querySelector('.ll-item')).backgroundColor`);
+    await page.eval(inBar(`root.querySelector('.learn-btn').click()`));
+    await page.waitFor(inBar(`!!root.querySelector('.ll-item')`));
+    assert.equal(await page.eval(panel), 'rgb(255, 255, 255)');
+    await page.prefersDark(true);
+    await page.waitFor(inBar(`root.querySelector('.wrap').dataset.lvTheme === 'dark'`));
+    assert.equal(await page.eval(panel), 'rgb(30, 34, 48)');
+    assert.equal(await page.eval(item), 'rgb(30, 34, 48)', 'the Words to learn list follows');
+    if (shots) await page.screenshot(`${shots}/udemy-learn-dark.png`);
+    await setSettings(popup, { theme: 'light' });
+    await page.waitFor(inBar(`root.querySelector('.wrap').dataset.lvTheme === 'light'`));
+    assert.equal(await page.eval(panel), 'rgb(255, 255, 255)', 'Light wins over a dark computer');
+    await setSettings(popup, { theme: 'auto' });
+    await page.prefersDark(false);
+    await page.waitFor(inBar(`root.querySelector('.wrap').dataset.lvTheme === 'light'`));
+    await page.eval(inBar(`root.querySelector('.learn-close').click()`));
+    await page.eval(`document.querySelector('video').play(), true`);
+  });
+
     await setSettings(popup, { levelMarks: 'C1' });
     const marked = await page.waitFor(inBar(`(() => { const l = [...root.querySelectorAll('.w.lvl')].map((w) => w.textContent); return l.length && l; })()`));
     assert.deepEqual(marked, ['profound']);

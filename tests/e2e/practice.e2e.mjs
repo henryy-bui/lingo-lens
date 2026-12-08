@@ -60,6 +60,18 @@ describe('Practising the lines of a video', { skip: skipReason }, () => {
     assert.match(await page.eval(panel(`lp.querySelector('.lp-foot').textContent`)), /This session: 1 line, 75% on average/);
   });
 
+  test('the panel is dark on a dark computer', async () => {
+    const background = panel(`getComputedStyle(lp).backgroundColor`);
+    assert.equal(await page.eval(background), 'rgb(255, 255, 255)');
+    await page.prefersDark(true);
+    await page.waitFor(inHost(`root.querySelector('.wrap').dataset.lvTheme === 'dark'`));
+    assert.equal(await page.eval(background), 'rgb(30, 34, 48)');
+    assert.equal(await page.eval(panel(`getComputedStyle(lp.querySelector('.lp-input')).color`)), 'rgb(241, 243, 247)');
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/practice-dark.png`);
+    await page.prefersDark(false);
+    await page.waitFor(inHost(`root.querySelector('.wrap').dataset.lvTheme === 'light'`));
+  });
+
   test('the up arrow plays the line again, and a hint shows the first letters', async () => {
     await page.key('ArrowUp');
     await page.waitFor(video(`!video.paused && video.currentTime < 2`));

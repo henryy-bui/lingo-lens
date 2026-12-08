@@ -57,7 +57,7 @@
   background: #14532d;
   color: #ffffff;
   font: 14px/1.4 ${FONT};
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 8px 24px rgba(0, 0, 0, 0.25);
   transform: translateX(-50%);
 }
 .toast.info { background: #1f2937; }
@@ -70,6 +70,7 @@
   background: #111827;
   color: #ffffff;
   font: 13px/1.4 ${FONT};
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
   pointer-events: none;
   transform: translate(-50%, -100%);
 }

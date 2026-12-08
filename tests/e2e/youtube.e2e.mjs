@@ -72,4 +72,20 @@ describe('YouTube subtitle bar', { skip: skipReason }, () => {
     await page.key('Escape');
     await page.waitFor(inBar(`root.querySelector('.sf-card').hidden`));
   });
+
+  test("the panels follow YouTube's own dark theme, and Appearance wins over it", async () => {
+    const theme = inBar(`root.querySelector('.wrap').dataset.lvTheme`);
+    const card = inBar(`getComputedStyle(root.querySelector('.sf-card')).backgroundColor`);
+    assert.equal(await page.eval(theme), 'light');
+    await page.eval(`document.documentElement.setAttribute('dark', ''), true`);
+    await page.waitFor(`${theme} === 'dark'`);
+    assert.equal(await page.eval(card), 'rgb(30, 34, 48)', 'the save form follows the panel');
+    await setSettings(popup, { theme: 'light' });
+    await page.waitFor(`${theme} === 'light'`);
+    assert.equal(await page.eval(card), 'rgb(255, 255, 255)');
+    await setSettings(popup, { theme: 'auto' });
+    await page.waitFor(`${theme} === 'dark'`);
+    await page.eval(`document.documentElement.removeAttribute('dark'), true`);
+    await page.waitFor(`${theme} === 'light'`);
+  });
 });

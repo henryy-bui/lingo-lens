@@ -84,6 +84,14 @@
   let practice = null; // the practice panel, once loaded
   const practising = () => !!practice?.isOpen();
 
+  /*
+   * Light or dark panels. With "Match my computer" they follow YouTube's own theme (the dark
+   * attribute on the page), because the transcript panel sits inside YouTube's page.
+   */
+  const paintTheme = () => theme.paint(ui.wrap, transcript?.themeEl);
+  const theme = Video.themeFollower({ siteDark: () => document.documentElement.hasAttribute('dark'), onChange: paintTheme });
+  new MutationObserver(() => theme.refresh()).observe(document.documentElement, { attributes: true, attributeFilter: ['dark'] });
+
   /* ---------- small helpers ---------- */
 
   function strokeIcon(d, size = 18) {
@@ -596,6 +604,7 @@
     ui.bar = h('div', { class: 'bar' }, ui.handle, ui.prev, h('div', { class: 'text-col' }, ui.line, ui.trans), ui.next);
     ui.tip = h('div', { class: 'tip', hidden: true });
     ui.wrap = h('div', { class: 'wrap' }, ui.toast, ui.formSlot, ui.bar, ui.tip);
+    paintTheme();
     root.append(ui.wrap);
     if (shared) ui.formSlot.append(shared.form.el);
     if (practice) {
@@ -1121,6 +1130,7 @@
         onPractice: togglePractice,
       });
     }
+    theme.paint(transcript.themeEl);
     transcript.mount(container);
     transcript.setVisible(true);
     transcript.setHeight(player.clientHeight);

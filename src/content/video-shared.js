@@ -146,6 +146,45 @@
     return { ...module.createLinePractice({ getVideo, onClose }), css: module.PRACTICE_CSS };
   }
 
+  /**
+   * Light or dark colours for the panels on a video page, from "Appearance" in the popup. With
+   * "Match my computer" the panels follow the site when it has a theme of its own (siteDark() says
+   * whether the site is dark, as on YouTube), and the computer's theme otherwise.
+   * current() is 'light' or 'dark'; paint(...elements) writes it as data-lv-theme, which the
+   * panel styles and the save form inside them follow. onChange runs when the answer changes,
+   * and refresh() looks again (after the site changed its own theme).
+   */
+  function themeFollower({ siteDark, onChange } = {}) {
+    const media = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+    let setting = 'auto';
+    let last = '';
+    const current = () => {
+      if (setting === 'light' || setting === 'dark') return setting;
+      const site = siteDark?.();
+      return (typeof site === 'boolean' ? site : !!media?.matches) ? 'dark' : 'light';
+    };
+    const refresh = () => {
+      const now = current();
+      if (now === last) return;
+      last = now;
+      onChange?.(now);
+    };
+    const read = (settings) => {
+      setting = settings?.theme || 'auto';
+      refresh();
+    };
+    last = current();
+    chrome.storage.sync.get('settings').then(({ settings }) => read(settings), () => {});
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (isAlive() && area === 'sync' && changes.settings) read(changes.settings.newValue);
+    });
+    media?.addEventListener('change', refresh);
+    const paint = (...elements) => {
+      for (const el of elements) if (el) el.dataset.lvTheme = current();
+    };
+    return { current, paint, refresh };
+  }
+
   /** A short message in the element `getEl()` returns, hidden again after `ms`. */
   function toaster(getEl, ms) {
     let timer = 0;
@@ -208,5 +247,5 @@
     }
   }
 
-  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, toaster, nextChunk, translateNearFirst };
+  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, themeFollower, toaster, nextChunk, translateNearFirst };
 })();

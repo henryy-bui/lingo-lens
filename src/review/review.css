@@ -28,6 +28,16 @@
   --lv-surface-2: #f9fafb;
   --lv-warn-soft: #fef3c7;
   --lv-warn-text: #92400e;
+  --lv-accent-line-2: #a5b4fc;
+  --lv-accent-soft-2: #f8f9ff;
+  --lv-bad-text: #7f1d1d;
+  --lv-good-ink: #14532d;
+  --lv-mark-2: #fef9c3;
+  --lv-mark-ink: #713f12;
+  --lv-row-hover: #fafafa;
+  --lv-soft-text: #1f2937;
+  --lv-toast-line: transparent;
+  --lv-warn-ink: #78350f;
 }
 
 /* Dark colours: when the computer uses a dark theme, or when Appearance in the popup says Dark. */
@@ -60,6 +70,16 @@
     --lv-surface-2: #262b3b;
     --lv-warn-soft: #4a3a10;
     --lv-warn-text: #fcd34d;
+    --lv-accent-line-2: #6366f1;
+    --lv-accent-soft-2: #232742;
+    --lv-bad-text: #fca5a5;
+    --lv-good-ink: #bbf7d0;
+    --lv-mark-2: #4a4210;
+    --lv-mark-ink: #fde68a;
+    --lv-row-hover: #232838;
+    --lv-soft-text: #d5dae3;
+    --lv-toast-line: #4a5166;
+    --lv-warn-ink: #fde68a;
   }
 }
 :root[data-lv-theme="dark"] {
@@ -90,6 +110,16 @@
   --lv-surface-2: #262b3b;
   --lv-warn-soft: #4a3a10;
   --lv-warn-text: #fcd34d;
+  --lv-accent-line-2: #6366f1;
+  --lv-accent-soft-2: #232742;
+  --lv-bad-text: #fca5a5;
+  --lv-good-ink: #bbf7d0;
+  --lv-mark-2: #4a4210;
+  --lv-mark-ink: #fde68a;
+  --lv-row-hover: #232838;
+  --lv-soft-text: #d5dae3;
+  --lv-toast-line: #4a5166;
+  --lv-warn-ink: #fde68a;
 }
 
 * { box-sizing: border-box; }

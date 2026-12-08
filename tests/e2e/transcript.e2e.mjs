@@ -49,4 +49,13 @@ describe('Transcript panel', { skip: skipReason }, () => {
     await press();
     assert.equal(await height(), 500);
   });
+
+  test('it has dark colours when youtube.js asks for them', async () => {
+    const background = `getComputedStyle(window.__panel).backgroundColor`;
+    assert.equal(await page.eval(background), 'rgb(255, 255, 255)');
+    await page.eval(`window.__panel.dataset.lvTheme = 'dark', true`);
+    assert.equal(await page.eval(background), 'rgb(30, 34, 48)');
+    assert.equal(await page.eval(`getComputedStyle(window.__panel).color`), 'rgb(241, 243, 247)');
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/transcript-dark.png`);
+  });
 });

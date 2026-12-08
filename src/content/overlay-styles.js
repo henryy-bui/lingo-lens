@@ -144,6 +144,9 @@ globalThis.LV_OVERLAY_CSS = `
 .tip-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
 .tip-type { font-size: 12px; color: #4b5563; font-style: italic; }
 .tip-meta { margin-top: 4px; font-size: 12px; color: #4b5563; }
+/* Dark colours (data-lv-theme is set on .wrap, see themeFollower in video-shared.js) */
+[data-lv-theme="dark"] .tip { background: #1e2230; color: #f1f3f7; box-shadow: 0 0 0 1px #343a4d, 0 8px 24px rgba(0, 0, 0, 0.5); }
+[data-lv-theme="dark"] .tip-type, [data-lv-theme="dark"] .tip-meta { color: #a9b1bf; }
 
 /* Slot for the shared save form */
 .form-slot { pointer-events: auto; display: flex; justify-content: center; width: 100%; }
