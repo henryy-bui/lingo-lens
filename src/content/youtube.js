@@ -19,12 +19,13 @@
 
   const { cleanToken, DEFAULT_SETTINGS } = globalThis.LV;
   const Captions = globalThis.LVCaptions;
+  const Video = globalThis.LVVideo; // what this page shares with Udemy (video-shared.js)
+  const { h, isAlive, tokenize, cleanExample } = Video;
+  const RELOAD_HINT = 'LingoLens was updated. Please reload this YouTube page.';
 
   const HISTORY_LIMIT = 150;
   const TICK_MS = 250;
   const TRANSLATE_CHUNK = 40;
-  const SVG_NS = 'http://www.w3.org/2000/svg';
-  const SVG_TAGS = new Set(['svg', 'path', 'rect', 'circle', 'g']);
   const SETTING_LABELS = { autoPause: 'Auto pause', dualSubtitles: 'Translated subtitles', blurSubtitles: 'Blurred subtitles' };
   const TEXT_SIZES = [70, 80, 90, 100, 115, 130, 150, 175];
 
@@ -70,7 +71,6 @@
     pausedByUs: false,
     autoCaptionFor: null,
     renderedKey: '',
-    toastTimer: null,
     lastScale: '',
     lastHeight: '',
     lastLift: '',
@@ -80,27 +80,11 @@
 
   const ui = {};
   let shared = null; // { form, textTools, css } once the save form module is loaded
-  let sharedLoading = null;
   let transcript = null;
   let practice = null; // the practice panel, once loaded
-  let practiceLoading = null;
   const practising = () => !!practice?.isOpen();
 
   /* ---------- small helpers ---------- */
-
-  function h(tag, attrs, ...children) {
-    const el = SVG_TAGS.has(tag) ? document.createElementNS(SVG_NS, tag) : document.createElement(tag);
-    for (const [key, value] of Object.entries(attrs || {})) {
-      if (value == null || value === false) continue;
-      if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2), value);
-      else el.setAttribute(key, value === true ? '' : String(value));
-    }
-    for (const child of children.flat(Infinity)) {
-      if (child == null || child === false || child === '') continue;
-      el.append(child.nodeType ? child : document.createTextNode(String(child)));
-    }
-    return el;
-  }
 
   function strokeIcon(d, size = 18) {
     return h(
@@ -115,7 +99,7 @@
     try {
       res = await chrome.runtime.sendMessage({ type, ...payload });
     } catch {
-      throw Object.assign(new Error('LingoLens was updated. Please reload this YouTube page.'), { code: 'CONTEXT' });
+      throw Object.assign(new Error(RELOAD_HINT), { code: 'CONTEXT' });
     }
     if (!res) throw new Error('No response from LingoLens. Please reload this page.');
     if (!res.ok) throw Object.assign(new Error(res.error || 'Something went wrong.'), { code: res.code });
@@ -135,14 +119,6 @@
   }
 
   const isSupportedPage = () => location.pathname === '/watch' || location.pathname.startsWith('/embed/');
-
-  const tokenize = (text) =>
-    text
-      .split(' ')
-      .filter(Boolean)
-      .map((raw) => ({ raw, norm: cleanToken(raw).toLowerCase() }));
-
-  const cleanExample = (text) => text.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
 
   function sourceUrl(time) {
     if (!state.videoId) return location.href;
@@ -548,16 +524,7 @@
 
   function knownMarks(line) {
     if (line.knownVersion === state.vocabVersion) return line.known;
-    const tokens = line.tokens;
-    const norms = tokens.map((t) => t.norm);
-    const marks = new Array(tokens.length).fill(null);
-    for (let i = 0; i < tokens.length; i++) {
-      if (marks[i]) continue;
-      const match = globalThis.LV.matchTermAt(norms, i, state.phraseIndex);
-      if (!match) continue;
-      for (let k = 0; k < match.length; k++) marks[i + k] = { key: match.key, first: k === 0, last: k === match.length - 1 };
-      i += match.length - 1;
-    }
+    const marks = Video.knownMarks(line.tokens, state.phraseIndex);
     line.known = marks;
     line.knownVersion = state.vocabVersion;
     return marks;
@@ -567,18 +534,7 @@
    * The CEFR level to mark on a word the learner has not saved, when "Mark harder words" is on.
    * A capitalised word in the middle of a line is most likely a name, so it is left alone.
    */
-  function levelFor(line, i) {
-    const from = state.settings.levelMarks;
-    const levels = globalThis.LVLevels;
-    if (!from || !levels) return '';
-    const token = line.tokens[i];
-    const raw = String(token.raw || '');
-    if (raw.length < 3) return '';
-    const startsSentence = i === 0 || /[.!?]["”’)]?$/.test(line.tokens[i - 1].raw);
-    if (!startsSentence && /^\p{Lu}/u.test(raw)) return '';
-    const level = levels.levelOf(token.norm);
-    return level && levels.LEVELS.indexOf(level) >= levels.LEVELS.indexOf(from) ? level : '';
-  }
+  const levelFor = (line, i) => Video.levelFor(line.tokens, i, state.settings.levelMarks);
 
   /** Clickable word spans for a line, shared by the subtitle bar and the transcript. */
   function renderTokens(line) {
@@ -875,14 +831,7 @@
     if (ui.tip) ui.tip.hidden = true;
   }
 
-  function toast(message, kind = 'ok') {
-    if (!ui.toast) return;
-    ui.toast.textContent = message;
-    ui.toast.className = `toast ${kind}`;
-    ui.toast.hidden = false;
-    clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(() => (ui.toast.hidden = true), 3500);
-  }
+  const toast = Video.toaster(() => ui.toast, 3500);
 
   /* ---------- picking words ---------- */
 
@@ -946,38 +895,20 @@
   /* ---------- words to learn (shared module, loaded when first shown) ---------- */
 
   let learn = null; // { list, suggest, css } once loaded
-  let learnLoading = null;
 
-  /** True when the word, or the word it is a form of, is saved ("ran" when "run" is). */
-  function isSavedWord(word) {
-    const norm = globalThis.LV.normalizeTerm(word);
-    return !!norm && (state.vocabByKey.has(norm) || !!globalThis.LV.matchTermAt(norm.split(' '), 0, state.phraseIndex));
-  }
+  const isSavedWord = (word) => Video.isSavedWord(word, state.vocabByKey, state.phraseIndex);
 
-  function loadLearn() {
-    if (learn) return Promise.resolve(learn);
-    if (!isAlive()) return Promise.reject(new Error('LingoLens was updated. Please reload this YouTube page.'));
-    const asset = (path) => chrome.runtime.getURL(path);
-    learnLoading ||= Promise.all([import(asset('src/ui/learn-list.js')), import(asset('src/shared/suggest.js'))])
-      .then(([listModule, suggest]) => {
-        const list = listModule.createLearnList({
-          formatAt: Captions.formatTime,
-          jumpTitle: 'Play from here',
-          onJump: (item) => {
-            const index = state.cues.findIndex((cue) => cue.start === item.at);
-            if (index >= 0) seekToCue(index);
-          },
-          sourceFor: (item) => sourceUrl(item.at),
-        });
-        learn = { list, suggest, css: listModule.LEARN_CSS };
-        return learn;
-      })
-      .catch((err) => {
-        learnLoading = null;
-        throw err;
-      });
-    return learnLoading;
-  }
+  const loadLearn = Video.once(
+    async () =>
+      (learn = await Video.loadLearnList({
+        onJump: (item) => {
+          const index = state.cues.findIndex((cue) => cue.start === item.at);
+          if (index >= 0) seekToCue(index);
+        },
+        sourceFor: (item) => sourceUrl(item.at),
+      })),
+    { reloadHint: RELOAD_HINT }
+  );
 
   /** Fills the transcript panel's "Words to learn" view from the subtitles of this video. */
   async function showWordsToLearn(view) {
@@ -997,23 +928,15 @@
 
   /* ---------- practice: dictation and shadowing (shared module, loaded when first opened) ---------- */
 
-  function loadPractice() {
-    if (practice) return Promise.resolve(practice);
-    if (!isAlive()) return Promise.reject(new Error('LingoLens was updated. Please reload this YouTube page.'));
-    practiceLoading ||= import(chrome.runtime.getURL('src/ui/line-practice.js'))
-      .then((module) => {
-        const panel = module.createLinePractice({ getVideo, onClose: onPracticeClosed });
-        practice = { ...panel, css: module.PRACTICE_CSS };
-        ui.root?.prepend(h('style', null, practice.css));
-        ui.formSlot?.append(practice.el);
-        return practice;
-      })
-      .catch((err) => {
-        practiceLoading = null;
-        throw err;
-      });
-    return practiceLoading;
-  }
+  const loadPractice = Video.once(
+    async () => {
+      practice = await Video.loadPracticePanel({ getVideo, onClose: onPracticeClosed });
+      ui.root?.prepend(h('style', null, practice.css));
+      ui.formSlot?.append(practice.el);
+      return practice;
+    },
+    { reloadHint: RELOAD_HINT }
+  );
 
   /** Opens the practice panel at the line playing now (P), or closes it. */
   async function togglePractice() {
@@ -1049,41 +972,19 @@
 
   /* ---------- save form (shared module) ---------- */
 
-  function loadShared() {
-    if (shared) return Promise.resolve(shared);
-    if (!isAlive()) {
-      teardown();
-      return Promise.reject(new Error('LingoLens was updated. Please reload this YouTube page.'));
-    }
-    if (!sharedLoading) {
-      const asset = (path) => chrome.runtime.getURL(path);
-      sharedLoading = Promise.all([
-        import(asset('src/ui/save-form.js')),
-        import(asset('src/ui/vocab-store.js')),
-        import(asset('src/shared/text-tools.js')),
-        fetch(asset('src/ui/save-form.css')).then((res) => res.text()),
-      ])
-        .then(async ([formModule, storeModule, textTools, css]) => {
-          const store = storeModule.createVocabStore();
-          await store.ready;
-          const form = formModule.createSaveForm({
-            store,
-            exampleLabel: 'Example from the video',
-            onClose: onFormClosed,
-            onSaved: (_result, message, kind) => toast(message, kind),
-          });
-          shared = { form, textTools, css };
-          ui.root?.prepend(h('style', null, css));
-          ui.formSlot?.append(form.el);
-          return shared;
-        })
-        .catch((err) => {
-          sharedLoading = null;
-          throw err;
-        });
-    }
-    return sharedLoading;
-  }
+  const loadShared = Video.once(
+    async () => {
+      shared = await Video.loadSaveForm({
+        exampleLabel: 'Example from the video',
+        onClose: onFormClosed,
+        onSaved: (_result, message, kind) => toast(message, kind),
+      });
+      ui.root?.prepend(h('style', null, shared.css));
+      ui.formSlot?.append(shared.form.el);
+      return shared;
+    },
+    { reloadHint: RELOAD_HINT, onGone: () => teardown() }
+  );
 
   /**
    * The example sentence: the line itself, or for punctuated subtitles the full sentence across
@@ -1091,14 +992,7 @@
    */
   function exampleFor(line, sel, textTools) {
     if (!usingCues() || !state.cuePunctuated) return cleanExample(line.text);
-    const index = cueIndexOf(line);
-    const before = [state.cues[index - 2]?.text, state.cues[index - 1]?.text].filter(Boolean);
-    const after = [state.cues[index + 1]?.text, state.cues[index + 2]?.text].filter(Boolean);
-    const offsetBefore = before.reduce((n, text) => n + text.length + 1, 0);
-    const startInLine = line.tokens.slice(0, sel.start).reduce((n, t) => n + t.raw.length + 1, 0);
-    const endInLine = startInLine + line.tokens.slice(sel.start, sel.end + 1).map((t) => t.raw).join(' ').length;
-    const joined = [...before, line.text, ...after].join(' ');
-    return cleanExample(textTools.extractSentence(joined, offsetBefore + startInLine, offsetBefore + endInLine, 220)) || cleanExample(line.text);
+    return Video.sentenceAround({ cues: state.cues, index: cueIndexOf(line), line, from: sel.start, to: sel.end, textTools });
   }
 
   async function openForm() {
@@ -1253,14 +1147,6 @@
     state.renderedKey = '';
     closeForm({ resume: false });
     practice?.close();
-  }
-
-  function isAlive() {
-    try {
-      return !!chrome.runtime?.id;
-    } catch {
-      return false;
-    }
   }
 
   /** After an extension reload this copy loses its connection to LingoLens. Remove everything it added. */

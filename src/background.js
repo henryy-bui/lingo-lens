@@ -133,7 +133,7 @@ const UDEMY_SCRIPTS = [
   {
     id: 'lingolens-udemy',
     matches: UDEMY_MATCHES,
-    js: ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/udemy.js'],
+    js: ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/video-shared.js', 'src/content/udemy.js'],
     runAt: 'document_idle',
     persistAcrossSessions: true,
   },

@@ -1,0 +1,75 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { seedWords, setSettings, skipReason, startBrowser, startServer } from './setup.mjs';
+
+/*
+ * The real YouTube cannot be used in a test, so this runs the YouTube scripts on a local page
+ * shaped like a watch page: a player, a video and the subtitle text YouTube draws on screen.
+ * It covers what YouTube shares with Udemy (src/content/video-shared.js): the words of a line,
+ * the marks on saved words and the save form.
+ */
+describe('YouTube subtitle bar', { skip: skipReason }, () => {
+  let session;
+  let server;
+  let popup;
+  let page;
+
+  const inBar = (expression) => `(() => { const root = document.querySelector('#lv-host')?.shadowRoot; return root ? ${expression} : null; })()`;
+  const manifest = JSON.parse(readFileSync(new URL('../../manifest.json', import.meta.url), 'utf8'));
+  const scripts = manifest.content_scripts.find((entry) => entry.js.includes('src/content/youtube.js')).js;
+
+  before(async () => {
+    server = await startServer();
+    session = await startBrowser();
+    popup = await session.page('src/popup/popup.html');
+    await popup.waitFor(`document.readyState === 'complete'`);
+    await seedWords(popup);
+    await setSettings(popup, { enabled: true, levelMarks: '', dualSubtitles: false, meaningLang: 'en' });
+    page = await session.browser.open(`${server.origin}/article.html`);
+    await page.eval(`(() => {
+      history.replaceState(null, '', '/watch?v=abcdefghijk');
+      const player = document.createElement('div');
+      player.id = 'movie_player';
+      player.style.cssText = 'position: fixed; left: 0; top: 0; width: 960px; height: 540px;';
+      const video = document.createElement('video');
+      video.className = 'html5-main-video';
+      const captions = document.createElement('div');
+      captions.className = 'ytp-caption-window-container';
+      const segment = document.createElement('span');
+      segment.className = 'ytp-caption-segment';
+      segment.textContent = 'we will remember the most profound ideas';
+      captions.append(segment);
+      player.append(video, captions);
+      document.body.append(player);
+    })()`);
+    const injected = await popup.eval(`(async () => {
+      const tabs = await chrome.tabs.query({});
+      const tab = tabs.find((t) => (t.url || '').includes('/watch?v=abcdefghijk'));
+      if (!tab) return 'no tab';
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ${JSON.stringify(scripts)} });
+      return 'ok';
+    })()`);
+    assert.equal(injected, 'ok');
+  });
+  after(async () => {
+    await session?.close();
+    await server?.close();
+  });
+
+  test('shows the subtitle line as words, with saved words marked', async () => {
+    const words = await page.waitFor(inBar(`(() => { const w = [...root.querySelectorAll('.line .w')].map((x) => x.textContent); return w.length >= 7 && w; })()`));
+    assert.deepEqual(words, ['we', 'will', 'remember', 'the', 'most', 'profound', 'ideas']);
+    assert.deepEqual(await page.eval(inBar(`[...root.querySelectorAll('.line .w.known')].map((w) => w.textContent)`)), ['remember']);
+  });
+
+  test('clicking a word opens the save form with the line as its example', async () => {
+    const point = await page.eval(inBar(`(() => { const w = [...root.querySelectorAll('.line .w')].find((x) => x.textContent === 'profound'); const r = w.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
+    await page.click(point[0], point[1]);
+    await page.waitFor(inBar(`!!root.querySelector('.sf-card') && !root.querySelector('.sf-card').hidden`));
+    assert.equal(await page.eval(inBar(`root.querySelector('.sf-word').value`)), 'profound');
+    assert.match(await page.eval(inBar(`root.querySelector('.sf-card').innerText`)), /we will remember the most profound ideas/);
+    await page.key('Escape');
+    await page.waitFor(inBar(`root.querySelector('.sf-card').hidden`));
+  });
+});

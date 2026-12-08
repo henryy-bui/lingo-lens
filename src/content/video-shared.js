@@ -1,0 +1,164 @@
+/*
+ * What the YouTube and Udemy subtitle bars have in common (classic script, sets globalThis.LVVideo).
+ *
+ * Both pages show a line of clickable words, mark the saved and the harder ones, and load the
+ * save form, the practice panel and the "Words to learn" list as modules on first use. The parts
+ * that are the same on both pages live here, so a fix reaches both. Everything that depends on
+ * the player of one site stays in youtube.js and udemy.js.
+ * Loaded after common.js and levels.js, and before the script of the page.
+ */
+(() => {
+  'use strict';
+
+  if (globalThis.LVVideo) return;
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const SVG_TAGS = new Set(['svg', 'path', 'rect', 'circle', 'g']);
+
+  /** False once the extension was updated or turned off, when this script can no longer reach it. */
+  function isAlive() {
+    try {
+      return !!chrome.runtime?.id;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Builds an element with DOM calls only (YouTube enforces Trusted Types, so never innerHTML). */
+  function h(tag, attrs, ...children) {
+    const el = SVG_TAGS.has(tag) ? document.createElementNS(SVG_NS, tag) : document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (value == null || value === false) continue;
+      if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2), value);
+      else el.setAttribute(key, value === true ? '' : String(value));
+    }
+    for (const child of children.flat(Infinity)) {
+      if (child == null || child === false || child === '') continue;
+      el.append(child.nodeType ? child : document.createTextNode(String(child)));
+    }
+    return el;
+  }
+
+  /** The words of a subtitle line: `raw` as shown, `norm` for matching. */
+  const tokenize = (text) =>
+    text
+      .split(' ')
+      .filter(Boolean)
+      .map((raw) => ({ raw, norm: globalThis.LV.cleanToken(raw).toLowerCase() }));
+
+  /** For each word of a line, the saved term it belongs to, or null. A phrase marks all its words. */
+  function knownMarks(tokens, phraseIndex) {
+    const norms = tokens.map((t) => t.norm);
+    const marks = new Array(tokens.length).fill(null);
+    for (let i = 0; i < tokens.length; i++) {
+      const match = globalThis.LV.matchTermAt(norms, i, phraseIndex);
+      if (!match) continue;
+      for (let k = 0; k < match.length; k++) marks[i + k] = { key: match.key, first: k === 0, last: k === match.length - 1 };
+      i += match.length - 1;
+    }
+    return marks;
+  }
+
+  /**
+   * The CEFR level to mark on a word the learner has not saved, when "Mark harder words" is on
+   * (`from` is the lowest level to mark). A capitalised word in the middle of a line is most
+   * likely a name, so it is left alone.
+   */
+  function levelFor(tokens, i, from) {
+    const levels = globalThis.LVLevels;
+    if (!from || !levels) return '';
+    const raw = String(tokens[i].raw || '');
+    if (raw.length < 3) return '';
+    const startsSentence = i === 0 || /[.!?]["”’)]?$/.test(tokens[i - 1].raw);
+    if (!startsSentence && /^\p{Lu}/u.test(raw)) return '';
+    const level = levels.levelOf(tokens[i].norm);
+    return level && levels.LEVELS.indexOf(level) >= levels.LEVELS.indexOf(from) ? level : '';
+  }
+
+  /** True when the word, or the word it is a form of, is saved ("ran" when "run" is). */
+  function isSavedWord(word, byKey, phraseIndex) {
+    const norm = globalThis.LV.normalizeTerm(word);
+    return !!norm && (byKey.has(norm) || !!globalThis.LV.matchTermAt(norm.split(' '), 0, phraseIndex));
+  }
+
+  const cleanExample = (text) => text.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  /**
+   * The example for the words `from` to `to` of the line at `index`: the full sentence across the
+   * neighbouring lines, because a long sentence is split over a few lines in the subtitles.
+   */
+  function sentenceAround({ cues, index, line, from, to, textTools }) {
+    const before = [cues[index - 2]?.text, cues[index - 1]?.text].filter(Boolean);
+    const after = [cues[index + 1]?.text, cues[index + 2]?.text].filter(Boolean);
+    const offset = before.reduce((n, text) => n + text.length + 1, 0);
+    const startInLine = line.tokens.slice(0, from).reduce((n, t) => n + t.raw.length + 1, 0);
+    const endInLine = startInLine + line.tokens.slice(from, to + 1).map((t) => t.raw).join(' ').length;
+    const joined = [...before, line.text, ...after].join(' ');
+    return cleanExample(textTools.extractSentence(joined, offset + startInLine, offset + endInLine, 220)) || cleanExample(line.text);
+  }
+
+  /**
+   * Wraps a loader so it runs once: later calls get the same promise, and a failed load can be
+   * tried again. `reloadHint` is the message when the extension is gone, and `onGone` runs then.
+   */
+  function once(load, { reloadHint, onGone } = {}) {
+    let loading = null;
+    return () => {
+      if (loading) return loading;
+      if (!isAlive()) {
+        onGone?.();
+        return Promise.reject(new Error(reloadHint || 'LingoLens was updated. Please reload this page.'));
+      }
+      loading = load().catch((err) => {
+        loading = null;
+        throw err;
+      });
+      return loading;
+    };
+  }
+
+  const asset = (path) => chrome.runtime.getURL(path);
+
+  /** The shared save form: `{ form, textTools, css }`. */
+  async function loadSaveForm({ exampleLabel, onClose, onSaved }) {
+    const [formModule, storeModule, textTools, css] = await Promise.all([
+      import(asset('src/ui/save-form.js')),
+      import(asset('src/ui/vocab-store.js')),
+      import(asset('src/shared/text-tools.js')),
+      fetch(asset('src/ui/save-form.css')).then((res) => res.text()),
+    ]);
+    const store = storeModule.createVocabStore();
+    await store.ready;
+    const form = formModule.createSaveForm({ store, exampleLabel, onClose, onSaved });
+    return { form, textTools, css };
+  }
+
+  /** The "Words to learn" list: `{ list, suggest, css }`. */
+  async function loadLearnList({ onJump, sourceFor }) {
+    const [listModule, suggest] = await Promise.all([import(asset('src/ui/learn-list.js')), import(asset('src/shared/suggest.js'))]);
+    const list = listModule.createLearnList({ formatAt: globalThis.LVCaptions.formatTime, jumpTitle: 'Play from here', onJump, sourceFor });
+    return { list, suggest, css: listModule.LEARN_CSS };
+  }
+
+  /** The practice panel for dictation and shadowing, with its `css`. */
+  async function loadPracticePanel({ getVideo, onClose }) {
+    const module = await import(asset('src/ui/line-practice.js'));
+    return { ...module.createLinePractice({ getVideo, onClose }), css: module.PRACTICE_CSS };
+  }
+
+  /** A short message in the element `getEl()` returns, hidden again after `ms`. */
+  function toaster(getEl, ms) {
+    let timer = 0;
+    return (message, kind = 'ok') => {
+      const el = getEl();
+      if (!el) return;
+      el.textContent = message;
+      el.className = `toast ${kind}`;
+      el.hidden = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => (el.hidden = true), ms);
+    };
+  }
+
+  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, toaster };
+})();
