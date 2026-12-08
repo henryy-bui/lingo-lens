@@ -69,6 +69,17 @@ export function appendRows(spreadsheetId, range, rows) {
   );
 }
 
+/**
+ * Deletes whole rows of a tab. rowIndexes: zero based indexes of the rows (0 is the header row).
+ * They are deleted from the bottom up in one request, so the indexes stay right.
+ */
+export function deleteRows(spreadsheetId, sheetId, rowIndexes) {
+  const requests = [...new Set(rowIndexes)]
+    .sort((a, b) => b - a)
+    .map((index) => ({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: index, endIndex: index + 1 } } }));
+  return googleFetch(`${API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`, { method: 'POST', body: { requests } });
+}
+
 export function createSpreadsheet({ title, tabTitle, headers, columnWidths = [] }) {
   return googleFetch(API, {
     method: 'POST',

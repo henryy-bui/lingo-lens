@@ -3,14 +3,14 @@
  */
 import '../../shared/common.js';
 import '../../shared/vocab-cache.js';
-import { VocabError, queueIpaUpdate, saveEntry } from '../../lib/vocabulary.js';
+import { VocabError, deleteEntry, queueIpaUpdate, saveEntry } from '../../lib/vocabulary.js';
 import { looksBritish, lookupIpa, repairIpa, translateTexts } from '../../lib/dictionary.js';
 import { lookupInContext } from '../../lib/context-meaning.js';
 import { relatedWords } from '../../lib/thesaurus.js';
 import { entryFromLookup } from '../../shared/suggest.js';
 import { cancellable, stopLookups } from '../lookups.js';
 import { speakOnline } from '../speech.js';
-import { syncSoon } from '../sync.js';
+import { syncSoon, updateBadgeSoon } from '../sync.js';
 
 const IPA_WAIT_MS = 2500;
 
@@ -73,6 +73,20 @@ export const wordHandlers = {
     const updated = await queueIpaUpdate(key, ipa);
     syncSoon();
     return { ipa: updated?.ipa || '' };
+  },
+  /** The My words page: a new meaning or type for a saved word. Its examples and review progress stay. */
+  async EDIT_ENTRY({ key, changes }) {
+    // The new values travel in `changes`, because a field named "type" would replace the type of the message.
+    const entry = await findCachedEntry(key);
+    return saveEntry({ word: entry.word, ipa: entry.ipa, meaning: changes?.meaning, type: changes?.type, overwrite: true });
+  },
+
+  /** The My words page: deletes a word and its row in the sheet. Only LingoLens's own pages may ask for this. */
+  async DELETE_ENTRY({ key }, sender) {
+    if (!sender?.url?.startsWith(chrome.runtime.getURL(''))) throw new VocabError('FORBIDDEN', 'Words can only be deleted from the My words page.');
+    const result = await deleteEntry(key);
+    updateBadgeSoon();
+    return result;
   },
   SPEAK: ({ text }) => speakOnline(text),
 

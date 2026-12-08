@@ -168,7 +168,7 @@ export function openSidePanel(tab, selectionText, pageUrl) {
   chrome.storage.session.set({ pendingSelection: { text: selectionText || '', pageUrl: pageUrl || '', at: Date.now() } });
 }
 
-const EXTENSION_PAGES = { review: 'src/review/review.html', sentences: 'src/sentences/sentences.html', stories: 'src/stories/stories.html', progress: 'src/progress/progress.html', help: 'src/help/help.html', welcome: 'src/welcome/welcome.html' };
+const EXTENSION_PAGES = { review: 'src/review/review.html', sentences: 'src/sentences/sentences.html', stories: 'src/stories/stories.html', words: 'src/words/words.html', progress: 'src/progress/progress.html', help: 'src/help/help.html', welcome: 'src/welcome/welcome.html' };
 
 export async function openExtensionPage(page) {
   const path = EXTENSION_PAGES[page];

@@ -1,0 +1,308 @@
+/*
+ * The My words page: every saved word in one list, with a search box and filters. A word opens to
+ * show its examples and sources, and can be given a new meaning, marked as known or brought back
+ * into the reviews, or deleted from the sheet.
+ *
+ * The list reads the cached words (vocab-store.js) and follows them live. Changes go through the
+ * background worker, like every other change to the sheet.
+ */
+import '../ui/report-errors.js';
+import '../shared/common.js';
+import '../shared/cefr-data.js';
+import '../shared/levels.js';
+import { h, send } from '../ui/dom.js';
+import { createVocabStore } from '../ui/vocab-store.js';
+import { speak } from '../ui/speak.js';
+import { resultMessage } from '../ui/save-form.js';
+import { todayStr } from '../shared/srs.js';
+import { PAGE_SIZE, dueText, listWords, statusOf } from '../shared/words-list.js';
+
+const $ = (id) => document.getElementById(id);
+const STATUS_TEXT = { new: 'Not started', learning: 'Learning', known: 'Known' };
+const levelOf = (word) => globalThis.LVLevels.levelOf(word);
+
+const store = createVocabStore();
+const view = {
+  limit: PAGE_SIZE,
+  open: '', // the key of the word whose details are shown
+  mode: 'view', // 'view', 'edit' or 'delete', for the open word
+  busy: false,
+  problem: '', // shown in the open word when a change failed
+};
+let sheetUrl = '';
+let toastTimer = 0;
+
+function toast(message, kind = 'ok') {
+  const el = $('toast');
+  el.textContent = message;
+  el.className = `toast${kind === 'problem' ? ' problem' : ''}`;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), 5000);
+}
+
+const filters = () => ({ query: $('query').value, status: $('status').value, level: $('level').value, sort: $('sort').value });
+const isWebLink = (url) => /^https?:\/\//i.test(url || '');
+
+/* ---------- one word ---------- */
+
+function tags(entry, today) {
+  const status = statusOf(entry);
+  const out = [h('span', { class: `tag ${status}` }, STATUS_TEXT[status])];
+  const due = status === 'learning' ? dueText(entry, today) : '';
+  if (due) out.push(h('span', { class: `tag${due === 'Due today' ? ' due' : ''}` }, due));
+  const level = entry.key.includes(' ') ? '' : levelOf(entry.key);
+  if (level) out.push(h('span', { class: 'tag' }, level));
+  return out;
+}
+
+function sourceItem(source) {
+  return h('li', null, isWebLink(source) ? h('a', { href: source, target: '_blank', rel: 'noopener' }, source) : source);
+}
+
+function editForm(entry) {
+  const meaning = h('textarea', { name: 'meaning', maxlength: '600' });
+  meaning.value = entry.meaning || '';
+  const type = h('input', { name: 'type', type: 'text', maxlength: '40', value: entry.type || '', placeholder: 'noun, verb, phrase' });
+  const form = h(
+    'form',
+    { class: 'edit-form' },
+    h('label', null, 'Meaning', meaning),
+    h('label', null, 'Type', type),
+    h('div', { class: 'detail-actions' }, h('button', { class: 'btn primary small', type: 'submit', disabled: view.busy }, 'Save'), h('button', { class: 'btn small', type: 'button', onclick: () => setMode('view') }, 'Cancel'))
+  );
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveEdit(entry, meaning.value, type.value);
+  });
+  return form;
+}
+
+function deleteConfirm(entry) {
+  return h(
+    'div',
+    { class: 'confirm', role: 'alert' },
+    h('p', null, `Delete "${entry.word}"? Its row leaves your Google Sheet, with its examples and its review progress. You can bring it back with the version history of the sheet, but not from LingoLens.`),
+    h(
+      'div',
+      { class: 'detail-actions' },
+      h('button', { class: 'btn danger solid small', type: 'button', disabled: view.busy, onclick: () => deleteWord(entry) }, view.busy ? 'Deleting' : 'Delete this word'),
+      h('button', { class: 'btn small', type: 'button', disabled: view.busy, onclick: () => setMode('view') }, 'Keep it')
+    )
+  );
+}
+
+function details(entry, today) {
+  const status = statusOf(entry);
+  const examples = entry.examplesText || [];
+  const total = Math.max(entry.examples || 0, examples.length);
+  const out = h('div', { class: 'details' });
+
+  out.append(
+    h(
+      'p',
+      { class: 'detail-meaning' },
+      entry.ipa ? h('span', { class: 'detail-ipa' }, entry.ipa) : null,
+      h('button', { class: 'link', type: 'button', onclick: () => speak(entry.word).catch((err) => toast(err.message, 'problem')) }, 'Listen')
+    )
+  );
+  if (view.mode === 'edit') out.append(editForm(entry));
+  else out.append(h('p', { class: entry.meaning ? '' : 'detail-note' }, entry.meaning || 'No meaning saved yet. Choose Edit to add one.'));
+
+  if (examples.length) {
+    out.append(
+      h(
+        'div',
+        null,
+        h('span', { class: 'detail-label' }, total > examples.length ? `The newest ${examples.length} of ${total} examples` : total === 1 ? 'Example' : 'Examples'),
+        h('ul', { class: 'detail-list' }, ...examples.map((text) => h('li', null, text)))
+      )
+    );
+  }
+  if (entry.sources?.length) {
+    out.append(h('div', null, h('span', { class: 'detail-label' }, entry.sources.length === 1 ? 'Source' : 'Sources'), h('ul', { class: 'detail-list' }, ...entry.sources.map(sourceItem))));
+  }
+
+  const notes = [];
+  if (entry.added) notes.push(`Saved on ${entry.added}`);
+  const due = dueText(entry, today);
+  if (due) notes.push(status === 'learning' && entry.due > today ? `${due} (${entry.due})` : due);
+  if (entry.pending) notes.push('Waiting to be added to your sheet');
+  if (notes.length) out.append(h('p', { class: 'detail-note' }, `${notes.join('. ')}.`));
+  if (view.problem) out.append(h('p', { class: 'problem', role: 'alert' }, view.problem));
+
+  if (view.mode === 'delete') out.append(deleteConfirm(entry));
+  else if (view.mode === 'view') {
+    out.append(
+      h(
+        'div',
+        { class: 'detail-actions' },
+        h('button', { class: 'btn small', type: 'button', disabled: view.busy, onclick: () => setMode('edit') }, 'Edit meaning'),
+        status === 'known'
+          ? h('button', { class: 'btn small', type: 'button', disabled: view.busy, onclick: () => setStatus(entry, 'learning') }, 'Review again')
+          : h('button', { class: 'btn small', type: 'button', disabled: view.busy, onclick: () => setStatus(entry, 'known') }, 'Mark as known'),
+        // A word that is still waiting has no row in the sheet yet, so there is nothing to delete there.
+        h('button', { class: 'btn danger small', type: 'button', disabled: view.busy || !!entry.pending, title: entry.pending ? 'This word can be deleted once it has reached your sheet' : '', onclick: () => setMode('delete') }, 'Delete')
+      )
+    );
+  }
+  return out;
+}
+
+function wordItem(entry, today) {
+  const open = view.open === entry.key;
+  const row = h(
+    'button',
+    { class: 'word-row', type: 'button', 'aria-expanded': String(open), onclick: () => toggle(entry.key) },
+    h('span', { class: 'row-word' }, entry.word, entry.type ? h('small', null, entry.type) : null),
+    h('span', { class: `row-meaning${entry.meaning ? '' : ' none'}` }, entry.meaning || 'No meaning yet'),
+    h('span', { class: 'row-tags' }, ...tags(entry, today))
+  );
+  return h('li', { class: `word-item${open ? ' open' : ''}`, 'data-key': entry.key }, row, open ? details(entry, today) : null);
+}
+
+/* ---------- the list ---------- */
+
+function render() {
+  $('loading').hidden = true;
+  const all = [...store.byKey.values()];
+  if (!store.configured || !all.length) {
+    $('browser').hidden = true;
+    $('notice').hidden = false;
+    $('notice-title').textContent = store.configured ? 'No words yet' : 'Connect your vocabulary sheet';
+    $('notice-text').textContent = store.configured
+      ? 'Save a few words from YouTube, Udemy, a PDF or any website, and they will be listed here.'
+      : 'Open the LingoLens popup, sign in with Google and connect your Google Sheet. Your saved words will then be listed here.';
+    return;
+  }
+  $('notice').hidden = true;
+  $('browser').hidden = false;
+
+  const today = todayStr();
+  const words = listWords(all, filters(), { levelOf, today });
+  // The open word stays in view when it is further down than the words shown so far.
+  const openAt = view.open ? words.findIndex((entry) => entry.key === view.open) : -1;
+  if (openAt >= view.limit) view.limit = Math.ceil((openAt + 1) / PAGE_SIZE) * PAGE_SIZE;
+  const shown = words.slice(0, view.limit);
+
+  $('list').replaceChildren(...shown.map((entry) => wordItem(entry, today)));
+  const total = all.length.toLocaleString();
+  const found = words.length.toLocaleString();
+  $('count').replaceChildren(
+    words.length === all.length ? `${total} ${all.length === 1 ? 'word' : 'words'}` : `${found} of ${total} words`,
+    shown.length < words.length ? `, showing the first ${shown.length.toLocaleString()}` : '',
+    sheetUrl ? '. ' : '',
+    sheetUrl ? h('a', { class: 'top-link', href: sheetUrl, target: '_blank', rel: 'noopener' }, 'Open your Google Sheet') : null
+  );
+  $('empty').hidden = words.length > 0;
+  $('empty').textContent = 'No words match. Try another search, or choose All words and All levels.';
+  $('more').hidden = shown.length >= words.length;
+}
+
+function toggle(key) {
+  if (view.busy) return;
+  view.open = view.open === key ? '' : key;
+  view.mode = 'view';
+  view.problem = '';
+  render();
+}
+
+function setMode(mode) {
+  if (view.busy) return;
+  view.mode = mode;
+  view.problem = '';
+  render();
+  if (mode === 'edit') document.querySelector('.edit-form textarea')?.focus();
+}
+
+/* ---------- changes ---------- */
+
+async function change(task) {
+  if (view.busy) return;
+  view.busy = true;
+  view.problem = '';
+  render();
+  try {
+    await task();
+  } catch (err) {
+    view.problem = err.message;
+  } finally {
+    view.busy = false;
+    render();
+  }
+}
+
+function saveEdit(entry, meaning, type) {
+  const next = { meaning: meaning.replace(/\s+/g, ' ').trim(), type: type.replace(/\s+/g, ' ').trim() };
+  if (!next.meaning) {
+    view.problem = 'Please write a meaning. To remove a word, choose Delete.';
+    render();
+    document.querySelector('.edit-form textarea')?.focus();
+    return;
+  }
+  return change(async () => {
+    const result = await send('EDIT_ENTRY', { key: entry.key, changes: next });
+    view.mode = 'view';
+    const [message, kind] = resultMessage(result, entry.word);
+    toast(result.status === 'unchanged' ? `Nothing changed for "${entry.word}".` : message, kind === 'ok' || kind === 'info' ? 'ok' : 'problem');
+  });
+}
+
+function setStatus(entry, status) {
+  return change(async () => {
+    await send('SET_STATUS', { key: entry.key, status });
+    toast(status === 'known' ? `"${entry.word}" is marked as known. It leaves your daily reviews.` : `"${entry.word}" is back in your reviews.`);
+  });
+}
+
+function deleteWord(entry) {
+  return change(async () => {
+    await send('DELETE_ENTRY', { key: entry.key });
+    view.open = '';
+    view.mode = 'view';
+    toast(`Deleted "${entry.word}" from your sheet.`);
+  });
+}
+
+/* ---------- start ---------- */
+
+let searchTimer = 0;
+function filtersChanged() {
+  view.limit = PAGE_SIZE;
+  render();
+}
+$('query').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(filtersChanged, 120);
+});
+for (const id of ['status', 'level', 'sort']) $(id).addEventListener('change', filtersChanged);
+$('filters').addEventListener('submit', (event) => event.preventDefault());
+$('more').addEventListener('click', () => {
+  view.limit += PAGE_SIZE;
+  render();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) {
+    event.preventDefault();
+    $('query').focus();
+  } else if (event.key === 'Escape' && view.mode !== 'view') setMode('view');
+});
+
+// A link such as words.html?status=due or ?q=run opens the list already filtered.
+const params = new URLSearchParams(location.search);
+if (params.get('q')) $('query').value = params.get('q');
+for (const id of ['status', 'level', 'sort']) {
+  const value = params.get(id);
+  if (value && [...$(id).options].some((option) => option.value === value)) $(id).value = value;
+}
+
+chrome.storage.sync.get('sheetConfig').then(({ sheetConfig }) => {
+  sheetUrl = sheetConfig?.url || '';
+  if (!$('browser').hidden) render();
+});
+store.onChange(() => {
+  // While a form is open, a background sync must not wipe what the learner is typing.
+  if (view.mode === 'edit' && !view.busy) return;
+  render();
+});
+store.ready.then(render);

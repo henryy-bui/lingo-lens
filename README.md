@@ -44,6 +44,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **PDF links open in the reader (optional).** Links that end in .pdf open straight in the LingoLens Reader. The reader menu still opens any PDF in Chrome's own viewer.
 * **Progress page.** Your daily streak, words saved per week, reviews per day, the reviews coming up this week, your words by CEFR level and where your words come from.
 * **Light and dark colours.** Every LingoLens page and panel follows your computer's light or dark theme, or the one you choose under **Appearance** in the popup. On YouTube, **Match my computer** follows YouTube's own theme, so the transcript panel always fits the page around it.
+* **My words.** One page with every saved word: search it, filter it by status or level, change a meaning, mark a word as known or delete it from your sheet.
 * **Backup and restore.** Download every word with its examples and review progress, your settings and your review history as one file, and restore it later into any sheet. Words already in the sheet are never changed.
 * **A guided start.** A welcome page opens after you install LingoLens and walks you through signing in, choosing a sheet and your language, with a sample PDF to try.
 * **Help when something goes wrong.** The Help page has answers to common questions and a **Copy diagnostics** button that copies your set up and recent problems, with personal details removed, for a problem report.
@@ -124,6 +125,16 @@ LingoLens reads the subtitle file Udemy's player downloads. If Udemy changes how
 ## Changing a saved meaning
 
 For a word that is already in your sheet, the saved meaning and type are locked so they are never overwritten by accident. Choose **Edit** next to "Already in your sheet" to unlock them, type a new meaning or click one of the suggestions, and press **Save changes**. The new meaning replaces the old one in your sheet, and the example is added as usual. **Cancel** puts the saved meaning back.
+
+## My words
+
+**My words** (in the popup and on the review page) lists every word you saved. Type in the search box to find a word by the word itself, its meaning, its type or one of its examples. Capital letters and accents make no difference, and the **/** key jumps to the search box. The filters show only the words that are not started, being learned, due today or known, or the words of one CEFR level, and you can sort by date, by alphabet or by the next review.
+
+Click a word to see its pronunciation, its newest examples, its sources and when it comes back for review. From there you can:
+
+* **Edit meaning** to change the meaning and the type. The examples and the review progress stay as they are.
+* **Mark as known** to take the word out of your daily reviews, or **Review again** to bring a known word back today.
+* **Delete** to remove the word. LingoLens asks first, then deletes the row of the word in your Google Sheet, with its examples and its review progress. Deleting needs a connection to Google Sheets. If you delete a word by mistake, the version history of the sheet (**File**, then **Version history**) can bring the row back.
 
 ## Reviewing your words
 
@@ -424,6 +435,7 @@ src/popup/                  Sign in, sheet connection, review summary, sync stat
 src/review/                 Flashcard review page
 src/sentences/              Sentence practice: translating saved sentences into your language and back into English
 src/stories/                Bilingual stories: writing stories around saved words, the library, and reading in two languages
+src/words/                  My words page: the list of saved words with search, filters, editing and deleting
 src/progress/               Progress page: streak, words per week, reviews per day, forecast, levels, sources
 src/help/                   Help page: backup and restore, common questions and diagnostics
 src/welcome/                Welcome page opened after install, and the sample PDF
@@ -444,6 +456,7 @@ src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word
 src/shared/pdf-text.js      Finding saved words across PDF.js text runs and pages, and the recent PDFs list
 src/shared/cefr-data.js     CEFR word list (A1 to C2), made by scripts/make-cefr.mjs
 src/shared/levels.js        The CEFR level of any word or word form, and level marks for a piece of text
+src/shared/words-list.js    Search, filters and sorting for the My words page
 src/shared/progress.js      Streak, weekly and daily counts and the review forecast for the progress page
 src/shared/backup.js        The backup file: building, reading, the restore preview and merging
 src/shared/diagnostics.js   Error log entries, redaction of personal details and the diagnostics text

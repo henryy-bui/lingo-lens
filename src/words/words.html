@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LingoLens My words</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="../review/review.css">
+  <link rel="stylesheet" href="words.css">
+  <script src="../ui/theme.js"></script>
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-32.png" width="26" height="26" alt="">
+    <h1>My words</h1>
+    <span class="spacer"></span>
+    <a class="top-link" href="../review/review.html">Review</a>
+    <a class="top-link" href="../sentences/sentences.html">Sentence practice</a>
+    <a class="top-link" href="../progress/progress.html">My progress</a>
+  </header>
+
+  <main class="words-main">
+    <p id="loading" class="muted center">Loading your words</p>
+
+    <section id="notice" class="panel center" hidden>
+      <h2 id="notice-title"></h2>
+      <p id="notice-text" class="muted"></p>
+    </section>
+
+    <section id="browser" hidden>
+      <form id="filters" class="filters" role="search">
+        <input id="query" class="answer-input search" type="search" placeholder="Search your words, meanings and examples" aria-label="Search your words" autocomplete="off" spellcheck="false">
+        <label class="filter">
+          <span>Show</span>
+          <select id="status">
+            <option value="all">All words</option>
+            <option value="new">Not started</option>
+            <option value="learning">Learning</option>
+            <option value="due">Due today</option>
+            <option value="known">Known</option>
+          </select>
+        </label>
+        <label class="filter">
+          <span>Level</span>
+          <select id="level">
+            <option value="all">All levels</option>
+            <option value="A1">A1</option>
+            <option value="A2">A2</option>
+            <option value="B1">B1</option>
+            <option value="B2">B2</option>
+            <option value="C1">C1</option>
+            <option value="C2">C2</option>
+            <option value="other">Phrases and other words</option>
+          </select>
+        </label>
+        <label class="filter">
+          <span>Sort</span>
+          <select id="sort">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="az">A to Z</option>
+            <option value="due">Next review first</option>
+          </select>
+        </label>
+      </form>
+
+      <p id="count" class="muted count" role="status"></p>
+      <ul id="list" class="word-list"></ul>
+      <p id="empty" class="muted center" hidden></p>
+      <div class="center"><button id="more" class="btn" type="button" hidden>Show more words</button></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="words.js"></script>
+</body>
+</html>

@@ -18,7 +18,8 @@ test('the package stays within its size budget', (t) => {
   assert.ok(total < 6.5 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
   // Raised from 1050 KB on 2026-12-08 for the dark colours of the remaining pages and of the YouTube and Udemy panels,
   // and for the daily goal, the reminder, the checks of known words and the voice choice.
-  assert.ok(parts.src < 1100 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised again on 2026-12-08 for the My words page.
+  assert.ok(parts.src < 1150 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cachedWords, installChromeMock, createFakeSheets } from './fake-google.mjs';
 
 installChromeMock();
-const { connectSheet, connectSpreadsheetId, saveEntry, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries, importEntries } = await import('../src/lib/vocabulary.js');
+const { connectSheet, connectSpreadsheetId, saveEntry, deleteEntry, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries, importEntries } = await import('../src/lib/vocabulary.js');
 const { parseSheetUrl, colLetter, quoteSheet } = await import('../src/lib/sheets.js');
 const { normalizeTerm, normalizeSentence, cleanToken, formatIpa } = globalThis.LV;
 
@@ -549,4 +549,39 @@ test('restoring a backup adds the missing words in one request and leaves existi
   const appends = fake.calls.slice(before).filter((c) => c.method === 'POST' && c.pathname.endsWith(':append'));
   assert.equal(appends.length, 1, 'all new words go in one request');
   assert.deepEqual(cachedWords(storage).entries.map((e) => e.key), ['run', 'take into account', 'resilient']);
+});
+
+test('deleting a word removes its row from the sheet and from the cached words', async () => {
+  const header = ['Word', 'Meaning', 'Type', 'Example', 'Source', 'Date Added'];
+  const fake = createFakeSheets({ tabs: { Words: [header, ['run', 'to move fast', 'verb', '', '', ''], ['Give up', 'to stop trying', 'phrase', '', '', ''], ['walk', 'to go on foot', 'verb', '', '', ''], ['give  up', 'a second copy', '', '', '', '']] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+
+  const result = await deleteEntry('give up');
+  assert.deepEqual(result, { status: 'deleted', word: 'Give up', rows: 2 }, 'a second row with the same word goes too');
+  assert.deepEqual(fake.tab('Words').map((row) => row[0]), ['Word', 'run', 'walk']);
+  assert.deepEqual(cachedWords(storage).entries.map((e) => [e.key, e.row]), [['run', 2], ['walk', 3]], 'the rows below move up');
+
+  assert.deepEqual(await deleteEntry('give up'), { status: 'deleted', word: 'give up', rows: 0 }, 'a word already gone from the sheet is not an error');
+  assert.deepEqual(fake.tab('Words').map((row) => row[0]), ['Word', 'run', 'walk']);
+});
+
+test('changes that are waiting reach the sheet before a word is deleted, and nothing is deleted while offline', async () => {
+  const header = ['Word', 'Meaning', 'Type', 'Example', 'Source', 'Date Added'];
+  const fake = createFakeSheets({ tabs: { Words: [header, ['run', 'to move fast', 'verb', '', '', ''], ['walk', 'to go on foot', 'verb', '', '', '']] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  await queueReviewUpdate('walk', { status: 'learning', due: '2026-12-10', interval: 2, ease: 2.5 });
+  await queueReviewUpdate('run', { status: 'known' });
+
+  globalThis.fetch = offline;
+  await assert.rejects(deleteEntry('run'), (err) => err.code === 'DELETE_OFFLINE' && /could not be deleted/.test(err.message));
+  assert.deepEqual(cachedWords(storage).entries.map((e) => e.key), ['run', 'walk'], 'the word stays while the sheet cannot be reached');
+
+  globalThis.fetch = fake.fetch;
+  await deleteEntry('run');
+  const grid = fake.tab('Words');
+  assert.deepEqual(grid.map((row) => row[0]), ['Word', 'walk']);
+  assert.equal(grid[1][grid[0].indexOf('Next Review')], '2026-12-10', 'the review of the other word was written to its own row');
+  assert.ok(!storage.local.outbox, 'nothing is left waiting');
 });

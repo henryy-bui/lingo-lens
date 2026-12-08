@@ -103,6 +103,16 @@ export function createFakeSheets({ id = 'sheet123', title = 'My Vocab', tabs = {
       if (pathname === prefix && method === 'GET') {
         return json(200, { spreadsheetId: id, properties: { title }, sheets: sheets.map(({ sheetId, title: t, index }) => ({ properties: { sheetId, title: t, index } })) });
       }
+      if (pathname === `${prefix}:batchUpdate` && method === 'POST') {
+        for (const request of body.requests) {
+          const range = request.deleteDimension?.range;
+          if (!range || range.dimension !== 'ROWS') throw Object.assign(new Error('Only deleting rows is supported by the fake'), { status: 400 });
+          const tab = sheets.find((sheet) => sheet.sheetId === range.sheetId);
+          if (!tab) throw Object.assign(new Error('No such tab'), { status: 400 });
+          tab.grid.splice(range.startIndex, range.endIndex - range.startIndex);
+        }
+        return json(200, {});
+      }
       if (pathname === `${prefix}/values:batchUpdate` && method === 'POST') {
         for (const item of body.data) {
           const { title: t, r0, c0 } = parseRange(item.range);

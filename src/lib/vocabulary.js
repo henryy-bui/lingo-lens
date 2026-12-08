@@ -551,6 +551,42 @@ async function doSaveEntry(config, { word, ipa = '', meaning, type, example, sou
   return result;
 }
 
+/* ---------- deleting a word ---------- */
+
+/**
+ * Deletes a word: its row leaves the sheet and the word leaves the cached words. It needs a
+ * connection, because a deleted row cannot wait in the outbox the way a save can: the rows below
+ * it move up. Changes that are still waiting go to the sheet first, and any change for this word
+ * that could not be sent is dropped with it. Returns { status: 'deleted', word, rows }.
+ */
+export function deleteEntry(key) {
+  return inSheetQueue(async () => {
+    const config = await getConfig();
+    if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the LingoLens popup first.');
+    const wanted = normalizeTerm(key);
+    if (!wanted) throw new VocabError('EMPTY', 'Please choose a word to delete.');
+    try {
+      const backlog = await flushUnlocked();
+      if (backlog.failed) throw backlog.failed;
+      const { rows, columns } = await readSheet(config);
+      const found = [];
+      rows.forEach((row, i) => {
+        if (normalizeTerm(cell(row, columns.word)) === wanted) found.push(i);
+      });
+      const word = found.length ? cell(rows[found[0]], columns.word) : wanted;
+      // Row 1 holds the headers, so the first word is at index 1 of the tab.
+      if (found.length) await api.deleteRows(config.spreadsheetId, config.sheetId, found.map((i) => i + 1));
+      const left = rows.filter((_row, i) => !found.includes(i));
+      await cacheVocabulary(config, left, columns);
+      return { status: 'deleted', word, rows: found.length };
+    } catch (err) {
+      if (!isTemporaryFailure(err)) throw err;
+      const why = err instanceof AuthError ? 'Please sign in again in the LingoLens popup, then try again.' : 'Please check your internet connection and try again.';
+      throw new VocabError('DELETE_OFFLINE', `This word could not be deleted, because Google Sheets could not be reached. ${why}`);
+    }
+  });
+}
+
 /* ---------- review progress and syncing ---------- */
 
 /**
