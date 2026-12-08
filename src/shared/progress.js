@@ -10,24 +10,30 @@ import { addDays, isKnown, isNew, normalizeDate, todayStr } from './srs.js';
 /** How many days of review history the background keeps. */
 export const HISTORY_DAYS = 400;
 
-/** Removes days older than HISTORY_DAYS from the review history ({ 'YYYY-MM-DD': { reviewed, fresh } }). */
+/**
+ * Removes days older than HISTORY_DAYS from the review history ({ 'YYYY-MM-DD': { reviewed, fresh, practised } }).
+ * reviewed: answers on review cards. fresh: new words started. practised: sentences translated,
+ * lines of a video typed or said, and stories read, which never change the review schedule.
+ */
 export function pruneHistory(history, today = todayStr()) {
   const oldest = addDays(today, -HISTORY_DAYS);
   return Object.fromEntries(Object.entries(history || {}).filter(([day]) => day > oldest));
 }
 
 /** Adds review counts to a day of the history and returns the new history. */
-export function addToHistory(history, day, { reviewed = 0, fresh = 0 } = {}) {
+export function addToHistory(history, day, { reviewed = 0, fresh = 0, practised = 0 } = {}) {
   const next = { ...(history || {}) };
   const current = next[day] || { reviewed: 0, fresh: 0 };
   next[day] = { reviewed: Math.max(0, current.reviewed + reviewed), fresh: Math.max(0, current.fresh + fresh) };
+  const practice = Math.max(0, (current.practised || 0) + practised);
+  if (practice) next[day].practised = practice;
   return next;
 }
 
-/** Days on which the learner reviewed or saved at least one word. */
+/** Days on which the learner reviewed, practised or saved at least one word. */
 export function activeDays(entries, history) {
   const days = new Set();
-  for (const [day, counts] of Object.entries(history || {})) if (counts?.reviewed > 0) days.add(day);
+  for (const [day, counts] of Object.entries(history || {})) if (counts?.reviewed > 0 || counts?.practised > 0) days.add(day);
   for (const entry of entries || []) {
     const day = normalizeDate(entry?.added);
     if (day) days.add(day);
@@ -55,6 +61,48 @@ export function streaks(days, today = todayStr()) {
     previous = d;
   }
   return { current, best: Math.max(best, current), practisedToday: days.has(today) };
+}
+
+/**
+ * The daily goal: answers given today (review cards, plus sentences, lines and stories practised)
+ * against the goal from the settings. A goal of 0 means the learner switched it off.
+ */
+export function goalStatus(log, goal) {
+  const target = Math.max(0, Math.round(Number(goal)) || 0);
+  const done = Math.max(0, (Number(log?.reviewed) || 0) + (Number(log?.practised) || 0));
+  return { done, goal: target, reached: target > 0 && done >= target, left: Math.max(0, target - done) };
+}
+
+/** One line about the streak and the daily goal, for the popup and the end of a review. */
+export function goalLine(streak, status) {
+  const parts = [];
+  if (streak.current > 0) parts.push(`Day streak: ${streak.current} ${streak.current === 1 ? 'day' : 'days'}`);
+  if (status.goal > 0) parts.push(status.reached ? `Daily goal reached: ${status.done} of ${status.goal} answers` : `Today: ${status.done} of ${status.goal} answers`);
+  return parts.join('. ') + (parts.length ? '.' : '');
+}
+
+/**
+ * When the daily reminder is next due, in milliseconds: today at "HH:MM" in the learner's own time
+ * zone, or tomorrow when that moment has passed. Returns null when the reminder is off.
+ */
+export function nextReminderAt(time, now = new Date()) {
+  const match = String(time ?? '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) return null;
+  const at = new Date(now);
+  at.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  if (at.getTime() <= now.getTime()) at.setDate(at.getDate() + 1);
+  return at.getTime();
+}
+
+/** The text of the daily reminder, or '' when nothing is waiting, so no reminder is shown. */
+export function reminderMessage({ due = 0, fresh = 0 } = {}, streak = 0) {
+  const total = due + fresh;
+  if (total <= 0) return '';
+  const parts = [];
+  if (due) parts.push(`${due} to review`);
+  if (fresh) parts.push(`${fresh} new`);
+  const keep = streak > 1 ? ` Keep your ${streak} day streak going.` : '';
+  return `${total} ${total === 1 ? 'word is' : 'words are'} waiting for you today: ${parts.join(' and ')}.${keep}`;
 }
 
 /** Monday of the week that contains the day. */

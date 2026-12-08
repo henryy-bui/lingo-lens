@@ -68,6 +68,8 @@ export function parseBackup(raw) {
   for (const [day, counts] of Object.entries(data.reviewHistory && typeof data.reviewHistory === 'object' ? data.reviewHistory : {})) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !counts) continue;
     reviewHistory[day] = { reviewed: Math.max(0, Number(counts.reviewed) || 0), fresh: Math.max(0, Number(counts.fresh) || 0) };
+    const practised = Math.max(0, Number(counts.practised) || 0);
+    if (practised) reviewHistory[day].practised = practised;
   }
   return { backup: { ...data, words, settings, reviewHistory } };
 }
@@ -117,6 +119,8 @@ export function mergeHistory(current, incoming) {
   for (const [day, counts] of Object.entries(incoming || {})) {
     const mine = out[day] || { reviewed: 0, fresh: 0 };
     out[day] = { reviewed: Math.max(mine.reviewed || 0, counts.reviewed || 0), fresh: Math.max(mine.fresh || 0, counts.fresh || 0) };
+    const practised = Math.max(mine.practised || 0, counts.practised || 0);
+    if (practised) out[day].practised = practised;
   }
   return out;
 }

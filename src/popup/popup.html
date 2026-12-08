@@ -47,6 +47,7 @@
           <button id="start-review" class="btn primary small" type="button">Start review</button>
         </div>
         <div id="review-progress" class="muted small"></div>
+        <div id="review-goal" class="muted small" hidden></div>
         <div class="review-more">
           <button id="open-sentences" class="btn ghost small" type="button" title="Translate the sentences you saved into your language, and back into English">Sentence practice</button>
           <button id="open-stories" class="btn ghost small" type="button" title="Read stories written around your saved words, in English and your language">Bilingual stories</button>
@@ -176,6 +177,30 @@
         </select>
       </label>
       <label class="select-row">
+      <label class="select-row">
+        <span>Daily goal</span>
+        <select data-setting="dailyGoal" class="input">
+          <option value="0">No goal</option>
+          <option value="10">10 answers a day</option>
+          <option value="20">20 answers a day</option>
+          <option value="30">30 answers a day</option>
+          <option value="50">50 answers a day</option>
+          <option value="100">100 answers a day</option>
+        </select>
+      </label>
+      <label class="select-row">
+        <span>Remind me to review</span>
+        <select data-setting="reviewReminder" class="input">
+          <option value="">No reminder</option>
+          <option value="07:00">Every day at 7:00</option>
+          <option value="09:00">Every day at 9:00</option>
+          <option value="12:00">Every day at 12:00</option>
+          <option value="18:00">Every day at 18:00</option>
+          <option value="20:00">Every day at 20:00</option>
+          <option value="21:30">Every day at 21:30</option>
+        </select>
+      </label>
+      <p class="hint">Every answer counts towards the goal: review cards, sentences you translate, lines of a video you type or say, and stories you read. The reminder appears only on days when words are waiting, while Chrome is open.</p>
         <span>Review cards</span>
         <select data-setting="reviewCards" class="input">
           <option value="mixed">Mixed: also type the word, fill gaps and listen</option>

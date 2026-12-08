@@ -381,6 +381,7 @@ kbd {
 .stats div { display: flex; flex-direction: column; align-items: center; }
 .stats strong { font-size: 26px; }
 .stats span { color: var(--muted); font-size: 13px; }
+.goal-line { margin: 0 0 16px; color: var(--text); font-weight: 600; }
 
 .error {
   padding: 10px 14px;

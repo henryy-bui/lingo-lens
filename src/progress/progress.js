@@ -115,7 +115,7 @@ async function render() {
   // Summary
   const streak = streaks(activeDays(entries, reviewHistory), today);
   $('streak').textContent = plural(streak.current, 'day');
-  $('streak-note').textContent = streak.current && !streak.practisedToday ? 'Review or save a word today to keep it going' : `Best: ${plural(streak.best, 'day')}`;
+  $('streak-note').textContent = streak.current && !streak.practisedToday ? 'Review, practise or save a word today to keep it going' : `Best: ${plural(streak.best, 'day')}`;
   const counts = statusCounts(entries);
   $('total').textContent = counts.total.toLocaleString();
   $('total-note').textContent = `${counts.learning.toLocaleString()} learning, ${counts.known.toLocaleString()} known, ${counts.fresh.toLocaleString()} new`;

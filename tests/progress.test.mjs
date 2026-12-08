@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeDays, addToHistory, forecast, pruneHistory, reviewsPerDay, sourceLabel, statusCounts, streaks, topSources, weekStart, wordsByLevel, wordsPerWeek } from '../src/shared/progress.js';
+import { activeDays, addToHistory, forecast, goalLine, goalStatus, nextReminderAt, reminderMessage, pruneHistory, reviewsPerDay, sourceLabel, statusCounts, streaks, topSources, weekStart, wordsByLevel, wordsPerWeek } from '../src/shared/progress.js';
 
 const TODAY = '2026-12-02'; // a Wednesday
 
@@ -90,4 +90,37 @@ test('sources are named by site, with YouTube, Udemy and PDFs grouped by name', 
     { label: 'YouTube', count: 2 },
     { label: 'example.com', count: 1 },
   ]);
+});
+
+test('practice that does not change the schedule counts for the streak and is kept in the history', () => {
+  let history = addToHistory({}, TODAY, { practised: 2 });
+  assert.deepEqual(history[TODAY], { reviewed: 0, fresh: 0, practised: 2 });
+  history = addToHistory(history, TODAY, { reviewed: 1 });
+  assert.deepEqual(history[TODAY], { reviewed: 1, fresh: 0, practised: 2 });
+  assert.deepEqual(addToHistory({}, TODAY, { reviewed: 1 })[TODAY], { reviewed: 1, fresh: 0 }, 'days without practice keep their old shape');
+  assert.ok(activeDays([], { [TODAY]: { reviewed: 0, fresh: 0, practised: 1 } }).has(TODAY));
+});
+
+test('the daily goal counts review answers and practice, and can be switched off', () => {
+  assert.deepEqual(goalStatus({ reviewed: 12, practised: 3 }, 20), { done: 15, goal: 20, reached: false, left: 5 });
+  assert.deepEqual(goalStatus({ reviewed: 20 }, '20'), { done: 20, goal: 20, reached: true, left: 0 });
+  assert.deepEqual(goalStatus(null, 20), { done: 0, goal: 20, reached: false, left: 20 });
+  assert.equal(goalStatus({ reviewed: 50 }, 0).reached, false, 'no goal is never reached');
+  assert.equal(goalLine({ current: 3 }, goalStatus({ reviewed: 5 }, 20)), 'Day streak: 3 days. Today: 5 of 20 answers.');
+  assert.equal(goalLine({ current: 1 }, goalStatus({ reviewed: 25 }, 20)), 'Day streak: 1 day. Daily goal reached: 25 of 20 answers.');
+  assert.equal(goalLine({ current: 0 }, goalStatus(null, 0)), '', 'nothing to say without a streak and a goal');
+});
+
+test('the reminder rings at the chosen time today, or tomorrow when that has passed', () => {
+  const morning = new Date(2026, 11, 8, 8, 30);
+  assert.equal(nextReminderAt('20:00', morning), new Date(2026, 11, 8, 20, 0).getTime());
+  assert.equal(nextReminderAt('07:00', morning), new Date(2026, 11, 9, 7, 0).getTime());
+  assert.equal(nextReminderAt('08:30', morning), new Date(2026, 11, 9, 8, 30).getTime(), 'the same minute waits for tomorrow');
+  for (const off of ['', null, undefined, 'soon', '25:00', '10:75']) assert.equal(nextReminderAt(off, morning), null);
+});
+
+test('the reminder says what is waiting, and says nothing when the learner is caught up', () => {
+  assert.equal(reminderMessage({ due: 5, fresh: 3 }, 4), '8 words are waiting for you today: 5 to review and 3 new. Keep your 4 day streak going.');
+  assert.equal(reminderMessage({ due: 1, fresh: 0 }, 0), '1 word is waiting for you today: 1 to review.');
+  assert.equal(reminderMessage({ due: 0, fresh: 0 }, 9), '');
 });

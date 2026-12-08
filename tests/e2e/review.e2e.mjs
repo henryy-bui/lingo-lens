@@ -144,3 +144,11 @@ describe('Review page', { skip: skipReason }, () => {
     await page.close();
   });
 });
+
+    // The end of the review shows the streak and the daily goal.
+    await page.key(' ', { code: 'Space', text: ' ' });
+    await page.waitFor(`!document.querySelector('#answer').hidden`);
+    await page.key('3', { code: 'Digit3', text: '3' });
+    const line = await page.waitFor(`document.querySelector('.goal-line')?.textContent`);
+    assert.match(line, /^Day streak: \d+ days?\. (Today|Daily goal reached): \d+ of 20 answers\.$/);
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/review-finished.png`);

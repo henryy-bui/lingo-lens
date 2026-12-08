@@ -315,6 +315,12 @@
     // Review cards: 'mixed' also asks for the word itself (type it, fill a gap, type what you hear), 'flashcards' only shows the word.
     reviewCards: 'mixed',
     reviewBadge: true,
+    // Answers to give each day (review cards, sentences, lines and stories), shown with the streak. 0 switches the goal off.
+    dailyGoal: 20,
+    // A few words marked as known come back each day for a quick check, so a word marked by mistake is not lost.
+    checkKnown: true,
+    // A reminder at this time of day ('HH:MM') when words are waiting, or '' for no reminder.
+    reviewReminder: '',
     // Harder words the learner has not saved get a coloured underline: '' (off), or 'B1', 'B2', 'C1', 'C2' and harder.
     levelMarks: '',
     // Colours of the save form, the popup and the review page: 'auto' (as the computer), 'light' or 'dark'.

@@ -3,6 +3,7 @@ import '../shared/common.js';
 import '../shared/vocab-cache.js';
 import { looksLikePdfUrl } from '../shared/text-tools.js';
 import { countToday, todayStr } from '../shared/srs.js';
+import { activeDays, goalLine, goalStatus, streaks } from '../shared/progress.js';
 import { exportFileName, selectForExport, toAnki, toCsv } from '../shared/export.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
@@ -121,9 +122,9 @@ async function renderReview() {
     $('export-card').hidden = true;
     return;
   }
-  const [vocab, { reviewLog }, { settings }] = await Promise.all([
+  const [vocab, { reviewLog, reviewHistory }, { settings }] = await Promise.all([
     globalThis.LVVocab.read(),
-    chrome.storage.local.get('reviewLog'),
+    chrome.storage.local.get(['reviewLog', 'reviewHistory']),
     chrome.storage.sync.get('settings'),
   ]);
   const entries = vocab?.entries || [];
@@ -146,6 +147,9 @@ async function renderReview() {
   $('start-review').textContent = counts.total ? 'Start review' : 'Open review';
   const notStarted = entries.length - counts.learning - counts.known;
   $('review-progress').textContent = `Learning ${counts.learning}, known ${counts.known}, not started ${notStarted}`;
+  const line = goalLine(streaks(activeDays(entries, reviewHistory)), goalStatus(reviewLog?.date === todayStr() ? reviewLog : null, current.dailyGoal));
+  $('review-goal').textContent = line;
+  $('review-goal').hidden = !line;
 }
 
 async function renderSync() {

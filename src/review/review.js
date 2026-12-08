@@ -9,6 +9,7 @@
  */
 import '../ui/report-errors.js';
 import '../shared/common.js';
+import { activeDays, goalLine, goalStatus, streaks } from '../shared/progress.js';
 import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { speak } from '../ui/speak.js';
@@ -497,6 +498,19 @@ function renderFinished() {
 }
 
 /* ---------- answering ---------- */
+  showGoal();
+}
+
+/** The streak and the daily goal under the numbers of a finished review. */
+async function showGoal() {
+  try {
+    const [{ reviewHistory }, { settings }, log] = await Promise.all([chrome.storage.local.get('reviewHistory'), chrome.storage.sync.get('settings'), send('GET_REVIEW_LOG')]);
+    const goal = { ...globalThis.LV.DEFAULT_SETTINGS, ...(settings || {}) }.dailyGoal;
+    const line = goalLine(streaks(activeDays([...store.byKey.values()], reviewHistory)), goalStatus(log, goal));
+    if (line && $('notice-text').querySelector('.stats') && !$('notice-text').querySelector('.goal-line')) $('notice-text').append(h('p', { class: 'goal-line' }, line));
+  } catch {
+    /* the numbers above are enough without it */
+  }
 
 async function rate(rating) {
   if (!session.current || !session.revealed || session.busy) return;

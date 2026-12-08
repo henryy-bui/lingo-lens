@@ -10,7 +10,7 @@
  * with PRACTICE_CSS. The panel plays each line itself and pauses the video at its end. The host
  * hides its subtitles while the panel is open, so the answer is not on screen.
  */
-import { h, icon } from './dom.js';
+import { h, icon, send } from './dom.js';
 import { VERDICT_TEXT, addToSession, bestAttempt, compareLine, firstLetters, hasWords, nextPracticeIndex, verdictFor } from '../shared/line-practice.js';
 
 export const PRACTICE_CSS = `
@@ -112,6 +112,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
  */
 export function createLinePractice({ getVideo, onClose }) {
   const s = {
+  let counted = new Set(); // lines already counted for the streak and the daily goal
     open: false,
     lines: [],
     index: -1,
@@ -373,7 +374,13 @@ export function createLinePractice({ getVideo, onClose }) {
 
   function showResult(attempt, result) {
     s.result = { attempt, result };
-    s.session = addToSession(s.session, `${s.mode}|${s.index}`, result.score);
+    // The first try at a line counts for the streak and the daily goal. Trying it again does not.
+    const lineKey = `${s.mode}|${s.index}`;
+    if (!counted.has(lineKey)) {
+      counted.add(lineKey);
+      send('PRACTICE_DONE').catch(() => {});
+    }
+    s.session = addToSession(s.session, lineKey, result.score);
     render();
   }
 
@@ -485,7 +492,10 @@ export function createLinePractice({ getVideo, onClose }) {
   function open({ lines, index }) {
     const video = getVideo();
     if (!video || !Array.isArray(lines) || !lines.some((item) => hasWords(item.text))) return false;
-    if (lines !== s.lines) s.session = null; // a new video starts a new session
+    if (lines !== s.lines) {
+      s.session = null; // a new video starts a new session
+      counted = new Set();
+    }
     if (!s.open) s.rate = video.playbackRate || 1;
     s.lines = lines;
     s.open = true;

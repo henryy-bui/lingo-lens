@@ -353,6 +353,8 @@ function sentenceWith(word) {
   return (sentences.find((s) => normalizeTerm(s.en).includes(key)) || sentences[0]).en;
 }
 
+const storiesRead = new Set(); // day and story, so one story counts once a day while this page is open
+
 async function openStory(id) {
   const story = stories.find((s) => s.id === id);
   if (!story) {
@@ -362,6 +364,12 @@ async function openStory(id) {
   }
   stopListening();
   reading = story;
+  // Reading a story counts once a day for the streak and the daily goal.
+  const readKey = `${todayStr()}|${story.id}`;
+  if (!storiesRead.has(readKey)) {
+    storiesRead.add(readKey);
+    send('PRACTICE_DONE').catch(() => {});
+  }
   $('story-kind').textContent = kindLabel(story.kind);
   $('story-level').textContent = story.level;
   $('story-title').textContent = story.title.en;

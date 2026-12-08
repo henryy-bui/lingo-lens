@@ -105,6 +105,9 @@ describe('Sentence practice', { skip: skipReason }, () => {
     assert.equal(stored.sentencePractice.stats['high leverage'].lastRating, 'right');
     assert.deepEqual(stored.vocab.entries.map((e) => [e.key, e.status, e.due]), WORDS.map((e) => [e.key, e.status, e.due]));
     assert.ok(!stored.outbox?.length, 'nothing is sent to the sheet');
+    const { reviewLog } = await page.eval(`chrome.storage.local.get('reviewLog')`);
+    assert.equal(reviewLog.practised, 2, 'each sentence counts for the streak and the daily goal');
+    assert.equal(reviewLog.reviewed, 0, 'and not as a review');
   });
 
   test('one way only, and a new round with the words practised today', async () => {

@@ -8,7 +8,7 @@ import { getConfig, queueIpaUpdates, syncOutbox } from '../lib/vocabulary.js';
 import { readOutbox } from '../lib/outbox.js';
 import { ipaRepairs } from '../lib/dictionary.js';
 import { countToday, todayStr } from '../shared/srs.js';
-import { addToHistory, pruneHistory } from '../shared/progress.js';
+import { activeDays, addToHistory, nextReminderAt, pruneHistory, reminderMessage, streaks } from '../shared/progress.js';
 import { logError } from './log.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
@@ -16,21 +16,29 @@ const { DEFAULT_SETTINGS } = globalThis.LV;
 // Named before the extension became LingoLens. Chrome keeps alarms, so new names would leave the old ones running.
 export const SYNC_ALARM = 'vocabtube-sync';
 export const DAILY_ALARM = 'vocabtube-daily';
+export const REMINDER_ALARM = 'lingolens-reminder';
+export const REMINDER_NOTE = 'lingolens-review-reminder';
 
 /** How many new words were started today, so the daily limit for new words holds across sessions. */
 export async function getReviewLog() {
   const { reviewLog } = await chrome.storage.local.get('reviewLog');
   const today = todayStr();
-  return reviewLog?.date === today ? reviewLog : { date: today, fresh: 0, reviewed: 0 };
+  return reviewLog?.date === today ? { practised: 0, checked: 0, ...reviewLog } : { date: today, fresh: 0, reviewed: 0, practised: 0, checked: 0 };
 }
 
-export async function bumpReviewLog({ fresh = 0, reviewed = 0 }) {
+/**
+ * practised: sentences, lines of a video and stories, which count for the streak and the daily goal only.
+ * checked: known words checked today, so only a few are asked each day.
+ */
+export async function bumpReviewLog({ fresh = 0, reviewed = 0, practised = 0, checked = 0 }) {
   const log = await getReviewLog();
   log.fresh = Math.max(0, log.fresh + fresh);
   log.reviewed = Math.max(0, log.reviewed + reviewed);
+  log.practised = Math.max(0, log.practised + practised);
+  log.checked = Math.max(0, log.checked + checked);
   // The progress page shows reviews per day and the streak from this history.
   const { reviewHistory } = await chrome.storage.local.get('reviewHistory');
-  const history = pruneHistory(addToHistory(reviewHistory, log.date, { fresh, reviewed }), log.date);
+  const history = pruneHistory(addToHistory(reviewHistory, log.date, { fresh, reviewed, practised }), log.date);
   await chrome.storage.local.set({ reviewLog: log, reviewHistory: history });
 }
 
@@ -64,6 +72,49 @@ let badgeTimer = 0;
 export function updateBadgeSoon(delayMs = 150) {
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(updateBadge, delayMs);
+}
+
+/**
+ * The daily reminder (off until the learner chooses a time in the popup). The alarm is set for the
+ * next time that hour comes, and set again after it rings, so it stays right when the clocks change.
+ */
+export async function updateReminderAlarm() {
+  try {
+    const { settings } = await chrome.storage.sync.get('settings');
+    const at = nextReminderAt({ ...DEFAULT_SETTINGS, ...(settings || {}) }.reviewReminder);
+    const existing = await chrome.alarms.get(REMINDER_ALARM);
+    if (!at) {
+      if (existing) await chrome.alarms.clear(REMINDER_ALARM);
+      return;
+    }
+    if (existing && Math.abs(existing.scheduledTime - at) < 60_000) return;
+    await chrome.alarms.create(REMINDER_ALARM, { when: at });
+  } catch (err) {
+    logError('reminder', err);
+  }
+}
+
+/** Shows the reminder when words are waiting today. Nothing is shown when the learner is caught up. */
+export async function remindToReview() {
+  try {
+    const [vocab, { settings }, log, config, { reviewHistory }] = await Promise.all([
+      globalThis.LVVocab.read(),
+      chrome.storage.sync.get('settings'),
+      getReviewLog(),
+      getConfig(),
+      chrome.storage.local.get('reviewHistory'),
+    ]);
+    const current = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+    if (!current.reviewReminder || !config || !vocab?.entries?.length) return;
+    const counts = countToday(vocab.entries, { newLimit: Number(current.newPerDay) || 0, newSeenToday: log.fresh });
+    const message = reminderMessage(counts, streaks(activeDays(vocab.entries, reviewHistory)).current);
+    if (!message) return;
+    await chrome.notifications.create(REMINDER_NOTE, { type: 'basic', iconUrl: chrome.runtime.getURL('icons/icon-128.png'), title: 'Time to review your words', message });
+  } catch (err) {
+    logError('reminder', err);
+  } finally {
+    await updateReminderAlarm();
+  }
 }
 
 /** Keeps a one minute retry alarm while changes are waiting. Waits for sign in when that is the problem. */

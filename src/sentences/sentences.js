@@ -538,6 +538,7 @@ async function rate(rating) {
   round.results.push({ item, rating });
   saved.stats = recordResult(saved.stats, item.target.key, rating, todayStr());
   await remember();
+  send('PRACTICE_DONE').catch(() => {}); // counts for the streak and the daily goal, never for the review schedule
   round.index += 1;
   showItem();
 }

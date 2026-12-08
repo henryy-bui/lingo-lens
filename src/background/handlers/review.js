@@ -39,6 +39,15 @@ export const reviewHandlers = {
   },
 
   async GET_REVIEW_LOG() {
+  /**
+   * Practice that does not change the review schedule (a sentence translated, a line of a video
+   * typed or said, a story read): it counts for the streak and the daily goal.
+   */
+  async PRACTICE_DONE({ count = 1 } = {}) {
+    await bumpReviewLog({ practised: Math.min(50, Math.max(1, Math.round(Number(count)) || 1)) });
+    return {};
+  },
+
     return getReviewLog();
   },
 };

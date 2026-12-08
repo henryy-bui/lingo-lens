@@ -38,6 +38,7 @@
     "activeTab",
     "scripting",
     "alarms",
+    "notifications",
     "offscreen",
     "declarativeNetRequestWithHostAccess"
   ],

@@ -49,4 +49,5 @@ test('merging review histories keeps the larger count for a day, so restoring tw
   const merged = mergeHistory({ '2026-12-01': { reviewed: 5, fresh: 1 } }, { '2026-12-01': { reviewed: 3, fresh: 2 }, '2026-11-30': { reviewed: 7, fresh: 0 } });
   assert.deepEqual(merged, { '2026-12-01': { reviewed: 5, fresh: 2 }, '2026-11-30': { reviewed: 7, fresh: 0 } });
   assert.deepEqual(mergeHistory(merged, merged), merged);
+  assert.deepEqual(mergeHistory({ '2026-12-01': { reviewed: 1, fresh: 0, practised: 2 } }, { '2026-12-01': { reviewed: 0, fresh: 0, practised: 5 } }), { '2026-12-01': { reviewed: 1, fresh: 0, practised: 5 } }, 'practice is kept too');
 });

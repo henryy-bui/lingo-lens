@@ -16,7 +16,7 @@ import { AiError } from './lib/ai-check.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { logError } from './background/log.js';
 import { canRunOn, openFormInPage, openSidePanel, readerUrl, setupContextMenus, syncClipRule, syncPdfRule, syncUdemyScripts, syncWebScript } from './background/pages.js';
-import { DAILY_ALARM, SYNC_ALARM, repairSavedIpaSoon, syncSoon, updateBadge, updateBadgeSoon, updateSyncAlarm } from './background/sync.js';
+import { DAILY_ALARM, REMINDER_ALARM, REMINDER_NOTE, SYNC_ALARM, remindToReview, repairSavedIpaSoon, syncSoon, updateBadge, updateBadgeSoon, updateReminderAlarm, updateSyncAlarm } from './background/sync.js';
 import { accountHandlers } from './background/handlers/account.js';
 import { wordHandlers } from './background/handlers/words.js';
 import { reviewHandlers } from './background/handlers/review.js';
@@ -36,6 +36,7 @@ async function startup() {
   await syncClipRule();
   await syncUdemyScripts();
   chrome.alarms.create(DAILY_ALARM, { periodInMinutes: 60 });
+  await updateReminderAlarm();
   await updateSyncAlarm();
   await updateBadge();
   syncSoon(1000);
@@ -66,6 +67,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     syncPdfRule();
     syncUdemyScripts();
     updateBadgeSoon();
+    updateReminderAlarm();
   }
   if (area === 'sync' && changes.sheetConfig) updateSyncAlarm();
   if (globalThis.LVVocab.touches(changes, area) || (area === 'local' && changes.reviewLog)) updateBadgeSoon();
@@ -76,6 +78,13 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === SYNC_ALARM) syncOutbox().catch(() => {});
   if (alarm.name === DAILY_ALARM) updateBadge();
+  if (alarm.name === REMINDER_ALARM) remindToReview();
+});
+// A click on the daily reminder opens the review page.
+chrome.notifications.onClicked.addListener((id) => {
+  if (id !== REMINDER_NOTE) return;
+  chrome.notifications.clear(id);
+  chrome.tabs.create({ url: chrome.runtime.getURL('src/review/review.html') }).catch((err) => logError('reminder', err));
 });
 // Try again as soon as the connection comes back.
 self.addEventListener('online', () => syncSoon(500));
