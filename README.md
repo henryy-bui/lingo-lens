@@ -427,7 +427,8 @@ src/content/yt-page-hook.js Runs in the YouTube page and passes the player's sub
 src/content/yt-transcript.js Transcript panel next to the video
 src/shared/captions.js      Subtitle parsing, line timing, translation alignment, .srt and .txt export
 src/content/web.js          Save button, in-page save form and highlighting of saved words for any website
-src/content/udemy.js        Subtitle bar and save form on Udemy lectures
+src/content/video-bar.js    Subtitle bar and save form for lecture videos, started by each lecture site
+src/content/udemy.js        What is special about Udemy's player, for the subtitle bar
 src/content/udemy-hook.js   Runs in the Udemy page and passes the player's subtitle files to LingoLens
 src/ui/dom-text.js          Maps a selection on a page to the text of its paragraph
 src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picking, highlights, search,
