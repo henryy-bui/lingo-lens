@@ -24,7 +24,8 @@ export const reviewHandlers = {
   async SET_STATUS({ key, status }) {
     const entry = await findCachedEntry(key);
     const previous = pickReviewFields(entry);
-    const fields = status === 'known' ? knownFields(todayStr()) : { status: 'learning', due: entry.due || todayStr(), interval: entry.interval ?? 0 };
+    // The date of a known word is the day of its next check, so a word brought back is due today.
+    const fields = status === 'known' ? knownFields(todayStr()) : { status: 'learning', due: isKnown(entry) ? todayStr() : entry.due || todayStr(), interval: entry.interval ?? 0 };
     await queueReviewUpdate(key, fields);
     syncSoon(1500);
     return { fields, previous };
