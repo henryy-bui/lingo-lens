@@ -82,6 +82,46 @@ describe('My words page', { skip: skipReason }, () => {
     assert.equal((await readWords(page)).entries.find((entry) => entry.key === 'vocabulary').meaning, 'all the words someone knows');
   });
 
+  test('the examples of a word can be changed, removed and added to', async () => {
+    await page.waitFor(`[...document.querySelectorAll('.details button')].some((b) => b.textContent === 'Edit examples' && !b.disabled)`, 60000);
+    await press('Edit examples');
+    await page.waitFor(`/Google Sheet, which could not be reached/.test(document.querySelector('.details .problem')?.textContent || '')`, 60000);
+    assert.ok(await page.eval(`!document.querySelector('.examples-form')`), 'without the sheet there is nothing to edit');
+
+    // Google Sheets cannot be reached here, so the worker's two answers are played by the page.
+    await page.eval(`(() => {
+      const real = chrome.runtime.sendMessage.bind(chrome.runtime);
+      window.sentExamples = null;
+      chrome.runtime.sendMessage = (message) => {
+        if (message.type === 'READ_EXAMPLES') return Promise.resolve({ ok: true, data: { word: 'vocabulary', examples: ['First one.', 'Second one.', 'Third one.', 'Fourth one.'] } });
+        if (message.type === 'SET_EXAMPLES') { window.sentExamples = message; return Promise.resolve({ ok: true, data: { status: 'examples', word: 'vocabulary', examples: message.examples.filter((text) => text.trim()) } }); }
+        return real(message);
+      };
+      return true;
+    })()`);
+    await press('Edit examples');
+    await page.waitFor(`document.querySelectorAll('.examples-form textarea').length === 4`);
+    assert.equal(await page.eval(`document.querySelector('.examples-form .detail-label').textContent`), 'Examples (4)', 'every example, not only the newest three');
+    const type = (index, text) => page.eval(`(() => { const box = document.querySelectorAll('.examples-form textarea')[${index}]; box.value = ${JSON.stringify(text)}; box.dispatchEvent(new Event('input')); return true; })()`);
+    await type(0, 'First one, corrected.');
+    await page.eval(`document.querySelector('[aria-label="Remove example 2"]').click(), true`);
+    await page.waitFor(`document.querySelectorAll('.examples-form textarea').length === 3`);
+    await press('Add an example');
+    await page.waitFor(`document.querySelectorAll('.examples-form textarea').length === 4 && document.activeElement === document.querySelectorAll('.examples-form textarea')[3]`);
+    assert.equal(await page.eval(`document.querySelector('.examples-form textarea').value`), 'First one, corrected.', 'what was typed is kept when the list is drawn again');
+    await type(3, 'One of my own.');
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/words-examples.png`);
+    await page.eval(`document.querySelector('.examples-form').requestSubmit(), true`);
+    await page.waitFor(`!document.querySelector('.examples-form') && /Saved 4 examples/.test(document.querySelector('#toast').textContent)`);
+    const sent = await page.eval(`window.sentExamples`);
+    assert.deepEqual(sent.examples, ['First one, corrected.', 'Third one.', 'Fourth one.', 'One of my own.']);
+    assert.deepEqual(sent.expected, ['First one.', 'Second one.', 'Third one.', 'Fourth one.'], 'with the list as it was read, to notice a change in the sheet');
+    assert.equal(sent.key, 'vocabulary');
+    await page.reload();
+    await page.waitFor(`document.querySelectorAll('.word-row').length === 4`);
+    await open('vocabulary');
+  });
+
   test('deleting asks first, and keeps the word when Google Sheets cannot be reached', async () => {
     await page.waitFor(`[...document.querySelectorAll('.details button')].some((b) => b.textContent === 'Delete' && !b.disabled)`, 60000);
     await press('Delete');

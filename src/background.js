@@ -144,7 +144,7 @@ function toResponseError(err) {
 }
 
 // Expected AI check answers (a wrong key, no credit, a busy service) are shown to the learner, not logged.
-const QUIET_CODES = new Set(['CANCELLED', 'EMPTY', 'DELETE_OFFLINE', 'NO_SHEET', 'BAD_BACKUP', 'NO_KEY', 'BAD_KEY', 'BAD_REGION', 'AI_OFF', 'AI_EMPTY', 'AI_PERMISSION', 'AI_AUTH', 'AI_MODEL_ACCESS', 'AI_BILLING', 'AI_BUSY', 'AI_OFFLINE', 'AI_TIMEOUT', 'AI_REFUSED', 'AI_PASTE']);
+const QUIET_CODES = new Set(['CANCELLED', 'EMPTY', 'DELETE_OFFLINE', 'SHEET_OFFLINE', 'EXAMPLES_CHANGED', 'NOT_IN_SHEET', 'NO_SHEET', 'BAD_BACKUP', 'NO_KEY', 'BAD_KEY', 'BAD_REGION', 'AI_OFF', 'AI_EMPTY', 'AI_PERMISSION', 'AI_AUTH', 'AI_MODEL_ACCESS', 'AI_BILLING', 'AI_BUSY', 'AI_OFFLINE', 'AI_TIMEOUT', 'AI_REFUSED', 'AI_PASTE']);
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message?.type];

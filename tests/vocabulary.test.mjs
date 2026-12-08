@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { cachedWords, installChromeMock, createFakeSheets } from './fake-google.mjs';
 
 installChromeMock();
-const { connectSheet, connectSpreadsheetId, saveEntry, deleteEntry, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries, importEntries } = await import('../src/lib/vocabulary.js');
+const { connectSheet, connectSpreadsheetId, saveEntry, deleteEntry, readExamples, setExamples, cleanExamples, resolveColumns, queueReviewUpdate, queueIpaUpdate, syncOutbox, refreshVocabulary, readAllEntries, importEntries } = await import('../src/lib/vocabulary.js');
 const { parseSheetUrl, colLetter, quoteSheet } = await import('../src/lib/sheets.js');
 const { normalizeTerm, normalizeSentence, cleanToken, formatIpa } = globalThis.LV;
 
@@ -584,4 +584,46 @@ test('changes that are waiting reach the sheet before a word is deleted, and not
   assert.deepEqual(grid.map((row) => row[0]), ['Word', 'walk']);
   assert.equal(grid[1][grid[0].indexOf('Next Review')], '2026-12-10', 'the review of the other word was written to its own row');
   assert.ok(!storage.local.outbox, 'nothing is left waiting');
+});
+
+test('the examples of a word can be read in full, edited, removed and added to', async () => {
+  const header = ['Word', 'Meaning', 'Type', 'Example', 'Source', 'Date Added'];
+  const long = `She runs ${'very '.repeat(80)}fast.`;
+  const fake = createFakeSheets({ tabs: { Words: [header, ['walk', 'to go on foot', 'verb', 'I walk.', '', ''], ['Run', 'to move fast', 'verb', ['I run.', 'He ran home.', long, 'They run daily.'].join('\n'), 'https://youtu.be/a\nhttps://youtu.be/b', '2026-01-01']] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+
+  const read = await readExamples('run');
+  assert.deepEqual(read, { word: 'Run', examples: ['I run.', 'He ran home.', long, 'They run daily.'] }, 'all of them, at full length, unlike the cached words');
+
+  const result = await setExamples('run', ['I run every morning.', '  ', long, 'They run daily.', 'they run  daily', 'A new   one.'], read.examples);
+  assert.deepEqual(result, { status: 'examples', word: 'Run', examples: ['I run every morning.', long, 'They run daily.', 'A new one.'] });
+  const row = fake.tab('Words')[2];
+  assert.equal(row[3], ['I run every morning.', long, 'They run daily.', 'A new one.'].join('\n'));
+  assert.deepEqual([row[0], row[1], row[4]], ['Run', 'to move fast', 'https://youtu.be/a\nhttps://youtu.be/b'], 'nothing else in the row changes');
+  assert.equal(fake.tab('Words')[1][3], 'I walk.', 'nor any other word');
+  assert.equal(cached('run').examples, 4);
+  assert.equal(cached('run').examplesText[2], 'A new one.');
+
+  assert.equal((await setExamples('run', result.examples, result.examples)).status, 'unchanged');
+  assert.deepEqual((await setExamples('run', [], result.examples)).examples, [], 'every example can be removed');
+  assert.equal(fake.tab('Words')[2][3], '');
+});
+
+test('edited examples are not written over examples that changed in the sheet meanwhile, or while offline', async () => {
+  const header = ['Word', 'Meaning', 'Type', 'Example', 'Source', 'Date Added'];
+  const fake = createFakeSheets({ tabs: { Words: [header, ['run', 'to move fast', 'verb', 'I run.', '', '']] } });
+  globalThis.fetch = fake.fetch;
+  await connectSheet(URL_FOR(fake));
+  const { examples } = await readExamples('run');
+  await saveEntry({ word: 'run', example: 'She runs a company.', source: 'https://example.com' });
+
+  await assert.rejects(setExamples('run', ['I run fast.'], examples), (err) => err.code === 'EXAMPLES_CHANGED');
+  assert.equal(fake.tab('Words')[1][3], 'I run.\nShe runs a company.');
+  await assert.rejects(readExamples('gone'), (err) => err.code === 'NOT_IN_SHEET');
+
+  globalThis.fetch = offline;
+  await assert.rejects(readExamples('run'), (err) => err.code === 'SHEET_OFFLINE' && /could not be reached/.test(err.message));
+  await assert.rejects(setExamples('run', ['x'], examples), (err) => err.code === 'SHEET_OFFLINE');
+  assert.deepEqual(cleanExamples(['a', null, ' a ', 'A!', 'b']), ['a', 'b']);
 });

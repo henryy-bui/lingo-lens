@@ -1,7 +1,7 @@
 /*
  * The My words page: every saved word in one list, with a search box and filters. A word opens to
- * show its examples and sources, and can be given a new meaning, marked as known or brought back
- * into the reviews, or deleted from the sheet.
+ * show its examples and sources, and can be given a new meaning or other examples, marked as known
+ * or brought back into the reviews, or deleted from the sheet.
  *
  * The list reads the cached words (vocab-store.js) and follows them live. Changes go through the
  * background worker, like every other change to the sheet.
@@ -19,6 +19,8 @@ import { dueText, listWords, pageButtons, pageOf, pageWith, statusOf } from '../
 
 const $ = (id) => document.getElementById(id);
 const SPEAKER_ICON = 'M11 5 6 9H3v6h3l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13'; // the same speaker as on the save form
+const CLOSE_ICON = 'M6 6l12 12M18 6 6 18';
+const MAX_EXAMPLES = 50; // as in lib/vocabulary.js
 const STATUS_TEXT = { new: 'Not started', learning: 'Learning', known: 'Known' };
 const levelOf = (word) => globalThis.LVLevels.levelOf(word);
 
@@ -26,7 +28,8 @@ const store = createVocabStore();
 const view = {
   page: 1, // the page of the list on screen, from 1
   open: '', // the key of the word whose details are shown
-  mode: 'view', // 'view', 'edit' or 'delete', for the open word
+  mode: 'view', // 'view', 'edit', 'examples' or 'delete', for the open word
+  examples: null, // while the examples are edited: { loaded, draft }, the list as read from the sheet and as typed
   busy: false,
   problem: '', // shown in the open word when a change failed
 };
@@ -79,6 +82,41 @@ function editForm(entry) {
   return form;
 }
 
+/* One box for each example. What is typed lives in view.examples.draft, so drawing the list again loses nothing. */
+function examplesForm(entry) {
+  const { draft } = view.examples;
+  const boxes = draft.map((text, index) => {
+    const box = h('textarea', { rows: '2', maxlength: '1000', 'aria-label': `Example ${index + 1}`, placeholder: 'A sentence with this word' });
+    box.value = text;
+    box.addEventListener('input', () => (draft[index] = box.value));
+    return h(
+      'li',
+      { class: 'example-row' },
+      box,
+      h('button', { class: 'icon-btn', type: 'button', title: 'Remove this example', 'aria-label': `Remove example ${index + 1}`, disabled: view.busy, onclick: () => removeExample(index) }, icon(CLOSE_ICON, 16))
+    );
+  });
+  const form = h(
+    'form',
+    { class: 'edit-form examples-form' },
+    h('span', { class: 'detail-label' }, draft.length === 1 ? 'Example' : `Examples (${draft.length})`),
+    h('ul', { class: 'example-rows' }, ...boxes),
+    h('p', { class: 'detail-note' }, 'One example in each box. Your changes are written to your Google Sheet when you choose Save.'),
+    h(
+      'div',
+      { class: 'detail-actions' },
+      h('button', { class: 'btn primary small', type: 'submit', disabled: view.busy }, view.busy ? 'Saving' : 'Save'),
+      h('button', { class: 'btn small', type: 'button', disabled: view.busy || draft.length >= MAX_EXAMPLES, onclick: addExample }, 'Add an example'),
+      h('button', { class: 'btn small', type: 'button', disabled: view.busy, onclick: () => setMode('view') }, 'Cancel')
+    )
+  );
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveExamples(entry);
+  });
+  return form;
+}
+
 function deleteConfirm(entry) {
   return h(
     'div',
@@ -110,7 +148,8 @@ function details(entry, today) {
   if (view.mode === 'edit') out.append(editForm(entry));
   else out.append(h('p', { class: entry.meaning ? '' : 'detail-note' }, entry.meaning || 'No meaning saved yet. Choose Edit to add one.'));
 
-  if (examples.length) {
+  if (view.mode === 'examples') out.append(examplesForm(entry));
+  else if (examples.length) {
     out.append(
       h(
         'div',
@@ -139,6 +178,8 @@ function details(entry, today) {
         'div',
         { class: 'detail-actions' },
         h('button', { class: 'btn small', type: 'button', disabled: view.busy, onclick: () => setMode('edit') }, 'Edit meaning'),
+        // The full list of examples is read from the sheet, so a word that is still waiting has none to edit yet.
+        h('button', { class: 'btn small', type: 'button', disabled: view.busy || !!entry.pending, title: entry.pending ? 'The examples can be edited once this word has reached your sheet' : '', onclick: () => editExamples(entry) }, view.busy && view.examples ? 'Opening' : 'Edit examples'),
         status === 'known'
           ? h('button', { class: 'btn small', type: 'button', disabled: view.busy, onclick: () => setStatus(entry, 'learning') }, 'Review again')
           : h('button', { class: 'btn small', type: 'button', disabled: view.busy, onclick: () => setStatus(entry, 'known') }, 'Mark as known'),
@@ -219,6 +260,7 @@ function goToPage(page) {
   view.page = page;
   view.open = '';
   view.mode = 'view';
+  view.examples = null;
   view.problem = '';
   render();
   $('filters').scrollIntoView({ block: 'start' });
@@ -228,6 +270,7 @@ function toggle(key) {
   if (view.busy) return;
   view.open = view.open === key ? '' : key;
   view.mode = 'view';
+  view.examples = null;
   view.problem = '';
   render();
 }
@@ -235,6 +278,7 @@ function toggle(key) {
 function setMode(mode) {
   if (view.busy) return;
   view.mode = mode;
+  if (mode !== 'examples') view.examples = null;
   view.problem = '';
   render();
   if (mode === 'edit') document.querySelector('.edit-form textarea')?.focus();
@@ -273,6 +317,52 @@ function saveEdit(entry, meaning, type) {
   });
 }
 
+/* Reads every example from the sheet first: this computer keeps only the newest few of them. */
+async function editExamples(entry) {
+  view.examples = { loaded: [], draft: [] }; // shows "Opening" on the button meanwhile
+  await change(async () => {
+    try {
+      const { examples } = await send('READ_EXAMPLES', { key: entry.key });
+      view.examples = { loaded: examples, draft: examples.length ? [...examples] : [''] };
+      view.mode = 'examples';
+    } catch (err) {
+      view.examples = null;
+      throw err;
+    }
+  });
+  focusExample(0);
+}
+
+function focusExample(index) {
+  const boxes = document.querySelectorAll('.examples-form textarea');
+  boxes[Math.min(index, boxes.length - 1)]?.focus();
+}
+
+function addExample() {
+  const { draft } = view.examples;
+  if (draft.length >= MAX_EXAMPLES) return;
+  draft.push('');
+  render();
+  focusExample(draft.length - 1);
+}
+
+function removeExample(index) {
+  view.examples.draft.splice(index, 1);
+  render();
+  focusExample(index);
+}
+
+function saveExamples(entry) {
+  const { loaded, draft } = view.examples;
+  return change(async () => {
+    const result = await send('SET_EXAMPLES', { key: entry.key, examples: draft, expected: loaded });
+    view.mode = 'view';
+    view.examples = null;
+    const count = result.examples.length;
+    toast(result.status === 'unchanged' ? `Nothing changed for "${entry.word}".` : `Saved ${count === 1 ? '1 example' : `${count} examples`} for "${entry.word}".`);
+  });
+}
+
 function setStatus(entry, status) {
   return change(async () => {
     await send('SET_STATUS', { key: entry.key, status });
@@ -301,6 +391,7 @@ function filtersChanged() {
   view.page = 1;
   view.open = '';
   view.mode = 'view';
+  view.examples = null;
   render();
 }
 $('query').addEventListener('input', () => {
@@ -330,7 +421,7 @@ chrome.storage.sync.get('sheetConfig').then(({ sheetConfig }) => {
 });
 store.onChange(() => {
   // While a form is open, a background sync must not wipe what the learner is typing.
-  if (view.mode === 'edit' && !view.busy) return;
+  if ((view.mode === 'edit' || view.mode === 'examples') && !view.busy) return;
   render();
 });
 store.ready.then(() => {

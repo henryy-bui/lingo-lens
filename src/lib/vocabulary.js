@@ -587,6 +587,75 @@ export function deleteEntry(key) {
   });
 }
 
+/* ---------- editing the examples of a word ---------- */
+
+export const MAX_EXAMPLES = 50;
+export const MAX_EXAMPLE_LENGTH = 1000;
+
+/** Examples as they are kept in the sheet: one line each, no empty or repeated ones. */
+export function cleanExamples(list) {
+  const seen = new Set();
+  const out = [];
+  for (const item of Array.isArray(list) ? list : []) {
+    const text = String(item ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_EXAMPLE_LENGTH);
+    const same = normalizeSentence(text);
+    if (!text || seen.has(same)) continue;
+    seen.add(same);
+    out.push(text);
+  }
+  return out.slice(0, MAX_EXAMPLES);
+}
+
+/* The examples need the sheet itself: this computer keeps only the newest few, and shortens long ones. */
+async function withSheetRow(key, task) {
+  const config = await getConfig();
+  if (!config) throw new VocabError('NO_SHEET', 'Please connect your Google Sheet in the LingoLens popup first.');
+  const wanted = normalizeTerm(key);
+  try {
+    const backlog = await flushUnlocked();
+    if (backlog.failed) throw backlog.failed;
+    const { rows, columns } = await readSheet(config);
+    const index = rows.findIndex((row) => normalizeTerm(cell(row, columns.word)) === wanted);
+    if (!wanted || index < 0) throw new VocabError('NOT_IN_SHEET', 'This word is no longer in your sheet. Please refresh your vocabulary in the popup.');
+    return await task({ config, rows, columns, index });
+  } catch (err) {
+    if (!isTemporaryFailure(err)) throw err;
+    const why = err instanceof AuthError ? 'Please sign in again in the LingoLens popup, then try again.' : 'Please check your internet connection and try again.';
+    throw new VocabError('SHEET_OFFLINE', `The examples are kept in your Google Sheet, which could not be reached. ${why}`);
+  }
+}
+
+/** Every example of a word, read from the sheet: { word, examples }. */
+export function readExamples(key) {
+  return inSheetQueue(() => withSheetRow(key, ({ rows, columns, index }) => ({ word: cell(rows[index], columns.word), examples: splitLines(cell(rows[index], columns.example)) })));
+}
+
+/**
+ * Replaces the examples of a word in the sheet. `expected` is the list the learner started from
+ * (see readExamples): when the sheet holds other examples by now, for instance because the word
+ * was saved again from a video meanwhile, nothing is written and the learner is asked to look again.
+ * Returns { status: 'examples', word, examples }.
+ */
+export function setExamples(key, examples, expected) {
+  return inSheetQueue(() =>
+    withSheetRow(key, async ({ config, rows, columns, index }) => {
+      const row = rows[index];
+      const current = splitLines(cell(row, columns.example));
+      if (Array.isArray(expected) && JSON.stringify(current) !== JSON.stringify(expected)) {
+        throw new VocabError('EXAMPLES_CHANGED', 'The examples of this word changed in your sheet in the meantime. Please open the examples again and repeat your change.');
+      }
+      const next = cleanExamples(examples);
+      const word = cell(row, columns.word);
+      if (JSON.stringify(next) === JSON.stringify(current)) return { status: 'unchanged', word, examples: current };
+      const text = next.join('\n');
+      await api.batchUpdateValues(config.spreadsheetId, [{ range: `${api.quoteSheet(config.sheetTitle)}!${api.colLetter(columns.example)}${index + 2}`, values: [[text]] }]);
+      row[columns.example] = text;
+      await cacheVocabulary(config, rows, columns);
+      return { status: 'examples', word, examples: next };
+    })
+  );
+}
+
 /* ---------- review progress and syncing ---------- */
 
 /**

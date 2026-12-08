@@ -51,6 +51,10 @@
 .edit-form textarea, .edit-form input { padding: 8px 10px; border: 1px solid var(--lv-line-3); border-radius: 8px; background: var(--lv-surface); color: var(--text); font: inherit; font-weight: 400; }
 .edit-form textarea { min-height: 62px; resize: vertical; }
 .edit-form textarea:focus, .edit-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.example-rows { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.example-row { display: flex; align-items: flex-start; gap: 4px; }
+.example-row textarea { flex: 1 1 auto; min-width: 0; min-height: 44px; font-size: 14.5px; field-sizing: content; }
+.example-row .icon-btn { flex: none; margin-top: 4px; }
 .confirm { padding: 10px 12px; border: 1px solid var(--lv-bad-soft); border-radius: 10px; background: var(--lv-bad-soft); color: var(--lv-bad-ink); }
 .confirm p { margin: 0 0 8px; }
 .problem { color: var(--again); font-size: 14px; }

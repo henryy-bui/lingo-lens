@@ -3,7 +3,7 @@
  */
 import '../../shared/common.js';
 import '../../shared/vocab-cache.js';
-import { VocabError, deleteEntry, queueIpaUpdate, saveEntry } from '../../lib/vocabulary.js';
+import { VocabError, deleteEntry, queueIpaUpdate, readExamples, saveEntry, setExamples } from '../../lib/vocabulary.js';
 import { looksBritish, lookupIpa, repairIpa, translateTexts } from '../../lib/dictionary.js';
 import { lookupInContext } from '../../lib/context-meaning.js';
 import { relatedWords } from '../../lib/thesaurus.js';
@@ -79,6 +79,15 @@ export const wordHandlers = {
     // The new values travel in `changes`, because a field named "type" would replace the type of the message.
     const entry = await findCachedEntry(key);
     return saveEntry({ word: entry.word, ipa: entry.ipa, meaning: changes?.meaning, type: changes?.type, overwrite: true });
+  },
+
+  /** The My words page: every example of a word, from the sheet, to edit them. */
+  READ_EXAMPLES: ({ key }) => readExamples(key),
+
+  /** The My words page: the edited examples of a word. Only LingoLens's own pages may ask for this. */
+  async SET_EXAMPLES({ key, examples, expected }, sender) {
+    if (!sender?.url?.startsWith(chrome.runtime.getURL(''))) throw new VocabError('FORBIDDEN', 'Examples can only be edited on the My words page.');
+    return setExamples(key, examples, expected);
   },
 
   /** The My words page: deletes a word and its row in the sheet. Only LingoLens's own pages may ask for this. */

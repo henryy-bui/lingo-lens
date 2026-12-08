@@ -133,6 +133,7 @@ For a word that is already in your sheet, the saved meaning and type are locked 
 Click a word to see its pronunciation, its newest examples, its sources and when it comes back for review. From there you can:
 
 * **Edit meaning** to change the meaning and the type. The examples and the review progress stay as they are.
+* **Edit examples** to correct an example, remove one you no longer want or add one of your own. LingoLens reads the full list from your Google Sheet, shows one box for each example and writes your changes back when you choose **Save**. This needs a connection to Google Sheets. If the word received a new example while you were editing, LingoLens asks you to open the examples again, so nothing is lost.
 * **Mark as known** to take the word out of your daily reviews, or **Review again** to bring a known word back today.
 * **Delete** to remove the word. LingoLens asks first, then deletes the row of the word in your Google Sheet, with its examples and its review progress. Deleting needs a connection to Google Sheets. If you delete a word by mistake, the version history of the sheet (**File**, then **Version history**) can bring the row back.
 
