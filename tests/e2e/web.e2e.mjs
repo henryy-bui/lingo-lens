@@ -50,6 +50,30 @@ describe('Highlighting on websites', { skip: skipReason }, () => {
     assert.match(text, /keep something in your mind/);
   });
 
+  test('near the top of the window the meaning is shown below the word, not cut off above it', async () => {
+    const tipBox = `(() => {
+      const t = document.querySelector('lingolens-root')?.shadowRoot?.querySelector('.tip');
+      if (!t || t.hidden) return null;
+      const b = t.getBoundingClientRect();
+      return { top: b.top, bottom: b.bottom, left: b.left, right: b.right };
+    })()`;
+    // Scroll until the word is on the first line of the window.
+    const word = await page.eval(`(() => {
+      document.body.style.paddingBottom = '2000px';
+      const range = () => [...CSS.highlights.get('lingolens-learning')].find((x) => x.toString() === 'remember').getBoundingClientRect();
+      scrollBy(0, range().top - 4);
+      const b = range();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2, top: b.top, bottom: b.bottom };
+    })()`);
+    assert.ok(word.top < 20, 'the word is at the top of the window');
+    await page.waitFor(`${tipBox} === null`); // scrolling hides the tooltip
+    await page.hover(word.x + 1, word.y);
+    const box = await page.waitFor(tipBox);
+    assert.ok(box.top >= word.bottom, `the tooltip starts below the word: ${JSON.stringify({ box, word })}`);
+    assert.ok(box.left >= 0 && box.right <= (await page.eval(`document.documentElement.clientWidth`)), 'and stays between the sides');
+    await page.eval(`(() => { document.body.style.paddingBottom = ''; scrollTo(0, 0); return true; })()`);
+  });
+
   test('words added later by the page are highlighted too', async () => {
     await page.eval(`document.querySelector('#later').textContent = 'I will always remember this.', true`);
     await page.waitFor(`(CSS.highlights.get('lingolens-learning')?.size || 0) === 5`);

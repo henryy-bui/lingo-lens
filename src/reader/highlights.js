@@ -175,11 +175,24 @@ export function createHighlights({ viewerEl, container, tip, store, viewer, even
     return rect ? { hit, rect } : null;
   }
 
+  /**
+   * Puts the tooltip above the word, centred on it. Near the top of the window there is no room
+   * above, so it goes below the word, and near a side it moves in to stay on screen.
+   */
+  function placeTip(rect) {
+    tip.style.left = '0px'; // measured at its natural width, before the edge of the window squeezes it
+    tip.hidden = false;
+    const { offsetWidth: width, offsetHeight: height } = tip;
+    const middle = rect.left + rect.width / 2;
+    const half = width / 2 + 6;
+    tip.style.left = `${Math.max(half, Math.min(middle, document.documentElement.clientWidth - half))}px`;
+    // The tooltip is drawn upwards from "top" (translate -100%).
+    tip.style.top = `${rect.top - 8 - height >= 4 ? rect.top - 8 : rect.bottom + 8 + height}px`;
+  }
+
   function showTipAt(rect, ...children) {
     tip.replaceChildren(...children);
-    tip.style.left = `${rect.left + rect.width / 2}px`;
-    tip.style.top = `${rect.top - 8}px`;
-    tip.hidden = false;
+    placeTip(rect);
   }
 
   function updateTip(event) {
