@@ -7,7 +7,7 @@
  * and Claude says whether it means the same, points out real mistakes and suggests a more natural
  * version. It is off until the learner saves a key, and the free checks on the page always run as well.
  * The key, the settings and the request itself are shared with the other AI features: see claude.js.
- * Without a key, the learner can copy the same check into their own Claude chat and paste the reply
+ * Without a key, the learner can copy the same check into their own AI chat and paste the reply
  * back (checkPrompt and readPastedCheck, see claude-paste.js).
  */
 import { languageName } from '../shared/sentence-practice.js';
@@ -104,15 +104,18 @@ export function buildRequest(config, input) {
 
 /** Claude's JSON answer, checked and tidied into { verdict, wordUse, feedback, mistakes, better }. */
 function verdictFrom(raw, answer, { code, message }) {
-  if (!VERDICTS.includes(raw?.verdict)) throw new AiError(code, message);
+  // A chat model may write "Right" or "used wrongly" where the API always writes the exact value.
+  const choice = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const verdict = choice(raw?.verdict);
+  if (!VERDICTS.includes(verdict)) throw new AiError(code, message);
   const mistakes = (Array.isArray(raw.mistakes) ? raw.mistakes : [])
     .map((m) => ({ wrong: clean(m?.wrong, 200), fix: clean(m?.fix, 200), why: clean(m?.why, 400) }))
     .filter((m) => m.wrong || m.fix)
     .slice(0, 4);
   const better = clean(raw.better, 1200);
   return {
-    verdict: raw.verdict,
-    wordUse: WORD_USE.includes(raw.word_use) ? raw.word_use : 'used',
+    verdict,
+    wordUse: WORD_USE.includes(choice(raw.word_use)) ? choice(raw.word_use) : 'used',
     feedback: clean(raw.feedback, 600),
     mistakes,
     better: better && better !== clean(answer, 1200) ? better : '',
@@ -133,18 +136,18 @@ function checkInput(input = {}) {
   return { ...input, direction, answer, lang: input.lang || 'en' };
 }
 
-/** The check as one message to paste into the learner's own Claude chat. input: as for checkTranslation. */
+/** The check as one message to paste into the learner's own AI chat. input: as for checkTranslation. */
 export function checkPrompt(input) {
   return pastePrompt(requestOptions(checkInput(input)));
 }
 
-/** Reads the reply the learner pasted from their own Claude chat, like readVerdict. */
+/** Reads the reply the learner pasted from their own AI chat, like readVerdict. */
 export function readPastedCheck(input, reply) {
   const request = checkInput(input);
   const raw = readPastedJson(reply);
   const result = verdictFrom(raw, request.answer, {
     code: 'AI_PASTE',
-    message: 'This reply does not look like an answer to this check. Please copy the request again, paste it into a new Claude chat, and paste the whole reply here.',
+    message: 'This reply does not look like an answer to this check. Please copy the request again, paste it into a new chat, and paste the whole reply here.',
   });
   return { ...result, model: OWN_CHAT };
 }

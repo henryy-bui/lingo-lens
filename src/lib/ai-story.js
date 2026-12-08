@@ -11,7 +11,7 @@
  * The story is added to the library here in the background worker, so it is kept even if the
  * learner closes the page while Claude is still writing.
  *
- * Without a key, the learner can copy the same request into their own Claude chat and paste the
+ * Without a key, the learner can copy the same request into their own AI chat and paste the
  * reply back (storyPrompt and savePastedStory, see claude-paste.js).
  */
 import '../shared/common.js';
@@ -120,7 +120,7 @@ async function keepStory(request, answer, model, problem = 'AI_FORMAT') {
   try {
     written = normalizeStory(answer);
   } catch (err) {
-    throw new AiError(problem, problem === 'AI_PASTE' ? 'This reply does not look like a story for this request. Please copy the request again, paste it into a new Claude chat, and paste the whole reply here.' : err.message);
+    throw new AiError(problem, problem === 'AI_PASTE' ? 'This reply does not look like a story for this request. Please copy the request again, paste it into a new chat, and paste the whole reply here.' : err.message);
   }
   const story = makeStory(request, written, { model });
   const { [LIBRARY_KEY]: stories } = await chrome.storage.local.get(LIBRARY_KEY);
@@ -137,13 +137,13 @@ export async function writeStory(input) {
   return keepStory(request, answer, answeredBy(config, data));
 }
 
-/** The story request as one message to paste into the learner's own Claude chat. input: as for writeStory. */
+/** The story request as one message to paste into the learner's own AI chat. input: as for writeStory. */
 export function storyPrompt(input) {
   const request = storyRequest(input);
   return pastePrompt({ system: storySystemPrompt(request), user: storyUserPrompt(request), schema: STORY_SCHEMA });
 }
 
-/** Keeps the story the learner pasted from their own Claude chat, like writeStory, and returns it. */
+/** Keeps the story the learner pasted from their own AI chat, like writeStory, and returns it. */
 export async function savePastedStory(input, reply) {
   const request = storyRequest(input);
   return keepStory(request, readPastedJson(reply), OWN_CHAT, 'AI_PASTE');

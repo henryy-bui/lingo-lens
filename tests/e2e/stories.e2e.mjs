@@ -205,7 +205,7 @@ describe('Bilingual stories', { skip: skipReason }, () => {
     assert.deepEqual(await page.eval(`chrome.storage.local.get('stories').then((s) => s.stories)`), []);
   });
 
-  test('a story can come from the learner\'s own Claude chat by copy and paste, and nothing is sent', async () => {
+  test('a story can come from the learner\'s own AI chat by copy and paste, and nothing is sent', async () => {
     const before = api.requests.length;
     await page.eval(`(() => {
       Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text) => { window.copied = text; } });
@@ -219,7 +219,7 @@ describe('Bilingual stories', { skip: skipReason }, () => {
     const copied = await page.eval(`window.copied`);
     assert.match(copied, /whose own language is Vietnamese/);
     assert.match(copied, /<topic>a first job<\/topic>/);
-    assert.match(copied, /Reply with only one JSON object/);
+    assert.match(copied, /Reply with one JSON object inside a single ```json code block/);
 
     // The learner changes the topic after copying: the story still belongs to the request copied.
     await page.eval(`(() => {
@@ -229,7 +229,7 @@ describe('Bilingual stories', { skip: skipReason }, () => {
       return true;
     })()`);
     await page.waitFor(`document.querySelector('#paste-story-panel-status').classList.contains('problem')`);
-    assert.match(await text('#paste-story-panel-status'), /copy Claude's whole reply/);
+    assert.match(await text('#paste-story-panel-status'), /copy the whole reply/);
 
     await page.eval(`(() => {
       document.querySelector('#paste-story-panel-reply').value = ${JSON.stringify(`Here is your story.\n\n\`\`\`json\n${JSON.stringify(STORY, null, 2)}\n\`\`\``)};
@@ -238,7 +238,7 @@ describe('Bilingual stories', { skip: skipReason }, () => {
     })()`);
     await page.waitFor(visible('#reader-view'));
     assert.equal(await text('#story-title'), 'The Last Cigarette');
-    assert.match(await text('#story-meta'), /Topic: a first job · written by Claude in your own chat/);
+    assert.match(await text('#story-meta'), /Topic: a first job · written by your own AI chat/);
     assert.equal(api.requests.length, before, 'nothing goes to Anthropic');
   });
 

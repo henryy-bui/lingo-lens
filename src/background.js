@@ -657,7 +657,7 @@ const handlers = {
   AI_CHECK_REMOVE: (message, sender) => ownPage(sender, () => removeAiConfig()),
   AI_CHECK: ({ input }, sender) => ownPage(sender, () => checkTranslation(input)),
   AI_STORY: ({ input }, sender) => ownPage(sender, () => writeStory(input)),
-  // Without a key: the request to copy into the learner's own Claude chat, and the reply pasted back.
+  // Without a key: the request to copy into the learner's own AI chat, and the reply pasted back.
   AI_CHECK_PROMPT: ({ input }, sender) => ownPage(sender, () => checkPrompt(input)),
   AI_CHECK_PASTE: ({ input, reply }, sender) => ownPage(sender, () => readPastedCheck(input, reply)),
   AI_STORY_PROMPT: ({ input }, sender) => ownPage(sender, () => storyPrompt(input)),

@@ -207,7 +207,8 @@ describe('a story from the learner\'s own Claude chat, without a key', () => {
     const request = storyRequest(input);
     assert.ok(prompt.startsWith(storySystemPrompt(request)));
     assert.ok(prompt.includes(storyUserPrompt(request)));
-    assert.ok(prompt.endsWith(JSON.stringify(STORY_SCHEMA)));
+    assert.ok(prompt.includes('"paragraphs": [\n    {\n      "speaker": "...",\n      "sentences": [\n        {\n          "en": "...",'), 'a filled template of the story');
+    assert.ok(prompt.endsWith(`- new_words[].meaning: ${STORY_SCHEMA.properties.new_words.items.properties.meaning.description}`));
     assert.throws(() => storyPrompt({ ...input, words: [] }), { code: 'AI_EMPTY' });
     assert.equal(requests.length, 0);
   });
@@ -217,7 +218,7 @@ describe('a story from the learner\'s own Claude chat, without a key', () => {
     await assert.rejects(savePastedStory(input, 'I would love to write that story!'), { code: 'AI_PASTE' });
     assert.equal(local.stories, undefined);
     const story = await savePastedStory(input, `\`\`\`json\n${JSON.stringify(RAW)}\n\`\`\``);
-    assert.equal(story.model, 'Claude in your own chat');
+    assert.equal(story.model, 'your own AI chat');
     assert.equal(story.title.en, 'The Last Cigarette');
     assert.deepEqual(story.words, ['give up']);
     assert.deepEqual(local.stories.map((s) => s.id), [story.id]);

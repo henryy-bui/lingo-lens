@@ -54,7 +54,7 @@ const {
   systemPrompt,
   userPrompt,
 } = await import('../src/lib/ai-check.js');
-const { pastePrompt, readPasted } = await import('../src/shared/claude-paste.js');
+const { FIX_PROMPT, keyNotes, pastePrompt, readPasted, templateOf } = await import('../src/shared/claude-paste.js');
 
 const KEY = `sk-ant-api03-${'a'.repeat(40)}wxyz`;
 const claudeSays = (answer, extra = {}) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(answer) }], ...extra });
@@ -390,20 +390,23 @@ describe('Amazon Bedrock', () => {
   });
 });
 
-describe('asking Claude in your own chat, without a key', () => {
+describe('asking your own AI chat, without a key', () => {
   test('the request holds the same instructions, the material and the JSON shape, and sends nothing', () => {
     const prompt = checkPrompt(TO_ENGLISH);
     assert.ok(prompt.startsWith(systemPrompt({ direction: 'to-english', lang: 'vi' })));
     assert.ok(prompt.includes(userPrompt({ ...TO_ENGLISH })));
-    assert.match(prompt, /Reply with only one JSON object/);
-    assert.ok(prompt.endsWith(JSON.stringify(SCHEMA)));
+    assert.match(prompt, /Reply with one JSON object inside a single ```json code block/);
+    assert.ok(prompt.indexOf('Reply with one JSON object') > prompt.indexOf('</answer>'), 'the shape of the reply comes last');
+    assert.doesNotMatch(prompt, /additionalProperties|"required"/, 'a filled template, not a JSON Schema');
+    assert.ok(prompt.includes(JSON.stringify(templateOf(SCHEMA), null, 2)));
+    assert.ok(prompt.endsWith(keyNotes(SCHEMA).join('\n')));
     assert.equal(prompt, pastePrompt({ system: systemPrompt(TO_ENGLISH), user: userPrompt(TO_ENGLISH), schema: SCHEMA }));
     assert.equal(requests.length, 0);
     assert.throws(() => checkPrompt({ ...TO_ENGLISH, answer: '  ' }), { code: 'AI_EMPTY' });
   });
 
   test('a pasted reply is read like an answer from the API, with or without a code block around it', () => {
-    const expected = { ...readVerdict(claudeSays(GOOD), TO_ENGLISH.answer), model: 'Claude in your own chat' };
+    const expected = { ...readVerdict(claudeSays(GOOD), TO_ENGLISH.answer), model: 'your own AI chat' };
     assert.deepEqual(readPastedCheck(TO_ENGLISH, JSON.stringify(GOOD, null, 2)), expected);
     assert.deepEqual(readPastedCheck(TO_ENGLISH, `\`\`\`json\n${JSON.stringify(GOOD)}\n\`\`\``), expected);
     assert.deepEqual(readPastedCheck(TO_ENGLISH, `Here is my check:\n\n${JSON.stringify(GOOD)}\n\nGood luck!`), expected);
@@ -411,10 +414,45 @@ describe('asking Claude in your own chat, without a key', () => {
   });
 
   test('an empty paste, text without JSON and JSON of another shape are explained', () => {
-    assert.throws(() => readPastedCheck(TO_ENGLISH, ' '), { code: 'AI_PASTE', message: /paste Claude's reply first/ });
+    assert.throws(() => readPastedCheck(TO_ENGLISH, ' '), { code: 'AI_PASTE', message: /paste the reply first/ });
     assert.throws(() => readPastedCheck(TO_ENGLISH, 'Sure, your sentence looks great!'), { code: 'AI_PASTE', message: /whole reply/ });
     assert.throws(() => readPastedCheck(TO_ENGLISH, JSON.stringify({ title_en: 'A story' })), { code: 'AI_PASTE', message: /answer to this check/ });
     assert.throws(() => readPasted('x'.repeat(70_000)), { code: 'AI_PASTE', message: /much longer/ });
     assert.throws(() => readPasted('[1, 2]'), { code: 'AI_PASTE' });
+  });
+
+  test('the template and the key notes come from the schema, so the two requests stay the same', () => {
+    assert.deepEqual(templateOf(SCHEMA), {
+      verdict: 'right | partly | missed',
+      word_use: 'used | used_wrongly | missing',
+      feedback: '...',
+      mistakes: [{ wrong: '...', fix: '...', why: '...' }],
+      better: '...',
+    });
+    const notes = keyNotes(SCHEMA);
+    assert.ok(notes[0].startsWith('- verdict: Exactly one of: right, partly, missed. right: the answer means the same'));
+    assert.ok(notes.includes(`- mistakes[].why: ${SCHEMA.properties.mistakes.items.properties.why.description}`));
+    assert.equal(notes.length, 8);
+  });
+
+  test('the slips other chat models make are forgiven', () => {
+    const expected = { ...readVerdict(claudeSays(GOOD), TO_ENGLISH.answer), model: 'your own AI chat' };
+    const json = JSON.stringify(GOOD, null, 2);
+    // A remark with braces after the object, and a second smaller object in the remark.
+    assert.deepEqual(readPastedCheck(TO_ENGLISH, `Here you go {as asked}:\n${json}\nTell me if {"more": 1} helps :}`), expected);
+    // Curly quotes around keys and values, and a trailing comma.
+    const curly = json.replace(/"([^"\n]*)"(?=\s*:)/g, '\u201C$1\u201D').replace(/\n}$/, ',\n}');
+    assert.notEqual(curly, json);
+    assert.deepEqual(readPastedCheck(TO_ENGLISH, curly), expected);
+    // A line break inside a text value.
+    assert.deepEqual(readPasted('{"feedback": "Well done.\nKeep going."}'), { feedback: 'Well done.\nKeep going.' });
+    // The choices in another letter case or with a space.
+    assert.deepEqual(readPastedCheck(TO_ENGLISH, JSON.stringify({ ...GOOD, verdict: ` ${GOOD.verdict.toUpperCase()} `, word_use: 'Used' })), expected);
+    assert.equal(readPastedCheck(TO_ENGLISH, JSON.stringify({ ...GOOD, word_use: 'used wrongly' })).wordUse, 'used_wrongly');
+  });
+
+  test('a reply that was cut off is explained, and a fix request asks for the same answer again', () => {
+    assert.throws(() => readPasted('```json\n{"verdict": "right", "feedback": "Well do'), { code: 'AI_PASTE', message: /stops before its end/ });
+    assert.match(FIX_PROMPT, /same answer again as one JSON object inside a single ```json code block/);
   });
 });

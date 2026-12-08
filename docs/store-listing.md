@@ -33,8 +33,8 @@ Everything needed to fill in the Chrome Web Store developer dashboard for LingoL
 > • Spaced repetition flashcards with your own example sentences.
 > • Practise saying each word, and replay the moment in the video where you found it.
 > • Dictation and shadowing: type or say each line of a video and see which words you got right.
-> • Sentence practice: translate your saved sentences into your language and back into English with the saved word, with an optional AI check by Claude using your own Anthropic or Amazon Bedrock key, or free in your own Claude chat by copy and paste.
-> • Bilingual stories (optional, with your own Anthropic or Amazon Bedrock key, or free in your own Claude chat): short stories and conversations written around your saved words, in English and Vietnamese side by side.
+> • Sentence practice: translate your saved sentences into your language and back into English with the saved word, with an optional AI check by Claude using your own Anthropic or Amazon Bedrock key, or by copy and paste in your own AI chat, such as Claude, ChatGPT or Gemini.
+> • Bilingual stories (optional, with your own Anthropic or Amazon Bedrock key, or by copy and paste in your own AI chat): short stories and conversations written around your saved words, in English and Vietnamese side by side.
 > • A progress page with your streak, words per week, reviews per day and what is coming up.
 >
 > YOUR WORDS STAY YOURS

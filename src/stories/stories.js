@@ -2,7 +2,7 @@
  * Bilingual stories page.
  *
  *   Library  write a new story with some saved words (Claude, with the learner's own API key, or in
- *            the learner's own Claude chat by copy and paste), and open the stories written
+ *            the learner's own AI chat by copy and paste), and open the stories written
  *            before, which are kept on this computer
  *   Reader   one story, each English sentence with its translation: side by side, or one language
  *            first with the other a click away. Saved words are marked, new words can be saved,
@@ -88,7 +88,7 @@ function showWriteNote() {
   const model = (ai.models || []).find((m) => m.id === ai.model);
   if (!ai.saved || !ai.canUse) {
     $('write').textContent = 'Set up AI to write stories';
-    note.textContent = 'Stories are written by Claude with your own API key, from Anthropic or Amazon Bedrock. Nothing is sent until you add a key and ask for a story. Without a key, you can ask Claude in your own chat, below.';
+    note.textContent = 'Stories are written by Claude with your own API key, from Anthropic or Amazon Bedrock. Nothing is sent until you add a key and ask for a story. Without a key, you can ask your own AI chat, such as Claude, ChatGPT or Gemini, below.';
   } else {
     $('write').textContent = 'Write my story';
     const cost = model?.storyCost ? `, ${model.storyCost},` : ` in ${ai.service},`;
@@ -236,7 +236,7 @@ async function write() {
   }
 }
 
-/* The story asked for in the learner's own Claude chat. The request is kept as it was copied, so
+/* The story asked for in the learner's own AI chat. The request is kept as it was copied, so
  * the story is listed with the words it was written for, even if the form changed meanwhile. */
 let pasteInput = null;
 const paste = createPastePanel({

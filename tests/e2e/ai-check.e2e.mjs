@@ -98,7 +98,7 @@ describe('AI check in Sentence practice', { skip: skipReason }, () => {
     await api?.close();
   });
 
-  test('it is off at first: only the free checks run, and Claude in your own chat is offered', async () => {
+  test('it is off at first: only the free checks run, and your own AI chat is offered', async () => {
     await page.waitFor(visible('#card'));
     assert.equal(await text('#ai-settings'), 'AI check: Off');
     await answerWith('Quảng cáo là cách hiệu quả cao để có sức hút ban đầu');
@@ -108,7 +108,7 @@ describe('AI check in Sentence practice', { skip: skipReason }, () => {
     assert.equal(api.requests.length, 0, 'nothing is sent to Anthropic');
   });
 
-  test('without a key, the learner copies the check into their own Claude chat and pastes the reply back', async () => {
+  test('without a key, the learner copies the check into their own AI chat and pastes the reply back', async () => {
     await page.eval(`(() => {
       Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text) => { window.copied = text; } });
       document.querySelector('#ai-paste').open = true;
@@ -120,12 +120,18 @@ describe('AI check in Sentence practice', { skip: skipReason }, () => {
     const copied = await page.eval(`window.copied`);
     assert.match(copied, /whose own language is Vietnamese/);
     assert.match(copied, /<answer>Quảng cáo là cách hiệu quả cao để có sức hút ban đầu<\/answer>/);
-    assert.match(copied, /Reply with only one JSON object/);
+    assert.match(copied, /Reply with one JSON object inside a single ```json code block/);
 
     await typeInto('#ai-paste-panel-reply', 'Looks good to me!');
     await page.eval(`document.querySelector('#ai-paste-panel-read').click(), true`);
     await page.waitFor(`document.querySelector('#ai-paste-panel-status').classList.contains('problem')`);
-    assert.match(await text('#ai-paste-panel-status'), /copy Claude's whole reply/);
+    assert.match(await text('#ai-paste-panel-status'), /copy the whole reply/);
+
+    // A reply in the wrong form can be asked for again in the same chat.
+    await page.waitFor(visible('#ai-paste-panel-fix'));
+    await page.eval(`document.querySelector('#ai-paste-panel-fix').click(), true`);
+    await page.waitFor(`/same chat/.test(document.querySelector('#ai-paste-panel-status').textContent)`);
+    assert.match(await page.eval(`window.copied`), /^Your last reply could not be read\./);
 
     const reply = { verdict: 'right', word_use: 'used', feedback: 'Bản dịch đúng nghĩa.', mistakes: [], better: 'Quảng cáo là một trong những cách hiệu quả cao nhất để tạo sức hút ban đầu.' };
     await typeInto('#ai-paste-panel-reply', '```json\n' + JSON.stringify(reply) + '\n```');
@@ -133,7 +139,7 @@ describe('AI check in Sentence practice', { skip: skipReason }, () => {
     await page.waitFor(`document.querySelector('#ai-verdict').textContent !== ''`);
     assert.equal(await text('#ai-verdict'), 'Means the same');
     assert.equal(await text('#ai-feedback'), 'Bản dịch đúng nghĩa.');
-    assert.match(await text('#ai-note'), /^Checked by Claude in your own chat\./);
+    assert.match(await text('#ai-note'), /^Checked by your own AI chat\./);
     assert.equal(await page.eval(`document.querySelector('.rate.suggested').dataset.rating`), 'right');
     assert.equal(await page.eval(`document.querySelector('#ai-paste').open`), false);
     assert.equal(api.requests.length, 0, 'nothing is sent to Anthropic');

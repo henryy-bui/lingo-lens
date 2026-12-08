@@ -61,7 +61,7 @@ const round = {
 let saved = { stats: {}, direction: 'both' };
 let ai = { saved: false, ready: false, models: [] }; // AI status from the background worker, never the key
 let aiRun = 0; // the AI check on screen, so a late answer for an earlier sentence is ignored
-let pasteFor = null; // { item, answer, target } of the answer on screen, for "Ask Claude in your own chat"
+let pasteFor = null; // { item, answer, target } of the answer on screen, for "Ask your own AI chat"
 
 /* ---------- small helpers ---------- */
 
@@ -370,7 +370,7 @@ function check({ gaveUp = false } = {}) {
   closePaste();
   if (answer && ai.ready) reviewWithAi(item, answer, target);
   else if (answer) {
-    // Without the AI check, the learner can still ask Claude in their own chat.
+    // Without the AI check, the learner can still ask their own AI chat.
     pasteFor = { item, answer, target };
     $('ai-paste').hidden = false;
   }
@@ -448,7 +448,7 @@ async function reviewWithAi(item, answer, target) {
   showAiReview(item, answer, target, result);
 }
 
-/** Claude's review of the answer on screen, from the AI check or from the learner's own chat. */
+/** The review of the answer on screen, from the AI check or from the learner's own AI chat. */
 function showAiReview(item, answer, target, result) {
   const toMine = item.direction === 'to-mine';
   $('ai-review').className = 'ai-review';
@@ -504,7 +504,7 @@ const aiSettings = createAiSettings({
 });
 const openAiSettings = () => aiSettings.open();
 
-/* ---------- Ask Claude in your own chat, without the AI check ---------- */
+/* ---------- Ask your own AI chat, without the AI check ---------- */
 
 const paste = createPastePanel({
   id: 'ai-paste-panel',

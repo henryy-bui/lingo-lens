@@ -230,7 +230,7 @@ export function readJson(data, { refused = 'Claude could not do this. Please try
   }
 }
 
-/** The JSON in a reply the learner pasted from their own Claude chat (see claude-paste.js). */
+/** The JSON in a reply the learner pasted from their own AI chat (see claude-paste.js). */
 export function readPastedJson(text) {
   try {
     return readPasted(text);
