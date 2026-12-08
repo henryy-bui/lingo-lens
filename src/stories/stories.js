@@ -182,7 +182,7 @@ function showBuilder() {
   const empty = $('builder-empty');
   let message = '';
   if (!store.configured) message = 'Connect your vocabulary sheet first: open the LingoLens popup, sign in with Google and connect your Google Sheet.';
-  else if (!store.byKey.size) message = 'Save a few words from YouTube, a PDF or any website first. Your stories are built around them.';
+  else if (!store.byKey.size) message = 'Save a few words from YouTube, Udemy, a PDF or any website first. Your stories are built around them.';
   empty.textContent = message;
   empty.hidden = !message;
   $('builder-form').hidden = !!message;

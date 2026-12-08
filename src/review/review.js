@@ -463,7 +463,7 @@ function renderFinished() {
     return;
   }
   if (store.byKey.size === 0) {
-    notice('No words yet', 'Save a few words from YouTube, a PDF or any website, and they will appear here for review.');
+    notice('No words yet', 'Save a few words from YouTube, Udemy, a PDF or any website, and they will appear here for review.');
     return;
   }
 
