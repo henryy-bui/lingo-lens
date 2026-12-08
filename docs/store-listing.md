@@ -4,7 +4,7 @@ Everything needed to fill in the Chrome Web Store developer dashboard for LingoL
 
 ## Store listing tab
 
-**Name:** LingoLens: Learn English from YouTube, PDFs and the web
+**Name:** LingoLens: Learn English from YouTube, Udemy, PDFs and the web
 
 **Summary** (132 characters at most):
 
