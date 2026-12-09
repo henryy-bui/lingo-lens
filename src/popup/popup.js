@@ -241,9 +241,8 @@ async function renderAll() {
   if (state.signedIn) {
     renderProfile(state.profile);
     showSheetForm(!state.config);
-    await renderVocab();
   }
-  await Promise.all([renderReview(), renderSync()]);
+  await Promise.all([state.signedIn ? renderVocab() : null, renderReview(), renderSync()]);
 }
 
 /* ---------- actions ---------- */
@@ -413,11 +412,8 @@ async function setupWebControls(tab) {
   const UDEMY = ['https://*.udemy.com/*'];
   const COURSERA = ['https://*.coursera.org/*'];
   const originsFor = (key) => (key === 'udemy' ? UDEMY : key === 'coursera' ? COURSERA : ALL);
-  const access = {
-    [ALL[0]]: await chrome.permissions.contains({ origins: ALL }),
-    [UDEMY[0]]: await chrome.permissions.contains({ origins: UDEMY }),
-    [COURSERA[0]]: await chrome.permissions.contains({ origins: COURSERA }),
-  };
+  const [all, udemy, coursera] = await Promise.all([ALL, UDEMY, COURSERA].map((origins) => chrome.permissions.contains({ origins })));
+  const access = { [ALL[0]]: all, [UDEMY[0]]: udemy, [COURSERA[0]]: coursera };
   let host = null;
   try {
     const url = new URL(tab?.url || '');
@@ -493,15 +489,17 @@ async function init() {
   bindEvents();
   // activeTab lets the popup see the current tab's URL after the user clicks the toolbar icon.
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
-  setupPdfButtons(tab);
-  setupWebControls(tab);
-  await renderSettings();
-  await renderAll();
+  // Every part is gathered at the same time and shown in one step, so the popup does not jump as the parts arrive.
+  const parts = [setupPdfButtons(tab), setupWebControls(tab), renderSettings(), renderAll()];
+  await Promise.allSettled(parts);
+  $('loading').hidden = true;
+  document.body.classList.remove('starting');
   if (state.signedIn && state.config) {
     send('REFRESH_VOCAB', { maxAgeMs: 60_000 })
       .then(renderVocab)
       .catch((err) => handleError(err));
   }
+  await Promise.all(parts); // a part that failed is still reported
 }
 
 init();

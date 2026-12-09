@@ -18,6 +18,12 @@ describe('Popup', { skip: skipReason }, () => {
     assert.equal(await page.eval(`document.querySelector('#signed-in').hidden`), true);
   });
 
+  test('the cards are shown in one step once everything is ready', async () => {
+    await page.waitFor(`!document.body.classList.contains('starting')`);
+    assert.notEqual(await page.eval(`getComputedStyle(document.querySelector('#signed-out')).display`), 'none');
+    assert.equal(await page.eval(`document.querySelector('#web-button').closest('section').offsetHeight > 0`), true);
+  });
+
   test('settings are saved when changed', async () => {
     await page.eval(`(() => { const box = document.querySelector('[data-setting="autoPause"]'); box.checked = true; box.dispatchEvent(new Event('change')); return true; })()`);
     await page.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings?.autoPause === true)`);
