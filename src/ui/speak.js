@@ -33,15 +33,18 @@ if (globalThis.chrome?.storage?.sync) {
 /** The language tag for speaking and for speech recognition, such as "en-GB". */
 export const speechLang = () => accent;
 
-/**
- * A voice with the chosen accent if the browser has one, and any English voice otherwise,
- * preferring a plain voice over a variant such as "English (America)+Adam".
- */
-export function pickVoice(voices, lang = accent) {
+/* A plain voice comes before a variant such as "English (America)+Adam". */
+const plainFirst = (pool) => pool.find((v) => !v.name.includes('+')) || pool[0];
+
+/** A voice with exactly the chosen accent, or undefined when the browser has none. */
+export function accentVoice(voices, lang = accent) {
   const [, region] = lang.split('-');
-  const wanted = voices.filter((v) => new RegExp(`^en[-_]${region}`, 'i').test(v.lang));
-  const pool = wanted.length ? wanted : voices.filter((v) => /^en/i.test(v.lang));
-  return pool.find((v) => !v.name.includes('+')) || pool[0];
+  return plainFirst(voices.filter((v) => new RegExp(`^en[-_]${region}`, 'i').test(v.lang)));
+}
+
+/** A voice with the chosen accent if the browser has one, and any English voice otherwise. */
+export function pickVoice(voices, lang = accent) {
+  return accentVoice(voices, lang) || plainFirst(voices.filter((v) => /^en/i.test(v.lang)));
 }
 
 let utterance = null; // kept so Chrome does not drop its events before it finishes
@@ -72,17 +75,23 @@ function speakWithBrowser(synth, text, voice) {
 }
 
 /**
- * Reads text aloud with the browser's own English voice (free, works offline). Browsers without
- * a voice, such as Brave on Linux, get online audio instead. Rejects with a message to show when
- * neither works.
+ * Reads text aloud in the chosen accent. The browser's own voice comes first (free, works offline).
+ * When the browser has no voice with that accent, such as Chrome for Australian English or Brave on
+ * Linux for any accent, online audio in that accent is used instead. If that fails too, for example
+ * offline, another English voice of the browser is better than silence. Rejects with a message to
+ * show when nothing works.
  */
 export async function speak(text) {
   const value = String(text ?? '').replace(/\s+/g, ' ').trim();
   if (!value) return;
   const synth = globalThis.speechSynthesis;
-  if (synth) {
-    const voice = pickVoice(await loadVoices(synth));
-    if (voice && (await speakWithBrowser(synth, value, voice))) return;
+  const voices = synth ? await loadVoices(synth) : [];
+  const exact = accentVoice(voices);
+  if (exact && (await speakWithBrowser(synth, value, exact))) return;
+  try {
+    await send('SPEAK', { text: value, lang: accent });
+  } catch (err) {
+    const other = exact ? null : pickVoice(voices);
+    if (!other || !(await speakWithBrowser(synth, value, other))) throw err;
   }
-  await send('SPEAK', { text: value });
 }

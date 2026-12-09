@@ -40,3 +40,12 @@ test('each piece becomes an English speech link on the translate host the extens
   assert.equal(parsed.searchParams.get('q'), 'give up & go');
   assert.deepEqual(speechUrls('   '), []);
 });
+
+test('the speech link asks for the accent chosen in the popup, and plain English for anything else', () => {
+  const accentOf = (lang) => new URL(speechUrls('water', lang)[0]).searchParams.get('tl');
+  assert.equal(accentOf('en-US'), 'en-US');
+  assert.equal(accentOf('en-GB'), 'en-GB');
+  assert.equal(accentOf('en-AU'), 'en-AU');
+  assert.equal(accentOf('fr-FR'), 'en');
+  assert.equal(accentOf(undefined), 'en');
+});

@@ -79,7 +79,7 @@ A screenshot of the YouTube subtitle bar must be taken by hand, on a real video 
 | scripting | Shows the save form on the current page after a shortcut or right click, and registers the optional website and Udemy scripts only after the user turns those features on. |
 | alarms | Retries saves that could not reach Google Sheets, keeps the number of words to review on the toolbar icon up to date and rings the optional daily reminder. |
 | notifications | Shows the optional daily reminder to review, which is off until the user chooses a time for it. |
-| offscreen | Plays a word's pronunciation from a hidden page in browsers that have no voice of their own. |
+| offscreen | Plays a word's pronunciation from a hidden page in browsers that have no voice with the accent you chose. |
 | declarativeNetRequestWithHostAccess | When the user turns on "Open PDF links in the LingoLens Reader", sends links that end in .pdf to the extension's own reader. Nothing else is redirected or blocked. |
 | Host: sheets.googleapis.com, www.googleapis.com, oauth2.googleapis.com | Google sign in and the Google Sheets API, to save words to the user's own sheet. |
 | Host: api.dictionaryapi.dev, translate.googleapis.com | Definitions, pronunciation and translations of the word the user picked, and translations of YouTube and Udemy subtitle lines when the user turns on translations and the video has none in their language. |

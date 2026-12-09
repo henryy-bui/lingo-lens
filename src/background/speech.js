@@ -1,5 +1,5 @@
 /*
- * Online pronunciation, played by the offscreen page, for browsers without a voice of their own.
+ * Online pronunciation, played by the offscreen page, for browsers without a voice with the chosen accent.
  */
 import { speechUrls } from '../lib/speech.js';
 
@@ -20,9 +20,9 @@ async function ensureOffscreen() {
   await creatingOffscreen;
 }
 
-/** Plays the text with online audio, for browsers without a voice of their own (see src/lib/speech.js). */
-export async function speakOnline(text) {
-  const urls = speechUrls(text);
+/** Plays the text with online audio in the chosen accent, for browsers without a voice for it (see src/lib/speech.js). */
+export async function speakOnline(text, lang) {
+  const urls = speechUrls(text, lang);
   if (!urls.length) return {};
   await ensureOffscreen();
   const res = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'OFFSCREEN_PLAY', urls }).catch(() => null);

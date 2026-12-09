@@ -1,10 +1,11 @@
 /*
- * Online pronunciation, used only when the browser has no voice of its own.
+ * Online pronunciation, used only when the browser has no voice with the accent the learner chose.
  *
- * Chrome ships Google's voices, but some browsers do not. Brave on Linux, for example, has no
- * voice unless it is started with --enable-speech-dispatcher. In that case the audio comes from
- * Google's public translate speech endpoint, which is unofficial and may change. It reads at most
- * about 200 characters per request, so longer examples are split and played in order.
+ * Chrome ships Google's American and British voices, but no Australian one, and some browsers have
+ * no voice at all. Brave on Linux, for example, has none unless it is started with
+ * --enable-speech-dispatcher. In those cases the audio comes from Google's public translate speech
+ * endpoint, which is unofficial and may change. It reads at most about 200 characters per request,
+ * so longer examples are split and played in order.
  */
 
 const SPEECH_URL = 'https://translate.googleapis.com/translate_tts';
@@ -40,11 +41,15 @@ export function splitForSpeech(text) {
   return pack(pieces);
 }
 
-/** The English audio links for the text, in the order they should play. */
-export function speechUrls(text) {
+/* The accents the speech endpoint reads English in. Anything else gets its plain English voice. */
+const ACCENTS = ['en-US', 'en-GB', 'en-AU'];
+
+/** The English audio links for the text in the given accent, such as "en-GB", in the order they should play. */
+export function speechUrls(text, lang) {
+  const tl = ACCENTS.includes(lang) ? lang : 'en';
   return splitForSpeech(text).map((chunk) => {
     const url = new URL(SPEECH_URL);
-    url.search = new URLSearchParams({ ie: 'UTF-8', client: 'gtx', tl: 'en', q: chunk }).toString();
+    url.search = new URLSearchParams({ ie: 'UTF-8', client: 'gtx', tl, q: chunk }).toString();
     return url.toString();
   });
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickVoice, speechLang } from '../src/ui/speak.js';
+import { accentVoice, pickVoice, speechLang } from '../src/ui/speak.js';
 
 const voice = (name, lang) => ({ name, lang });
 
@@ -15,4 +15,11 @@ test('another English voice is used when the accent is missing, and American Eng
   assert.equal(pickVoice([voice('Deutsch', 'de-DE'), voice('US English', 'en-US')], 'en-AU').name, 'US English');
   assert.equal(pickVoice([voice('Deutsch', 'de-DE')], 'en-GB'), undefined);
   assert.equal(speechLang(), 'en-US');
+});
+
+test('a missing accent is reported, so online audio in that accent can be used instead', () => {
+  const voices = [voice('US English', 'en-US'), voice('UK English+Anna', 'en-GB'), voice('UK English', 'en_GB')];
+  assert.equal(accentVoice(voices, 'en-GB').name, 'UK English');
+  assert.equal(accentVoice(voices, 'en-AU'), undefined);
+  assert.equal(accentVoice([], 'en-US'), undefined);
 });
