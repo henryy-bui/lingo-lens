@@ -31,6 +31,16 @@
 .grammar-panel .ai-paste { margin: 0; }
 .grammar-toggle.on { border-color: var(--lv-accent-line); background: var(--lv-accent-soft); color: var(--lv-accent-ink-2); }
 
+/* The quick grammar question on a review card (review.js). */
+.grammar-quiz { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--lv-accent-line); border-radius: 12px; background: var(--lv-accent-soft-2); font-size: 14.5px; }
+.grammar-quiz[hidden] { display: none; }
+.grammar-quiz p { margin: 0; }
+.grammar-quiz-ask { font-weight: 600; }
+.grammar-quiz-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.grammar-quiz-options .btn.right { border-color: var(--good); background: var(--lv-good-soft); color: var(--lv-good-ink); opacity: 1; }
+.grammar-quiz-options .btn.wrong { border-color: var(--again); background: var(--lv-bad-soft); color: var(--lv-bad-text); opacity: 1; }
+.grammar-quiz-result { color: var(--text); }
+
 @media (prefers-reduced-motion: reduce) {
   .grammar-status .clip-spinner { animation: none; }
 }

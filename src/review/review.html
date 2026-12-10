@@ -81,6 +81,14 @@
       <div id="answer" hidden>
         <div id="card-meaning" class="meaning"></div>
         <ul id="card-examples" class="examples"></ul>
+        <!-- Now and then, a quick grammar question about the example: never changes the review -->
+        <section id="grammar-quiz" class="grammar-quiz" aria-labelledby="grammar-quiz-title" hidden>
+          <span id="grammar-quiz-title" class="grammar-label">Quick grammar question</span>
+          <p class="grammar-quiz-ask">Which grammar point is marked in this sentence?</p>
+          <p id="grammar-quiz-sentence" class="grammar-sentence" lang="en"></p>
+          <div id="grammar-quiz-options" class="grammar-quiz-options"></div>
+          <p id="grammar-quiz-result" class="grammar-quiz-result" role="status" hidden></p>
+        </section>
         <div id="clip" class="clip" hidden>
           <button id="clip-play" class="btn" type="button" title="Play the moment in the video where you found this word (C)"><span id="clip-label">Watch the clip</span> <kbd>C</kbd></button>
           <div id="clip-stage" class="clip-stage">

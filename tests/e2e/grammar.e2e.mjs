@@ -2,6 +2,8 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
+import { asksGrammarQuestion } from '../../src/shared/grammar.js';
+import { todayStr } from '../../src/shared/srs.js';
 
 /*
  * Grammar from saved examples: the Grammar page, its practice, and the Grammar panel with the AI
@@ -169,6 +171,10 @@ describe('Grammar from saved examples', { skip: skipReason }, () => {
     assert.match(sent, /<learner_sentence>My phone was stole yesterday<\/learner_sentence>/);
     const log = await page.eval(`chrome.storage.local.get('grammarPractice').then((r) => r.grammarPractice.passive)`);
     assert.deepEqual([log.tried, log.right], [3, 2], 'a sentence that is not quite right counts as tried');
+    if (process.env.LINGOLENS_SHOTS) {
+      await page.eval(`document.querySelector('#write-title').scrollIntoView(), true`);
+      await page.screenshot(`${process.env.LINGOLENS_SHOTS}/grammar-writing.png`);
+    }
   });
 
   test('on My words, the Grammar button of an example opens the same panel, and stays open while the list is drawn again', async () => {
@@ -204,6 +210,45 @@ describe('Grammar from saved examples', { skip: skipReason }, () => {
     assert.equal(await review.eval(`getComputedStyle(document.querySelector('#card-examples .grammar-panel .grammar-name')).flexGrow`), '0', 'the styles of the example line stay out of the panel');
     await review.eval(`document.querySelector('#card-examples .grammar-link').click(), true`);
     await review.waitFor(`!document.querySelector('#card-examples .grammar-panel')`);
+  });
+
+  test('a review card sometimes asks which grammar point is marked, and the answer never changes the review', async () => {
+    // The question comes on about one card in three, the same all day, so the test reviews a word that asks today.
+    const today = todayStr();
+    const names = ['bridge', 'tower', 'castle', 'tunnel', 'station', 'harbour', 'temple', 'palace', 'stadium', 'library', 'museum', 'market', 'airport', 'school', 'factory', 'hospital', 'theatre', 'cathedral', 'fortress', 'lighthouse'];
+    const name = names.find((key) => asksGrammarQuestion(key, today));
+    await seedWords(page, [{ ...WORDS[0], key: name, word: name, examplesText: [`The old ${name} was built after the war had ended.`] }]);
+    const review = await session.page('src/review/review.html');
+    await review.waitFor(`!document.querySelector('#card').hidden`);
+    await review.eval(`(() => { const s = document.querySelector('#card-style'); s.value = 'flashcards'; s.dispatchEvent(new Event('change')); return true; })()`);
+    await review.waitFor(`!document.querySelector('#show').hidden`);
+    assert.equal(await review.eval(`document.querySelector('#card-word').textContent`), name);
+    await review.eval(`document.querySelector('#show').click(), true`);
+    await review.waitFor(`!document.querySelector('#answer').hidden`);
+    await review.waitFor(`!document.querySelector('#grammar-quiz').hidden`);
+    const options = await review.eval(`[...document.querySelectorAll('#grammar-quiz-options button')].map((b) => b.dataset.point)`);
+    assert.equal(options.length, 3);
+    const marked = await review.eval(`document.querySelector('#grammar-quiz-sentence mark').textContent`);
+    const answer = marked === 'was built' ? 'passive' : 'past_perfect';
+    const tried = () => review.eval(`chrome.storage.local.get('grammarPractice').then((r) => r.grammarPractice?.[${JSON.stringify(answer)}]?.tried || 0)`);
+    const before = await tried();
+    await review.eval(`document.querySelector('#grammar-quiz-options [data-point="${answer}"]').click(), true`);
+    await review.waitFor(`!document.querySelector('#grammar-quiz-result').hidden`);
+    assert.match(await review.eval(`document.querySelector('#grammar-quiz-result').textContent`), /^Right\. /);
+    assert.ok(await review.eval(`document.querySelector('#grammar-quiz-options [data-point="${answer}"]').classList.contains('right')`));
+    assert.equal(await tried(), before + 1, 'kept with the other grammar practice');
+    assert.equal(await review.eval(`document.querySelector('#ratings').hidden`), false, 'the card still waits for its rating');
+    if (process.env.LINGOLENS_SHOTS) await review.screenshot(`${process.env.LINGOLENS_SHOTS}/review-grammar-question.png`);
+
+    // Switched off in the popup, no card asks.
+    await setSettings(page, { grammarQuestions: false });
+    await review.reload();
+    await review.waitFor(`!document.querySelector('#show').hidden`);
+    await review.eval(`document.querySelector('#show').click(), true`);
+    await review.waitFor(`!document.querySelector('#answer').hidden`);
+    assert.equal(await review.eval(`document.querySelector('#grammar-quiz').hidden`), true);
+    await setSettings(page, { grammarQuestions: true });
+    await seedWords(page, WORDS);
   });
 
   test('in Sentence practice, Grammar in this sentence opens the panel after checking, and closes for the next sentence', async () => {

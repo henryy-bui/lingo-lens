@@ -20,6 +20,7 @@ import { latestClip } from '../shared/clip.js';
 import { createClipPlayer } from '../ui/clip-player.js';
 import { createGrammarPanel } from '../ui/grammar-panel.js';
 import { sentenceFromExample } from '../shared/sentence-practice.js';
+import { PRACTICE_KEY, asksGrammarQuestion, explanationOf, grammarQuestion, pointOf, recordGrammar } from '../shared/grammar.js';
 import { SUGGESTED_RATING, checkAnswer, gapExample, gapTurn, letterHint, maskWord, pickKind, usesGap } from '../shared/practice.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
@@ -206,6 +207,7 @@ function renderCard() {
       )
     )
   );
+  prepareGrammarQuestion(entry, examples);
   showClip(latestClip(entry.sources, { origin: location.origin }));
   const source = [...(entry.sources || [])].reverse().find(isWebLink);
   $('card-source').hidden = !source;
@@ -230,6 +232,53 @@ function renderCard() {
   if (asks) $('answer-input').focus();
   else $('show').focus();
   if (playsSound(session.kind)) playQuestion({ quiet: true });
+}
+
+/*
+ * Now and then (about one card in three, the same all day), the answer side of a card asks which
+ * grammar point is marked in one of the word's examples. The answer is kept with the other grammar
+ * practice for the Grammar page, and never changes the review of the word.
+ */
+function prepareGrammarQuestion(entry, examples) {
+  const box = $('grammar-quiz');
+  box.hidden = true;
+  if (store.settings.grammarQuestions === false || !asksGrammarQuestion(entry.key, todayStr())) return;
+  const seed = (session.shown.get(entry.key) || 0) + 1;
+  const sentences = examples.map((text) => sentenceFromExample(text, entry) || text.slice(0, 600));
+  const sentence = sentences.find((text) => grammarQuestion(text, seed));
+  if (!sentence) return;
+  const question = grammarQuestion(sentence, seed);
+  const { start, end } = question.match;
+  $('grammar-quiz-sentence').replaceChildren(sentence.slice(0, start), h('mark', { class: 'grammar-mark' }, sentence.slice(start, end)), sentence.slice(end));
+  $('grammar-quiz-result').hidden = true;
+  $('grammar-quiz-options').replaceChildren(
+    ...question.options.map((id) => h('button', { class: 'btn small', type: 'button', 'data-point': id, onclick: () => answerGrammarQuestion(question, id) }, pointOf(id).name))
+  );
+  box.hidden = false;
+}
+
+async function answerGrammarQuestion(question, chosen) {
+  const right = chosen === question.answer;
+  for (const button of $('grammar-quiz-options').querySelectorAll('button')) {
+    button.disabled = true;
+    if (button.dataset.point === question.answer) button.classList.add('right');
+    else if (button.dataset.point === chosen) button.classList.add('wrong');
+  }
+  const point = pointOf(question.answer);
+  const mine = store.settings.meaningLang || 'en';
+  $('grammar-quiz-result').replaceChildren(
+    right ? 'Right. ' : `It is ${point.name}. `,
+    h('span', { lang: mine === 'vi' ? 'vi' : 'en' }, explanationOf(point, mine)),
+    ' ',
+    h('a', { class: 'link', href: `../grammar/grammar.html?point=${point.id}`, target: '_blank', rel: 'noopener' }, 'More on the Grammar page')
+  );
+  $('grammar-quiz-result').hidden = false;
+  try {
+    const { [PRACTICE_KEY]: stats } = await chrome.storage.local.get(PRACTICE_KEY);
+    await chrome.storage.local.set({ [PRACTICE_KEY]: recordGrammar(stats, question.answer, right, todayStr()) });
+  } catch {
+    /* the question still showed its answer */
+  }
 }
 
 /** Opens or closes the Grammar panel of an example on the card (src/ui/grammar-panel.js). */

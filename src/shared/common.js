@@ -323,6 +323,8 @@
     dailyGoal: 20,
     // A few words marked as known come back each day for a quick check, so a word marked by mistake is not lost.
     checkKnown: true,
+    // Now and then, a quick question on a review card about the grammar of its example. It never changes the review.
+    grammarQuestions: true,
     // A reminder at this time of day ('HH:MM') when words are waiting, or '' for no reminder.
     reviewReminder: '',
     // Harder words the learner has not saved get a coloured underline: '' (off), or 'B1', 'B2', 'C1', 'C2' and harder.
