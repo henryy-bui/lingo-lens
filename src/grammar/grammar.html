@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LingoLens Grammar</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="../review/review.css">
+  <link rel="stylesheet" href="../ui/ai-settings.css">
+  <link rel="stylesheet" href="../ui/grammar-panel.css">
+  <link rel="stylesheet" href="grammar.css">
+  <script src="../ui/theme.js"></script>
+</head>
+<body>
+  <header class="top">
+    <img src="../../icons/icon-32.png" width="26" height="26" alt="">
+    <h1>Grammar</h1>
+    <span class="spacer"></span>
+    <button id="ai-settings" class="ai-switch" type="button" title="Your API key (Anthropic or Amazon Bedrock), so Claude can explain the grammar of a sentence">AI settings</button>
+    <a class="top-link" href="../review/review.html">Review</a>
+    <a class="top-link" href="../sentences/sentences.html">Sentence practice</a>
+    <a class="top-link" href="../words/words.html">My words</a>
+  </header>
+
+  <main class="grammar-main">
+    <p id="loading" class="muted center">Looking at the grammar in your sentences</p>
+
+    <section id="notice" class="panel center" hidden>
+      <h2 id="notice-title"></h2>
+      <p id="notice-text" class="muted"></p>
+    </section>
+
+    <!-- Every grammar point, with how many of the learner's sentences use it -->
+    <section id="overview" hidden>
+      <div class="panel intro">
+        <h2>Grammar from your own sentences</h2>
+        <p class="muted">LingoLens looks for common grammar in the example sentences you saved with your words. Choose a point to see how it works, read your sentences that use it, and practise putting them back together.</p>
+        <p id="summary" class="summary"></p>
+      </div>
+      <div id="levels"></div>
+    </section>
+
+    <!-- One grammar point -->
+    <section id="point" class="panel point" hidden>
+      <button id="back" class="link back" type="button">All grammar points</button>
+      <div class="point-head">
+        <h2 id="point-name"></h2>
+        <span id="point-level" class="chip"></span>
+      </div>
+      <p id="point-form" class="grammar-form" lang="en"></p>
+      <p id="point-use"></p>
+      <p id="point-example" class="muted" lang="en"></p>
+      <div class="point-actions">
+        <button id="practise" class="btn primary" type="button">Practise this point</button>
+        <span id="practise-note" class="muted small"></span>
+      </div>
+      <h3 id="mine-title" class="mine-title"></h3>
+      <ul id="mine" class="mine"></ul>
+      <p id="mine-empty" class="muted" hidden></p>
+    </section>
+
+    <!-- Practice: put the marked words back in order -->
+    <section id="practice" class="panel practice" hidden>
+      <div class="practice-top">
+        <span id="practice-name" class="chip"></span>
+        <span id="practice-count" class="muted small"></span>
+        <span class="spacer"></span>
+        <button id="practice-stop" class="link" type="button">Stop</button>
+      </div>
+      <p class="muted">Put the words in the right order to complete the sentence.</p>
+      <p id="practice-sentence" class="practice-sentence" lang="en"></p>
+      <div id="practice-words" class="practice-words" aria-label="The words to put in order"></div>
+      <p id="practice-result" class="practice-result" role="status" hidden></p>
+      <div class="practice-actions">
+        <button id="practice-clear" class="btn" type="button">Start again</button>
+        <span class="spacer"></span>
+        <button id="practice-check" class="btn primary" type="button">Check</button>
+        <button id="practice-next" class="btn primary" type="button" hidden>Next</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="grammar.js"></script>
+</body>
+</html>

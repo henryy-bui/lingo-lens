@@ -1,0 +1,138 @@
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
+
+/*
+ * Grammar from saved examples: the Grammar page, its practice, and the Grammar panel with the AI
+ * explanation. The extension copy talks to a local stand in for the Anthropic API, so no test calls
+ * the real API.
+ */
+const KEY = `sk-ant-api03-${'g'.repeat(40)}good`;
+
+const WORDS = [
+  { key: 'bridge', word: 'bridge', type: 'noun', meaning: 'cây cầu', status: 'learning', due: '2000-01-01', interval: 3, row: 2, examples: 1, examplesText: ['The old bridge was built after the war had ended.'], sources: [] },
+  { key: 'give up', word: 'give up', type: 'phrasal verb', meaning: 'từ bỏ', status: '', row: 3, examples: 1, examplesText: ['She finally gave up smoking last year.'], sources: [] },
+];
+
+const EXPLANATION = {
+  summary: 'Câu này kể hai việc trong quá khứ theo thứ tự.',
+  points: [
+    { topic: 'passive', name: 'Passive voice', quote: 'was built', form: 'was / were + past participle', explanation: 'Nhấn mạnh cây cầu, không phải người xây.', examples: ['The house was painted last year.', 'The letters were sent yesterday.'], level: 'B1' },
+    { topic: 'past_perfect', name: 'Past perfect', quote: 'had ended', form: 'had + past participle', explanation: 'Chiến tranh kết thúc trước khi cầu được xây.', examples: ['She had left before I came.'], level: 'B1' },
+  ],
+  word_note: 'bridge là danh từ đếm được.',
+};
+
+function startFakeAnthropic() {
+  const requests = [];
+  const server = createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => (raw += chunk));
+    req.on('end', () => {
+      const body = JSON.parse(raw || '{}');
+      requests.push({ path: req.url, body });
+      const send = (status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
+      if (req.headers['x-api-key'] !== KEY) return send(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+      send(200, { id: 'msg_test', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(EXPLANATION) }] });
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ origin: `http://127.0.0.1:${server.address().port}`, requests, close: () => new Promise((done) => server.close(done)) })));
+}
+
+describe('Grammar from saved examples', { skip: skipReason }, () => {
+  let api;
+  let session;
+  let page;
+
+  const text = (selector) => page.eval(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
+  const visible = (selector) => `!!document.querySelector(${JSON.stringify(selector)}) && !document.querySelector(${JSON.stringify(selector)}).closest('[hidden]')`;
+  const click = (selector) => page.eval(`document.querySelector(${JSON.stringify(selector)}).click(), true`);
+  const clickText = (selector, label) => page.eval(`[...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.textContent.trim() === ${JSON.stringify(label)}).click(), true`);
+
+  before(async () => {
+    api = await startFakeAnthropic();
+    session = await startBrowser({ anthropicOrigin: api.origin });
+    page = await session.page('src/grammar/grammar.html');
+    await page.waitFor(`document.readyState === 'complete'`);
+    await seedWords(page, WORDS);
+    await setSettings(page, { meaningLang: 'vi' });
+    await page.reload();
+    await page.waitFor(visible('#overview'));
+  });
+  after(async () => {
+    await session?.close();
+    await api?.close();
+  });
+
+  test('the overview counts the points found in the saved sentences', async () => {
+    assert.match(await text('#summary'), /^LingoLens found 3 grammar points in 2 of your sentences\./);
+    assert.equal(await text('[data-point="passive"] .point-card-count'), 'In 1 of your sentences');
+    assert.equal(await text('[data-point="verb_ing"] .point-card-count'), 'In 1 of your sentences');
+    assert.equal(await text('[data-point="wish"] .point-card-count'), 'Not in your sentences yet');
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.level.found .point-card')].map((el) => el.dataset.point)`), ['past_perfect', 'passive', 'verb_ing'], 'the points found come first');
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/grammar.png`);
+  });
+
+  test('a point shows its explanation in the learner language and the sentences that use it', async () => {
+    await click('[data-point="passive"]');
+    await page.waitFor(visible('#point'));
+    assert.equal(await text('#point-name'), 'Passive voice');
+    assert.match(await text('#point-use'), /Câu bị động/);
+    assert.equal(await text('#mine-title'), 'Your sentences (1)');
+    assert.equal(await text('#mine .grammar-mark'), 'was built');
+    assert.match(await page.eval(`location.search`), /point=passive/);
+  });
+
+  test('a practice round asks to put the marked words back in order', async () => {
+    await click('#practise');
+    await page.waitFor(visible('#practice'));
+    assert.equal(await text('#practice-name'), 'Passive voice');
+    assert.equal(await text('#practice-count'), '1 of 2', 'one sentence of the learner and the example of the point');
+    // Both sentences mark "was built": "The old bridge was built ..." and the example "This bridge was built in 1890."
+    for (let round = 0; round < 2; round += 1) {
+      for (const word of ['was', 'built']) await clickText('#practice-words .word-tile:not(:disabled)', word);
+      await page.waitFor(`!document.querySelector('#practice-check').disabled`);
+      await click('#practice-check');
+      await page.waitFor(visible('#practice-result'));
+      assert.equal(await text('#practice-result'), 'Right, well done.');
+      await click('#practice-next');
+    }
+    await page.waitFor(visible('#point'));
+    assert.match(await text('#practise-note'), /^Last round: 2 of 2 right\. Practised 2 times, 2 right/);
+    const log = await page.eval(`chrome.storage.local.get('grammarPractice').then((r) => r.grammarPractice.passive)`);
+    assert.equal(log.tried, 2);
+  });
+
+  test('without a key, a sentence offers the free points and the copy and paste route', async () => {
+    await clickText('#mine .grammar-toggle', 'Explain');
+    await page.waitFor(visible('#mine .grammar-panel'));
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#mine .grammar-points .grammar-name')].map((el) => el.textContent)`), ['Passive voice', 'Past perfect']);
+    await page.waitFor(visible('#mine .grammar-panel .ai-paste'));
+    assert.equal(api.requests.length, 0, 'nothing is sent');
+  });
+
+  test('with a key, Explain with AI shows the explanation and keeps it', async () => {
+    await page.eval(`chrome.storage.local.set({ aiCheck: { provider: 'anthropic', apiKey: ${JSON.stringify(KEY)}, model: 'claude-sonnet-5-5', enabled: false } }).then(() => true)`);
+    await page.reload();
+    await page.waitFor(visible('#point'));
+    await clickText('#mine .grammar-toggle', 'Explain');
+    await page.waitFor(`[...document.querySelectorAll('#mine .grammar-panel button')].some((b) => b.textContent === 'Explain with AI')`);
+    await clickText('#mine .grammar-panel button', 'Explain with AI');
+    await page.waitFor(visible('#mine .grammar-note'));
+    assert.match(await text('#mine .grammar-note'), /Câu này kể hai việc[\s\S]*Passive voice[\s\S]*The house was painted last year\.[\s\S]*bridge: bridge là danh từ đếm được\./);
+    assert.equal(api.requests.length, 1);
+    const sent = api.requests[0].body.messages[0].content;
+    assert.match(sent, /<sentence>The old bridge was built after the war had ended\.<\/sentence>/);
+    assert.match(sent, /- Passive voice: "was built"/);
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/grammar-ai.png`);
+  });
+
+  test('a kept explanation is shown again at once, without asking twice', async () => {
+    await page.reload();
+    await page.waitFor(visible('#point'));
+    await clickText('#mine .grammar-toggle', 'Explain');
+    await page.waitFor(visible('#mine .grammar-note'));
+    assert.equal(api.requests.length, 1);
+  });
+});

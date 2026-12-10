@@ -1,0 +1,36 @@
+/* The Grammar panel of a saved example (grammar-panel.js), on pages that use the review page styles. */
+.grammar-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--lv-surface); color: var(--text); font-size: 14.5px; text-align: left; }
+.grammar-panel p { margin: 0; }
+.grammar-label { color: var(--muted); font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
+.grammar-sentence { font-size: 15.5px; line-height: 1.6; }
+.grammar-mark { padding: 0 2px; border-radius: 4px; background: var(--lv-accent-soft); color: inherit; box-shadow: inset 0 -2px 0 var(--lv-accent-line); }
+
+.grammar-points, .grammar-note-points { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.grammar-points summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; list-style: none; cursor: pointer; }
+.grammar-points summary::-webkit-details-marker { display: none; }
+.grammar-points summary::before { content: "\25B8"; width: 10px; color: var(--muted); }
+.grammar-points details[open] > summary::before { content: "\25BE"; }
+.grammar-points summary:hover .grammar-name { color: var(--accent-text); }
+.grammar-name { font-weight: 600; }
+.grammar-level { padding: 0 7px; border-radius: 999px; background: var(--lv-surface-2); color: var(--muted); font-size: 12px; font-weight: 700; }
+.grammar-quote { color: var(--muted); font-style: italic; }
+.grammar-body { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 4px 16px; }
+.grammar-form { color: var(--lv-accent-ink-2); font-weight: 600; }
+.grammar-example { color: var(--muted); }
+
+.grammar-ai { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.grammar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.grammar-status { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.grammar-status.problem { color: var(--text); }
+.grammar-status .clip-spinner { flex-shrink: 0; width: 16px; height: 16px; border-color: var(--lv-accent-line); border-top-color: var(--accent); }
+.grammar-note { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--lv-accent-line); border-radius: 10px; background: var(--lv-accent-soft-2); }
+.grammar-note-points > li { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--lv-surface); }
+.grammar-note-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.grammar-examples { margin: 2px 0 0; padding-left: 18px; color: var(--muted); }
+.grammar-word-note { padding-left: 10px; border-left: 3px solid var(--lv-accent-line); }
+.grammar-panel .ai-paste { margin: 0; }
+.grammar-toggle.on { border-color: var(--lv-accent-line); background: var(--lv-accent-soft); color: var(--lv-accent-ink-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .grammar-status .clip-spinner { animation: none; }
+}
