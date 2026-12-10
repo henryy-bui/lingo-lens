@@ -24,6 +24,8 @@ const EXPLANATION = {
   word_note: 'bridge là danh từ đếm được.',
 };
 
+const WRITING = { verdict: 'partly', feedback: 'Bạn đã dùng câu bị động, nhưng sai dạng động từ.', mistakes: [{ wrong: 'stole', fix: 'stolen', why: 'Sau was cần quá khứ phân từ.' }], better: 'My phone was stolen yesterday.' };
+
 function startFakeAnthropic() {
   const requests = [];
   const server = createServer((req, res) => {
@@ -34,7 +36,8 @@ function startFakeAnthropic() {
       requests.push({ path: req.url, body });
       const send = (status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
       if (req.headers['x-api-key'] !== KEY) return send(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
-      send(200, { id: 'msg_test', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(EXPLANATION) }] });
+      const answer = body.messages?.[0]?.content.includes('<learner_sentence>') ? WRITING : EXPLANATION;
+      send(200, { id: 'msg_test', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(answer) }] });
     });
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ origin: `http://127.0.0.1:${server.address().port}`, requests, close: () => new Promise((done) => server.close(done)) })));
@@ -71,6 +74,11 @@ describe('Grammar from saved examples', { skip: skipReason }, () => {
     assert.equal(await text('[data-point="verb_ing"] .point-card-count'), 'In 1 of your sentences');
     assert.equal(await text('[data-point="wish"] .point-card-count'), 'Not in your sentences yet');
     assert.deepEqual(await page.eval(`[...document.querySelectorAll('.level.found .point-card')].map((el) => el.dataset.point)`), ['past_perfect', 'passive', 'verb_ing'], 'the points found come first');
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('[data-suggested]')].map((el) => [el.dataset.suggested, el.querySelector('.point-card-reason').textContent])`), [
+      ['passive', 'In 1 of your sentences, not practised yet'],
+      ['past_perfect', 'In 1 of your sentences, not practised yet'],
+      ['verb_ing', 'In 1 of your sentences, not practised yet'],
+    ]);
     if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/grammar.png`);
   });
 
@@ -112,6 +120,18 @@ describe('Grammar from saved examples', { skip: skipReason }, () => {
     assert.equal(api.requests.length, 0, 'nothing is sent');
   });
 
+  test('a sentence of your own is checked by the rules at once, and your own AI chat is offered without a key', async () => {
+    await page.eval(`(() => { const box = document.querySelector('#write-box'); box.value = 'My phone was stolen yesterday.'; return true; })()`);
+    await click('#write-check');
+    await page.waitFor(visible('#write-result .write-free'));
+    assert.equal(await text('#write-result .write-free'), 'LingoLens found this point in your sentence: "was stolen".');
+    await page.waitFor(visible('#write-result .ai-paste'));
+    await page.eval(`(() => { const box = document.querySelector('#write-box'); box.value = 'My phone was stole yesterday'; return true; })()`);
+    await click('#write-check');
+    await page.waitFor(`/did not find this point/.test(document.querySelector('#write-result .write-free')?.textContent || '')`);
+    assert.equal(api.requests.length, 0);
+  });
+
   test('with a key, Explain with AI shows the explanation and keeps it', async () => {
     await page.eval(`chrome.storage.local.set({ aiCheck: { provider: 'anthropic', apiKey: ${JSON.stringify(KEY)}, model: 'claude-sonnet-5-5', enabled: false } }).then(() => true)`);
     await page.reload();
@@ -136,7 +156,23 @@ describe('Grammar from saved examples', { skip: skipReason }, () => {
     assert.equal(api.requests.length, 1);
   });
 
+  test('with a key, Check with AI says how the point is used and suggests a correct version', async () => {
+    await page.eval(`(() => { const box = document.querySelector('#write-box'); box.value = 'My phone was stole yesterday'; return true; })()`);
+    await click('#write-check');
+    await page.waitFor(`[...document.querySelectorAll('#write-result button')].some((b) => b.textContent === 'Check with AI')`);
+    await clickText('#write-result button', 'Check with AI');
+    await page.waitFor(visible('#write-result .write-ai'));
+    assert.equal(await text('#write-result .write-verdict'), 'Nearly there');
+    assert.match(await text('#write-result .write-ai'), /stole → stolen[\s\S]*A correct version: My phone was stolen yesterday\./);
+    const sent = api.requests.at(-1).body.messages[0].content;
+    assert.match(sent, /<grammar_point>Passive voice: be \+ past participle<\/grammar_point>/);
+    assert.match(sent, /<learner_sentence>My phone was stole yesterday<\/learner_sentence>/);
+    const log = await page.eval(`chrome.storage.local.get('grammarPractice').then((r) => r.grammarPractice.passive)`);
+    assert.deepEqual([log.tried, log.right], [3, 2], 'a sentence that is not quite right counts as tried');
+  });
+
   test('on My words, the Grammar button of an example opens the same panel, and stays open while the list is drawn again', async () => {
+    const asked = api.requests.length;
     const words = await session.page('src/words/words.html');
     await words.waitFor(`document.querySelectorAll('.word-row').length === 2`);
     await words.eval(`[...document.querySelectorAll('.word-row')].find((row) => row.querySelector('.row-word').firstChild.textContent === 'bridge').click(), true`);
@@ -149,7 +185,7 @@ describe('Grammar from saved examples', { skip: skipReason }, () => {
     await words.eval(`chrome.storage.local.get(null).then(async (all) => { const name = Object.keys(all).find((k) => k.startsWith('vocabBucket')); all[name][0].meaning = 'cây cầu bắc qua sông'; await chrome.storage.local.set({ [name]: all[name] }); return true; })`);
     await words.waitFor(`/bắc qua sông/.test(document.querySelector('.details').textContent)`);
     assert.ok(await words.eval(`!!document.querySelector('.details .grammar-note')`));
-    assert.equal(api.requests.length, 1);
+    assert.equal(api.requests.length, asked, 'the kept explanation is used');
     await words.eval(`document.querySelector('.details .grammar-toggle').click(), true`);
     await words.waitFor(`!document.querySelector('.details .grammar-panel')`);
   });

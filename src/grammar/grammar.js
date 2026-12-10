@@ -7,6 +7,11 @@
  *   A point    its pattern and explanation, and the learner's sentences that use it, each with
  *              the Grammar panel (src/ui/grammar-panel.js) for a fuller explanation by AI
  *   Practice   the marked words of each sentence are mixed, and the learner puts them back in order
+ *   Writing    the learner writes a sentence of their own with the point: the rules say at once whether
+ *              they find it, and Claude (or the learner's own AI chat) checks it on request
+ *
+ * The overview suggests up to three points to practise next: points in sentences of words missed in
+ * Sentence practice, points often answered wrongly, then points not practised yet.
  *
  * Practice results are kept on this computer and count for the streak and the daily goal, but never
  * change the review schedule in the sheet.
@@ -15,21 +20,35 @@ import '../ui/report-errors.js';
 import '../shared/common.js';
 import { h, send } from '../ui/dom.js';
 import { createAiSettings } from '../ui/ai-settings.js';
-import { createGrammarPanel, forgetAiStatus } from '../ui/grammar-panel.js';
+import { aiStatus, createGrammarPanel, forgetAiStatus } from '../ui/grammar-panel.js';
+import { createPastePanel } from '../ui/claude-paste.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { sentenceFromExample } from '../shared/sentence-practice.js';
 import { todayStr } from '../shared/srs.js';
-import { GRAMMAR_POINTS, NOTES_KEY, explanationOf, groupByPoint, isRightOrder, orderExercise, pointOf, pointsBySentence } from '../shared/grammar.js';
+import {
+  GRAMMAR_POINTS,
+  NOTES_KEY,
+  PRACTICE_KEY,
+  explanationOf,
+  findGrammar,
+  groupByPoint,
+  isRightOrder,
+  orderExercise,
+  pointOf,
+  pointsBySentence,
+  recordGrammar,
+  suggestPoints,
+} from '../shared/grammar.js';
 
 const $ = (id) => document.getElementById(id);
 const store = createVocabStore();
 
-const STORE_KEY = 'grammarPractice'; // { [point id]: { tried, right, last } }
 const ROUND = 8;
 const LEVEL_NAMES = { A1: 'Beginner', A2: 'Elementary', B1: 'Intermediate', B2: 'Upper intermediate', C1: 'Advanced', C2: 'Proficient' };
 
 let groups = {}; // { [point id]: [{ text, key, word, type, meaning, match, byAi }] }
-let stats = {};
+let stats = {}; // grammar practice results: { [point id]: { tried, right, last } }
+let sentenceStats = {}; // Sentence practice results by word, for the suggestions
 let openPoint = '';
 let openPanel = null; // { text, panel } of the sentence whose Grammar panel is open
 const practice = { id: '', items: [], index: 0, chosen: [], checked: false, right: 0 };
@@ -65,8 +84,9 @@ function savedSentences() {
 }
 
 async function load() {
-  const { [NOTES_KEY]: notes, [STORE_KEY]: saved } = await chrome.storage.local.get([NOTES_KEY, STORE_KEY]);
+  const { [NOTES_KEY]: notes, [PRACTICE_KEY]: saved, sentencePractice } = await chrome.storage.local.get([NOTES_KEY, PRACTICE_KEY, 'sentencePractice']);
   stats = saved || {};
+  sentenceStats = sentencePractice?.stats || {};
   groups = groupByPoint(savedSentences(), pointsBySentence(notes));
 }
 
@@ -99,7 +119,13 @@ function showOverview() {
   // The points in the learner's own sentences come first, the most used first; then every point by level.
   const mostUsed = used.slice().sort((a, b) => groups[b.id].length - groups[a.id].length);
   const levels = [...new Set(GRAMMAR_POINTS.map((p) => p.level))];
+  const suggested = suggestPoints(groups, stats, sentenceStats);
+  const suggestion = ({ id, reason }) => {
+    const p = pointOf(id);
+    return h('button', { class: 'point-card', type: 'button', 'data-suggested': id, onclick: () => showPoint(id) }, h('span', { class: 'point-card-name' }, p.name), h('span', { class: 'point-card-reason' }, reason));
+  };
   $('levels').replaceChildren(
+    suggested.length ? h('section', { class: 'level suggested' }, h('h3', null, 'Suggested for you'), h('div', { class: 'point-cards' }, ...suggested.map(suggestion))) : '',
     used.length ? h('section', { class: 'level found' }, h('h3', null, 'In your sentences'), h('div', { class: 'point-cards' }, ...mostUsed.map(card))) : '',
     ...levels.map((level) =>
       h('section', { class: 'level' }, h('h3', null, `${level} `, h('span', { class: 'muted' }, LEVEL_NAMES[level])), h('div', { class: 'point-cards' }, ...GRAMMAR_POINTS.filter((p) => p.level === level).map(card)))
@@ -138,6 +164,7 @@ function showPoint(id) {
   $('practise-note').textContent = practisable
     ? `With ${plural(Math.min(ROUND, practisable), 'of your sentences', 'of your sentences')}${practisable < 3 ? ' and the example above' : ''}. ${statText(id)}`.trim()
     : 'With the example above, until you save sentences that use this point.';
+  resetWriting(id);
   $('mine-title').textContent = mine.length ? `Your sentences (${mine.length})` : 'Your sentences';
   $('mine').replaceChildren(...mine.map(sentenceItem));
   $('mine-empty').hidden = mine.length > 0;
@@ -167,6 +194,92 @@ function toggleSentence(sentence) {
       ? null
       : { text: sentence.text, panel: createGrammarPanel({ sentence: sentence.text, word: { word: sentence.word, type: sentence.type, meaning: sentence.meaning }, lang: lang(), openSettings: () => aiSettings.open() }) };
   $('mine').replaceChildren(...(groups[openPoint] || []).map(sentenceItem));
+}
+
+/** Keeps one practice answer for a point (order, writing or a review question all count). */
+function remember(id, right) {
+  stats = recordGrammar(stats, id, right, todayStr());
+  chrome.storage.local.set({ [PRACTICE_KEY]: stats }).catch(() => {});
+}
+
+/* ---------- writing a sentence ---------- */
+
+const writing = { id: '', word: '', checked: '' }; // the point, a saved word to try and the sentence checked last
+const WRITE_VERDICT = { right: 'Well used', partly: 'Nearly there', wrong: 'Not this point yet' };
+
+/** A saved word to try in the sentence: one of the words whose sentences use the point, or any. */
+function wordToTry(id) {
+  const words = (groups[id] || []).map((s) => s.word);
+  const all = words.length ? words : [...store.byKey.values()].map((e) => e.word);
+  return all.length ? all[Math.floor(Math.random() * all.length)] : '';
+}
+
+function resetWriting(id) {
+  if (writing.id === id) return;
+  Object.assign(writing, { id, word: wordToTry(id), checked: '' });
+  $('write-hint').textContent = `Write a new sentence that uses this point.${writing.word ? ` Try to use one of your saved words too, such as "${writing.word}".` : ''}`;
+  $('write-box').value = '';
+  $('write-result').replaceChildren();
+  $('write-result').hidden = true;
+}
+
+const writingInput = () => ({ point: writing.id, sentence: writing.checked, lang: lang(), word: writing.word ? { word: writing.word } : null });
+
+async function checkWritten() {
+  const sentence = $('write-box').value.replace(/\s+/g, ' ').trim();
+  const box = $('write-result');
+  box.hidden = false;
+  if (!sentence) return box.replaceChildren(h('p', { class: 'write-free' }, 'Write a sentence first.'));
+  writing.checked = sentence;
+  const found = findGrammar(sentence).find((m) => m.id === writing.id);
+  const free = found
+    ? h('p', { class: 'write-free found' }, `LingoLens found this point in your sentence: "${found.text}".`)
+    : h('p', { class: 'write-free' }, 'LingoLens did not find this point in your sentence. Compare it with the pattern above, or ask AI, which understands more ways of writing it.');
+  const ai = h('div', { class: 'write-ai-slot' });
+  box.replaceChildren(free, ai);
+  send('PRACTICE_DONE').catch(() => {});
+
+  const state = await aiStatus();
+  if (state.canUse) {
+    ai.replaceChildren(h('div', { class: 'point-actions' }, h('button', { class: 'btn small primary', type: 'button', onclick: () => askAi(ai) }, 'Check with AI')));
+    return;
+  }
+  const paste = createPastePanel({
+    id: 'write-paste',
+    readLabel: 'Show the check',
+    getPrompt: () => send('AI_GRAMMAR_WRITE_PROMPT', { input: writingInput() }),
+    onReply: async (reply) => showWritingCheck(ai, await send('AI_GRAMMAR_WRITE_PASTE', { input: writingInput(), reply })),
+  });
+  ai.replaceChildren(h('details', { class: 'ai-paste' }, h('summary', null, 'Ask your own AI chat to check it, such as Claude, ChatGPT or Gemini'), h('div', { class: 'ai-paste-body' }, paste.el)));
+}
+
+async function askAi(slot) {
+  const sentence = writing.checked;
+  slot.replaceChildren(h('p', { class: 'grammar-status' }, h('span', { class: 'clip-spinner', 'aria-hidden': 'true' }), 'Claude is reading your sentence'));
+  try {
+    const result = await send('AI_GRAMMAR_WRITE', { input: writingInput() });
+    if (writing.checked === sentence) showWritingCheck(slot, result);
+  } catch (err) {
+    slot.replaceChildren(h('p', { class: 'grammar-status problem' }, `${err.message} `, h('button', { class: 'link', type: 'button', onclick: () => (err.code === 'AI_OFF' || err.code === 'AI_PERMISSION' ? aiSettings.open() : askAi(slot)) }, err.code === 'AI_OFF' || err.code === 'AI_PERMISSION' ? 'Open the AI settings' : 'Try again')));
+  }
+}
+
+function showWritingCheck(slot, result) {
+  const mine = lang();
+  slot.replaceChildren(
+    h(
+      'div',
+      { class: 'write-ai' },
+      h('span', { class: `write-verdict ${result.verdict}` }, WRITE_VERDICT[result.verdict]),
+      result.feedback ? h('p', { lang: mine }, result.feedback) : null,
+      result.mistakes.length
+        ? h('ul', { class: 'write-mistakes' }, ...result.mistakes.map((m) => h('li', null, m.wrong ? h('del', null, m.wrong) : null, m.wrong && m.fix ? ' \u2192 ' : null, m.fix ? h('ins', null, m.fix) : null, m.why ? h('span', { class: 'why', lang: mine }, m.why) : null)))
+        : null,
+      result.better ? h('p', null, h('strong', null, 'A correct version: '), h('span', { lang: 'en' }, result.better)) : null,
+      h('p', { class: 'muted small' }, `Checked by ${result.model}. AI can make mistakes too.`)
+    )
+  );
+  remember(writing.id, result.verdict === 'right');
 }
 
 /* ---------- practice ---------- */
@@ -264,9 +377,7 @@ async function check() {
   $('practice-next').textContent = practice.index + 1 < practice.items.length ? 'Next' : 'See how it went';
   $('practice-next').focus();
 
-  const s = stats[practice.id] || { tried: 0, right: 0 };
-  stats = { ...stats, [practice.id]: { tried: s.tried + 1, right: s.right + (right ? 1 : 0), last: todayStr() } };
-  chrome.storage.local.set({ [STORE_KEY]: stats }).catch(() => {});
+  remember(practice.id, right);
   send('PRACTICE_DONE').catch(() => {}); // counts for the streak and the daily goal, never for the review schedule
 }
 
@@ -306,6 +417,13 @@ $('practice-clear').addEventListener('click', () => {
 });
 $('practice-stop').addEventListener('click', () => showPoint(practice.id));
 $('ai-settings').addEventListener('click', () => aiSettings.open());
+$('write-check').addEventListener('click', checkWritten);
+$('write-box').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    checkWritten();
+  }
+});
 
 (async () => {
   await Promise.all([store.ready, aiSettings.load()]);

@@ -54,6 +54,16 @@
         <button id="practise" class="btn primary" type="button">Practise this point</button>
         <span id="practise-note" class="muted small"></span>
       </div>
+      <!-- Write a sentence of your own with this point: the rules check it for free, AI on request -->
+      <section class="write" aria-labelledby="write-title">
+        <h3 id="write-title" class="mine-title">Write your own sentence</h3>
+        <p id="write-hint" class="muted"></p>
+        <textarea id="write-box" class="write-box" rows="2" maxlength="400" lang="en" placeholder="Your sentence in English" aria-labelledby="write-title"></textarea>
+        <div class="point-actions">
+          <button id="write-check" class="btn" type="button">Check</button>
+        </div>
+        <div id="write-result" class="write-result" aria-live="polite" hidden></div>
+      </section>
       <h3 id="mine-title" class="mine-title"></h3>
       <ul id="mine" class="mine"></ul>
       <p id="mine-empty" class="muted" hidden></p>

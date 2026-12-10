@@ -40,6 +40,28 @@
 .mine-line .grammar-toggle { flex-shrink: 0; }
 .mine-word { margin-top: 2px !important; }
 
+/* ---------- writing a sentence ---------- */
+
+.write { display: flex; flex-direction: column; gap: 8px; }
+.write-box { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--lv-line-3); border-radius: 10px; background: var(--lv-surface); color: var(--text); font: inherit; font-size: 16px; resize: vertical; }
+.write-box:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.write-result { display: flex; flex-direction: column; gap: 8px; }
+.write-free { padding: 8px 12px; border-radius: 10px; background: var(--lv-surface-2); }
+.write-free.found { background: var(--lv-good-soft); color: var(--lv-good-ink); }
+.write-ai { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--lv-accent-line); border-radius: 10px; background: var(--lv-accent-soft-2); }
+.write-verdict { align-self: flex-start; padding: 1px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.write-verdict.right { background: var(--lv-good-soft); color: var(--lv-good-ink); }
+.write-verdict.partly { background: var(--lv-warn-soft); color: var(--lv-warn-ink); }
+.write-verdict.wrong { background: var(--lv-bad-soft); color: var(--lv-bad-text); }
+.write-mistakes { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.write-mistakes li { padding: 6px 10px; border-radius: 8px; background: var(--lv-surface); }
+.write-mistakes del { color: var(--lv-bad-text); }
+.write-mistakes ins { color: var(--lv-good-ink); font-weight: 600; text-decoration: none; }
+.write-mistakes .why { display: block; color: var(--muted); font-size: 14px; }
+.level.suggested { padding: 14px; border: 1px solid var(--lv-warn-soft); border-radius: 14px; background: var(--lv-surface); }
+.level.suggested h3 { margin-top: 0; }
+.point-card-reason { color: var(--lv-warn-text); font-size: 13px; font-weight: 600; }
+
 /* ---------- practice ---------- */
 
 .practice { display: flex; flex-direction: column; gap: 14px; }

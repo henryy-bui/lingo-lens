@@ -103,3 +103,39 @@ test('the request for an own AI chat and its pasted reply give the same note', a
   assert.ok(local[NOTES_KEY][noteKey(SENTENCE, 'vi')]);
   await assert.rejects(savePastedGrammar(INPUT, '{"verdict": "right"}'), { code: 'AI_PASTE' });
 });
+
+const { WRITING_SCHEMA, checkWriting, readPastedWriting, readWriting, writingPrompt, writingRequest, writingSystemPrompt, writingUserPrompt } = await import('../src/lib/ai-grammar.js');
+const WRITTEN = { point: 'passive', sentence: 'My phone was stole yesterday', lang: 'vi', word: { word: 'steal' } };
+const VERDICT = { verdict: 'partly', feedback: 'Bạn đã dùng câu bị động, nhưng sai dạng động từ.', mistakes: [{ wrong: 'stole', fix: 'stolen', why: 'Sau was cần quá khứ phân từ.' }], better: 'My phone was stolen yesterday.' };
+
+test('a sentence the learner wrote is checked for its grammar point', async () => {
+  const request = writingRequest(WRITTEN);
+  assert.equal(request.point.id, 'passive');
+  assert.equal(request.found, null, 'the rules do not take "was stole" for the passive');
+  assert.match(writingSystemPrompt(request), /practise one grammar point: Passive voice \(be \+ past participle\)/);
+  assert.match(writingSystemPrompt(request), /in Vietnamese/);
+  const user = writingUserPrompt(request);
+  assert.match(user, /<learner_sentence>My phone was stole yesterday<\/learner_sentence>/);
+  assert.match(user, /<saved_word_to_try>steal<\/saved_word_to_try>/);
+  assert.match(user, /<found_by_rules>no<\/found_by_rules>/);
+  assert.match(writingUserPrompt(writingRequest({ ...WRITTEN, sentence: 'My phone was stolen.' })), /<found_by_rules>yes: "was stolen"<\/found_by_rules>/);
+  assert.throws(() => writingRequest({ ...WRITTEN, point: 'nothing' }), { code: 'AI_EMPTY' });
+  assert.throws(() => writingRequest({ ...WRITTEN, sentence: ' ' }), { code: 'AI_EMPTY' });
+
+  assert.deepEqual(readWriting(VERDICT, WRITTEN.sentence), { verdict: 'partly', feedback: VERDICT.feedback, mistakes: VERDICT.mistakes, better: VERDICT.better });
+  assert.equal(readWriting({ ...VERDICT, verdict: 'Right', better: 'My phone was stole yesterday' }, WRITTEN.sentence).better, '', 'the same sentence is not suggested again');
+  assert.throws(() => readWriting({ verdict: 'great' }), { code: 'AI_FORMAT' });
+
+  local.aiCheck = { provider: 'anthropic', apiKey: KEY, enabled: false };
+  reply = () => ({ status: 200, body: claudeSays(VERDICT) });
+  const result = await checkWriting(WRITTEN);
+  assert.equal(result.verdict, 'partly');
+  assert.deepEqual(requests[0].body.output_config.format.schema, WRITING_SCHEMA);
+  await checkWriting(WRITTEN);
+  assert.equal(requests.length, 1, 'the same sentence is not sent twice in a session');
+
+  assert.match(await writingPrompt(WRITTEN), /```json/);
+  const pasted = await readPastedWriting(WRITTEN, '```json\n' + JSON.stringify(VERDICT) + '\n```');
+  assert.equal(pasted.model, 'your own AI chat');
+  assert.throws(() => readPastedWriting(WRITTEN, '{"summary": "x"}'), { code: 'AI_PASTE' });
+});

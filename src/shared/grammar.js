@@ -665,3 +665,71 @@ export function pointsBySentence(notes) {
   for (const note of Object.values(notes || {})) if (note?.sentence && Array.isArray(note.points)) (out[note.sentence] ||= []).push(...note.points.map(({ topic, quote }) => ({ topic, quote })));
   return out;
 }
+
+/* ---------- practice results, quick questions and suggestions ---------- */
+
+export const PRACTICE_KEY = 'grammarPractice'; // chrome.storage.local: { [point id]: { tried, right, last } }
+
+/** The practice results with one more answer for a point. */
+export function recordGrammar(stats, id, right, today) {
+  const before = stats?.[id] || { tried: 0, right: 0 };
+  return { ...(stats || {}), [id]: { tried: before.tried + 1, right: before.right + (right ? 1 : 0), last: today } };
+}
+
+// Points that are easy to mix up, so a wrong choice in a question teaches something.
+const FAMILIES = [
+  ['present_continuous', 'past_continuous', 'present_perfect', 'present_perfect_continuous', 'past_perfect', 'future_will', 'going_to', 'passive'],
+  ['conditional_first', 'conditional_second', 'conditional_third', 'wish'],
+  ['verb_to', 'verb_ing', 'used_to', 'be_used_to', 'purpose', 'modal_verbs', 'modal_perfect'],
+  ['comparative', 'superlative', 'too_enough', 'so_such_that'],
+  ['relative_clause', 'reported_speech', 'contrast', 'there_is', 'causative'],
+];
+
+/** Whether a review card asks a quick grammar question today: about one card in three, the same all day. */
+export const asksGrammarQuestion = (key, today) => hash(`${key}|${today}`) % 3 === 0;
+
+/**
+ * A quick question about one point in a sentence: "Which grammar point is marked?" Returns
+ * { match, answer, options: [three ids, mixed] }, or null when the sentence has no point. The wrong
+ * options are points the sentence does not use, from the same family where possible.
+ */
+export function grammarQuestion(sentence, seed = 1) {
+  const found = findGrammar(sentence);
+  if (!found.length) return null;
+  const next = random(seed);
+  const match = found[Math.floor(next() * found.length)];
+  const used = new Set(found.map((m) => m.id));
+  const family = FAMILIES.find((f) => f.includes(match.id)) || [];
+  const pick = (list) => list.filter((id) => !used.has(id)).sort(() => next() - 0.5);
+  const others = [...new Set([...pick(family), ...pick(GRAMMAR_IDS)])].slice(0, 2);
+  const options = [match.id, ...others].sort(() => next() - 0.5);
+  return { match, answer: match.id, options };
+}
+
+/**
+ * Up to three points to practise next, each with its reason: [{ id, reason }].
+ * groups: from groupByPoint. stats: the grammar practice results. sentenceStats: the results of
+ * Sentence practice by word ({ [key]: { lastRating } }).
+ */
+export function suggestPoints(groups, stats = {}, sentenceStats = {}, limit = 3) {
+  const scored = [];
+  for (const [id, sentences] of Object.entries(groups || {})) {
+    if (!BY_ID.has(id)) continue;
+    const missed = sentences.filter((s) => ['missed', 'partly'].includes(sentenceStats[s.key]?.lastRating)).length;
+    const s = stats[id];
+    const weak = s?.tried >= 2 && s.right / s.tried < 0.7;
+    const score = missed * 2 + (weak ? 3 : 0);
+    if (!score) continue;
+    const reason = weak
+      ? `${s.right} of ${s.tried} right so far`
+      : `In ${missed} ${missed === 1 ? 'sentence' : 'sentences'} you missed or got partly in Sentence practice`;
+    scored.push({ id, reason, score, count: sentences.length });
+  }
+  scored.sort((a, b) => b.score - a.score || b.count - a.count);
+  // Then points in the learner's sentences that were never practised, the most used first.
+  const fresh = Object.entries(groups || {})
+    .filter(([id]) => BY_ID.has(id) && !stats[id]?.tried && !scored.some((p) => p.id === id))
+    .sort((a, b) => b[1].length - a[1].length)
+    .map(([id, list]) => ({ id, reason: `In ${list.length} of your sentences, not practised yet` }));
+  return [...scored, ...fresh].slice(0, limit).map(({ id, reason }) => ({ id, reason }));
+}

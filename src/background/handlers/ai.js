@@ -4,7 +4,7 @@
  */
 import { AiError, checkPrompt, checkTranslation, getAiStatus, readPastedCheck, removeAiConfig, saveAiConfig } from '../../lib/ai-check.js';
 import { savePastedStory, storyPrompt, writeStory } from '../../lib/ai-story.js';
-import { explainGrammar, grammarPrompt, savePastedGrammar } from '../../lib/ai-grammar.js';
+import { checkWriting, explainGrammar, grammarPrompt, readPastedWriting, savePastedGrammar, writingPrompt } from '../../lib/ai-grammar.js';
 
 /** Runs task only for a message from one of LingoLens's own pages (not a content script in a website). */
 function ownPage(sender, task) {
@@ -28,4 +28,7 @@ export const aiHandlers = {
   AI_GRAMMAR: ({ input }, sender) => ownPage(sender, () => explainGrammar(input)),
   AI_GRAMMAR_PROMPT: ({ input }, sender) => ownPage(sender, () => grammarPrompt(input)),
   AI_GRAMMAR_PASTE: ({ input, reply }, sender) => ownPage(sender, () => savePastedGrammar(input, reply)),
+  AI_GRAMMAR_WRITE: ({ input }, sender) => ownPage(sender, () => checkWriting(input)),
+  AI_GRAMMAR_WRITE_PROMPT: ({ input }, sender) => ownPage(sender, () => writingPrompt(input)),
+  AI_GRAMMAR_WRITE_PASTE: ({ input, reply }, sender) => ownPage(sender, () => readPastedWriting(input, reply)),
 };

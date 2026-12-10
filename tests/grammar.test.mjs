@@ -132,3 +132,51 @@ test('explanations are kept per sentence and language, the oldest left out beyon
   assert.deepEqual(pointsBySentence(notes).s2, [{ topic: 'passive', quote: 'q' }]);
   assert.deepEqual(pointsBySentence(null), {});
 });
+
+test('practice results add up per point', async () => {
+  const { recordGrammar } = await import('../src/shared/grammar.js');
+  let stats = recordGrammar({}, 'passive', true, '2026-12-10');
+  stats = recordGrammar(stats, 'passive', false, '2026-12-11');
+  assert.deepEqual(stats.passive, { tried: 2, right: 1, last: '2026-12-11' });
+});
+
+test('a quick question has the marked point and two points the sentence does not use', async () => {
+  const { grammarQuestion, asksGrammarQuestion } = await import('../src/shared/grammar.js');
+  const sentence = 'The old bridge was built after the war had ended.';
+  for (let seed = 1; seed < 30; seed += 1) {
+    const q = grammarQuestion(sentence, seed);
+    assert.ok(['passive', 'past_perfect'].includes(q.answer));
+    assert.equal(q.match.id, q.answer);
+    assert.equal(q.options.length, 3);
+    assert.equal(new Set(q.options).size, 3);
+    assert.ok(q.options.includes(q.answer));
+    assert.ok(!q.options.some((id) => id !== q.answer && ['passive', 'past_perfect'].includes(id)), 'no other point of the sentence is a wrong option');
+  }
+  assert.equal(grammarQuestion('Hello there.'), null);
+  const days = Array.from({ length: 300 }, (_, i) => asksGrammarQuestion('bridge', `day${i}`)).filter(Boolean).length;
+  assert.ok(days > 60 && days < 140, `about one card in three asks (${days} of 300)`);
+  assert.equal(asksGrammarQuestion('bridge', '2026-12-10'), asksGrammarQuestion('bridge', '2026-12-10'), 'the same all day');
+});
+
+test('suggestions come from misses in Sentence practice, weak points, then points not practised yet', async () => {
+  const { suggestPoints } = await import('../src/shared/grammar.js');
+  const groups = {
+    passive: [{ key: 'bridge' }, { key: 'house' }],
+    past_perfect: [{ key: 'bridge' }],
+    verb_ing: [{ key: 'give up' }, { key: 'enjoy' }, { key: 'mind' }],
+    there_is: [{ key: 'point' }],
+    nonsense: [{ key: 'x' }],
+  };
+  const stats = { there_is: { tried: 4, right: 1 }, verb_ing: { tried: 3, right: 3 } };
+  const sentenceStats = { bridge: { lastRating: 'missed' }, house: { lastRating: 'partly' }, enjoy: { lastRating: 'right' } };
+  assert.deepEqual(suggestPoints(groups, stats, sentenceStats), [
+    { id: 'passive', reason: 'In 2 sentences you missed or got partly in Sentence practice' },
+    { id: 'there_is', reason: '1 of 4 right so far' },
+    { id: 'past_perfect', reason: 'In 1 sentence you missed or got partly in Sentence practice' },
+  ]);
+  assert.deepEqual(suggestPoints({ verb_ing: [{ key: 'a' }], passive: [{ key: 'b' }, { key: 'c' }] }), [
+    { id: 'passive', reason: 'In 2 of your sentences, not practised yet' },
+    { id: 'verb_ing', reason: 'In 1 of your sentences, not practised yet' },
+  ]);
+  assert.deepEqual(suggestPoints({}), []);
+});
