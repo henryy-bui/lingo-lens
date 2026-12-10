@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Netflix shaped test page</title>
+  <style>
+    body { margin: 0; background: #000; }
+    .watch-video--player-view { position: relative; width: 640px; height: 360px; }
+    video { width: 100%; height: 100%; }
+    .player-timedtext { position: absolute; left: 0; right: 0; bottom: 40px; text-align: center; color: #fff; font: 24px sans-serif; }
+  </style>
+</head>
+<body>
+  <!-- Shaped like Netflix's player: a video, Netflix's own subtitle text, the player API and a manifest that lists subtitle files. -->
+  <div class="watch-video">
+    <div class="watch-video--player-view" data-uia="player">
+      <video muted playsinline></video>
+      <div class="player-timedtext"><div class="player-timedtext-text-container"><span>We have to remember</span></div></div>
+    </div>
+  </div>
+  <script>
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d');
+    let frame = 0;
+    setInterval(() => {
+      ctx.fillStyle = frame++ % 2 ? '#1e293b' : '#334155';
+      ctx.fillRect(0, 0, 320, 180);
+    }, 100);
+    const video = document.querySelector('video');
+    video.srcObject = canvas.captureStream(10);
+    video.play();
+
+    // Netflix stops with an error when a script sets currentTime, so the test records the seeks the player API gets.
+    window.seeks = [];
+    window.netflix = {
+      appContext: { state: { playerApp: { getAPI: () => ({ videoPlayer: {
+        getAllPlayerSessionIds: () => ['watch-1'],
+        getVideoPlayerBySessionId: () => ({ seek: (ms) => window.seeks.push(ms) }),
+      } }) } } },
+    };
+
+    // The player reads the manifest for the title, which lists every subtitle language.
+    const file = (name) => ({ urls: [{ cdn_id: 1, url: new URL(name, location.href).href }] });
+    const manifest = {
+      result: {
+        movieId: 80000001,
+        timedtexttracks: [
+          { language: 'en', languageDescription: 'English [CC]', rawTrackType: 'closedcaptions', ttDownloadables: { 'imsc1.1': file('netflix-cc.ttml') } },
+          { language: 'en', languageDescription: 'English', rawTrackType: 'subtitles', ttDownloadables: { 'nflx-cmisc': file('images.zip'), 'dfxp-ls-sdh': file('netflix-en.ttml') } },
+          { language: 'fr', languageDescription: 'Français', rawTrackType: 'subtitles', ttDownloadables: { 'dfxp-ls-sdh': file('netflix-fr.ttml') } },
+          { isNoneTrack: true, language: 'none', ttDownloadables: {} },
+        ],
+      },
+    };
+    setTimeout(() => JSON.parse(JSON.stringify(manifest)), 50);
+  </script>
+</body>
+</html>

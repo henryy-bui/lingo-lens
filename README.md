@@ -39,7 +39,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Grammar from your sentences.** Choose **Grammar** next to a saved example to see the grammar it uses, such as the present perfect, the passive or a conditional, each explained in your language. LingoLens finds 28 common grammar points by itself, for free. For a fuller explanation with new examples, ask Claude with your own key, or your own AI chat by copy and paste. The Grammar page groups all your sentences by grammar point and lets you practise each one.
 * **Bilingual stories (optional, AI).** Claude writes a short story, a conversation or a story from history around your saved words, mixed with everyday words at your level, and translates it sentence by sentence. Read English and Vietnamese (or your language) side by side, save the new words it brings, and keep every story in your own library. Use your own API key, or ask your own AI chat (Claude, ChatGPT, Gemini or another one) by copy and paste.
 * **Export to Anki or CSV.** Download your words with their meanings, examples and source links as Anki cards or as a spreadsheet file.
-* **Udemy and Coursera lectures (optional).** The same clickable subtitle bar on Udemy and Coursera, with saved words and level marks, and the full sentence as the example.
+* **Udemy, Coursera and Netflix (optional).** The same clickable subtitle bar on Udemy and Coursera lectures and on Netflix, with saved words and level marks, and the full sentence as the example.
 * **Your words highlighted on any website (optional).** Saved words get a soft highlight on every page you read, and pointing at one shows its meaning.
 * **Harder words marked by level (optional).** Words you have not saved yet get a coloured underline by their CEFR level (B1, B2, C1 or C2 and harder), on YouTube, Udemy, in PDFs and on websites, so you can spot the ones worth learning.
 * **PDF links open in the reader (optional).** Links that end in .pdf open straight in the LingoLens Reader. The reader menu still opens any PDF in Chrome's own viewer.
@@ -132,6 +132,14 @@ In the popup, switch on **Show the LingoLens subtitle bar on Coursera lectures**
 The bar works as it does on Udemy, with the same controls and the same **Transcript** list: click a word or drag across several words to save them with the full sentence, open **Words to learn** for the harder words of the lecture, and use **Practise** for dictation and shadowing. The source saved with a word is the lecture link with the time. When translations are on and the lecture has subtitles in your language, the line under the subtitle comes from those. Otherwise it comes from Google Translate. A lecture can offer subtitles in dozens of languages, and LingoLens downloads only the English file and, for the translation, the one in your language.
 
 LingoLens reads the subtitle tracks that Coursera's player puts on the video. This was built from the way that player is known to work and tested against a page shaped like a Coursera lecture, not yet on a real course, so please report any lecture where the bar does not appear. The same self check as on Udemy adds what the bar saw to **Copy diagnostics** on the Help page.
+
+## Netflix
+
+In the popup, switch on **Show the LingoLens subtitle bar on Netflix**. Chrome asks for access to netflix.com the first time. Then play a film or an episode that has English subtitles. You do not need to turn on subtitles in the Netflix player: LingoLens finds the English subtitles of the title by itself, and prefers the ones without descriptions of sounds such as [door closes], so the lines read like speech.
+
+The bar works as it does on Udemy and Coursera, with the same controls, **Transcript**, **Words to learn** and **Practise**. The source saved with a word is the title link with the time. When translations are on and the title has subtitles in your language, the line under the subtitle comes from those. Otherwise it comes from Google Translate. Netflix stops playback when a script moves the video by itself, so the line arrows, the transcript and practice ask Netflix's own player to move it.
+
+LingoLens reads the list of subtitle files that Netflix's player gets for each title. When it cannot find that list, the bar falls back to the subtitles shown on the video, which means you need to turn them on in the player. This was built from the way that player is known to work and tested against a page shaped like it, not yet on a real title, so please report any title where the bar does not appear. The same self check as on Udemy adds what the bar saw to **Copy diagnostics** on the Help page.
 
 ## Changing a saved meaning
 
@@ -470,6 +478,8 @@ src/content/video-bar.js    Subtitle bar and save form for lecture videos, start
 src/content/udemy.js        What is special about Udemy's player, for the subtitle bar
 src/content/udemy-hook.js   Runs in the Udemy page and passes the player's subtitle files to LingoLens
 src/content/coursera.js     What is special about Coursera's player, for the subtitle bar
+src/content/netflix.js      What is special about Netflix's player, for the subtitle bar
+src/content/netflix-hook.js Runs in the Netflix page: passes on the list of subtitle files and moves the video
 src/ui/dom-text.js          Maps a selection on a page to the text of its paragraph
 src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picking, highlights, search,
                             thumbnails, contents, the Words panel, page colours and recent PDFs)
@@ -566,6 +576,6 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 
 ## Ideas for next steps
 
-* Support more video sites (edX, Khan Academy) by adding a short description of each player, as for Udemy and Coursera (see `src/content/video-bar.js`).
+* Support more video sites (edX, Khan Academy) by adding a short description of each player, as for Udemy, Coursera and Netflix (see `src/content/video-bar.js`).
 * Sync the review history through the sheet, so the streak and the progress page are the same on every computer.
 * A word frequency list next to the CEFR levels, for words the CEFR lists do not cover.

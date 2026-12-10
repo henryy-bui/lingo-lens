@@ -106,12 +106,13 @@ const percent = (score) => `${Math.round(score * 100)}%`;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * getVideo(): the video element. onClose(): called after the panel closes.
+ * getVideo(): the video element. onClose(): called after the panel closes. seek(video, seconds):
+ * moves the video (optional; Netflix does not allow a script to set currentTime).
  * Returns { el, open({ lines, index }), close(), isOpen(), goTo(index), step(direction), replay(),
  *           toggleListening(), handleKey(event) }.
  * lines are [{ start, end, text }] in seconds, one per sentence.
  */
-export function createLinePractice({ getVideo, onClose }) {
+export function createLinePractice({ getVideo, onClose, seek = (video, seconds) => (video.currentTime = seconds) }) {
   let counted = new Set(); // lines already counted for the streak and the daily goal
   const s = {
     open: false,
@@ -287,7 +288,7 @@ export function createLinePractice({ getVideo, onClose }) {
     stopListening();
     stopWatch();
     video.playbackRate = s.slow ? Math.min(s.rate, SLOW_RATE) : s.rate;
-    video.currentTime = Math.max(0, current.start - LEAD_IN);
+    seek(video, Math.max(0, current.start - LEAD_IN));
     video.play().catch(() => {});
     const { start, end } = current;
     const follow = () => {

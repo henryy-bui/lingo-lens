@@ -25,7 +25,8 @@ test('the package stays within its size budget', (t) => {
   // Raised from 1150 KB on 2026-12-08 for Coursera and the text reader.
   // Raised from 1200 KB on 2026-12-10 for grammar from saved examples: 28 grammar points with explanations in English
   // and Vietnamese, the AI explanation, the Grammar panel and the Grammar page.
-  assert.ok(parts.src < 1310 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised to 1330 KB on 2026-12-10 for Netflix: its two scripts and the TTML subtitle reader.
+  assert.ok(parts.src < 1330 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {
@@ -35,7 +36,8 @@ test('the scripts each page loads stay within their budgets', (t) => {
   // The Udemy budget counts udemy-hook.js too since 2026-12-08 (4 KB more). Coursera needs no script of that kind.
   // Udemy and Coursera raised by 14 KB on 2026-12-08 for the controls they now share with YouTube: text size, place,
   // blur, pausing after each line, stepping through the lines and the transcript.
-  const budgets = { website: 200, youtube: 266, udemy: 250, coursera: 244 }; // KB
+  // Netflix added on 2026-12-10, with its page hook counted in the same way as Udemy's.
+  const budgets = { website: 200, youtube: 266, udemy: 250, coursera: 244, netflix: 254 }; // KB
   const sizes = pageScriptBytes();
   for (const [page, budget] of Object.entries(budgets)) {
     t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);

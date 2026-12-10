@@ -1,10 +1,10 @@
 /*
  * The LingoLens subtitle bar for lecture videos: a line of clickable words on the video, shared by
- * every site that has one (classic script, sets globalThis.LVVideoBar). Udemy and Coursera each
- * start it with a short description of their own player, see udemy.js and coursera.js.
+ * every site that has one (classic script, sets globalThis.LVVideoBar). Udemy, Coursera and Netflix
+ * each start it with a short description of their own player, see udemy.js, coursera.js and netflix.js.
  *
  * The subtitles come from, in this order:
- *  1. A whole subtitle file the site's script passes on (WebVTT), when it can see the player
+ *  1. A whole subtitle file the site's script passes on (WebVTT or TTML), when it can see the player
  *     download one. This gives the whole timed transcript, so a saved example can be a full sentence.
  *  2. The video's <track> elements and text tracks, when the player uses them.
  *  3. The subtitle text the site shows on the video.
@@ -25,6 +25,8 @@
  *   sourceUrl(sec)   the link saved with a word, to this moment of the lecture
  *   connect(bar)     optional: lets the site hand over subtitle files, with bar.addTrack(url, text, locale)
  *                    and bar.setCaptionList([{ url, locale, label }])
+ *   seek(video, sec) optional: moves the video, for players that must not have currentTime set by a script
+ *   fetchText(url)   optional: downloads a subtitle file the site listed, when a plain fetch cannot reach it
  */
 (() => {
   'use strict';
@@ -45,6 +47,13 @@
     const NATIVE_CAPTIONS = site.nativeCaptions;
     const TRANSLATE_CHUNK = 40;
     const PLAYER = site.player;
+    const seekTo = (video, seconds) => (site.seek ? site.seek(video, seconds) : (video.currentTime = seconds));
+    const fetchText =
+      site.fetchText ||
+      (async (url) => {
+        const res = await fetch(url, { credentials: 'omit' });
+        return res.ok ? res.text() : '';
+      });
 
     const CSS = `
 :host { all: initial; }
@@ -290,7 +299,7 @@
       const target = state.cues[Math.max(0, Math.min(state.cues.length - 1, now + direction))];
       if (!target) return;
       state.autoPausedCue = -1;
-      video.currentTime = target.start + 0.001;
+      seekTo(video, target.start + 0.001);
       video.play().catch(() => {});
     }
 
@@ -344,7 +353,7 @@
       if (own) {
         try {
           const cached = state.tracks.find((t) => t.url === own.url)?.cues;
-          const translated = cached || Captions.parseCaptions(await (await fetch(own.url, { credentials: 'omit' })).text());
+          const translated = cached || Captions.parseCaptions(await fetchText(own.url));
           const aligned = Captions.alignTranslations(cues, translated);
           if (aligned.filter(Boolean).length >= cues.length * 0.6) texts = aligned;
         } catch {
@@ -466,8 +475,7 @@
         const src = el.src;
         if (!src || seenTrackSources.has(src)) continue;
         seenTrackSources.add(src);
-        fetch(src, { credentials: 'omit' })
-          .then((res) => (res.ok ? res.text() : ''))
+        fetchText(src)
           .then((text) => text && addTrack(src, text, el.srclang || ''))
           .catch(() => {});
       }
@@ -512,8 +520,8 @@
       const english = state.captionList.find((c) => /^en/i.test(c.locale) && !c.auto) || state.captionList.find((c) => /^en/i.test(c.locale));
       if (!english || state.tracks.some((t) => t.url === english.url)) return;
       try {
-        const res = await fetch(english.url, { credentials: 'omit' });
-        if (res.ok) addTrack(english.url, await res.text());
+        const text = await fetchText(english.url);
+        if (text) addTrack(english.url, text);
       } catch {
         /* keep the subtitles the player loaded */
       }
@@ -658,7 +666,7 @@
       const { list, suggest, css } = await Video.loadLearnList({
         onJump: (item) => {
           if (!state.video) return;
-          state.video.currentTime = item.at + 0.001;
+          seekTo(state.video, item.at + 0.001);
           state.video.play().catch(() => {});
         },
         sourceFor: (item) => sourceUrl(item.at),
@@ -722,7 +730,7 @@
         const jump = (cue) => {
           if (!state.video) return;
           state.autoPausedCue = -1;
-          state.video.currentTime = cue.start + 0.001;
+          seekTo(state.video, cue.start + 0.001);
           state.video.play().catch(() => {});
         };
         ui.scriptBody.replaceChildren(h('ol', { class: 'script' }, state.cues.map((cue, i) => h('li', null, h('button', { type: 'button', 'data-i': i, title: 'Play from here', onclick: () => jump(cue) }, h('time', null, Captions.formatTime(cue.start)), h('span', null, cue.text))))));
@@ -754,7 +762,7 @@
     }
 
     const loadPractice = Video.once(async () => {
-      practice = await Video.loadPracticePanel({ getVideo: () => state.video, onClose: onPracticeClosed });
+      practice = await Video.loadPracticePanel({ getVideo: () => state.video, onClose: onPracticeClosed, seek: seekTo });
       ui.root?.prepend(h('style', null, practice.css));
       ui.practiceSlot?.append(practice.el);
       return practice;

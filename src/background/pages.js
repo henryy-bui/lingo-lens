@@ -67,11 +67,12 @@ export async function openFormInPage(tabId, frameId = 0, selectionText = '') {
   if (!res?.ok) throw new Error(res?.error || 'Could not open the form on this page.');
 }
 
-/* ---------- lecture sites: Udemy and Coursera ---------- */
+/* ---------- lecture and video sites: Udemy, Coursera and Netflix ---------- */
 
 // Udemy for Business uses company.udemy.com, so every subdomain is included.
 export const UDEMY_MATCHES = ['https://*.udemy.com/*'];
 export const COURSERA_MATCHES = ['https://*.coursera.org/*'];
+export const NETFLIX_MATCHES = ['https://www.netflix.com/*'];
 /* The shared subtitle bar (video-bar.js) and what it needs, followed by the script of the site. */
 const barScripts = (site) => ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/video-shared.js', 'src/content/video-bar.js', site];
 
@@ -91,6 +92,15 @@ export const LECTURE_SITES = [
     name: 'Coursera',
     matches: COURSERA_MATCHES,
     scripts: [{ id: 'lingolens-coursera', matches: COURSERA_MATCHES, js: barScripts('src/content/coursera.js'), runAt: 'document_idle', persistAcrossSessions: true }],
+  },
+  {
+    setting: 'netflix',
+    name: 'Netflix',
+    matches: NETFLIX_MATCHES,
+    scripts: [
+      { id: 'lingolens-netflix-hook', matches: NETFLIX_MATCHES, js: ['src/content/netflix-hook.js'], runAt: 'document_start', world: 'MAIN', persistAcrossSessions: true },
+      { id: 'lingolens-netflix', matches: NETFLIX_MATCHES, js: barScripts('src/content/netflix.js'), runAt: 'document_idle', persistAcrossSessions: true },
+    ],
   },
 ];
 

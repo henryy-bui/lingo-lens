@@ -312,6 +312,8 @@
     udemy: false,
     // The same bar on Coursera lectures (needs access to coursera.org, asked for in the popup).
     coursera: false,
+    // The same bar on Netflix (needs access to netflix.com, asked for in the popup).
+    netflix: false,
     disabledSites: [],
     newPerDay: 15,
     // The most due words to review in one day, the longest overdue first. 0 means no limit.

@@ -161,3 +161,32 @@ test('WebVTT files from Udemy are parsed, with hours, settings, tags and notes',
   ]);
   assert.deepEqual(C.parseVtt('WEBVTT\n\n00:05.000 --> 00:07.000\nShort times work too'), [{ start: 5, end: 7, text: 'Short times work too' }]);
 });
+
+test('parseTtml reads Netflix subtitles: ticks, line breaks, styles and lines split across places', () => {
+  const ttml = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:tickRate="10000000" xml:lang="en">
+<body><div>
+<p begin="12000000t" end="35000000t" region="region_00" xml:id="subtitle0"><span style="style_0">I never thought</span><br/><span style="style_0">we&apos;d make it.</span></p>
+<p begin="40000000t" end="60000000t" region="region_00">- Neither did I.</p>
+<p begin="40000000t" end="60000000t" region="region_01">- Let's go!</p>
+<p begin="70000000t" end="80000000t"> </p>
+</div></body></tt>`;
+  assert.deepEqual(C.parseCaptions(ttml), [
+    { start: 1.2, end: 3.5, text: "I never thought we'd make it." },
+    { start: 4, end: 6, text: "- Neither did I. - Let's go!" },
+  ]);
+});
+
+test('parseTtml reads clock times, offsets and durations', () => {
+  const ttml = `<tt xmlns="http://www.w3.org/ns/ttml" ttp:frameRate="25"><body><div>
+<p begin="00:00:01.500" end="00:00:03.000">Clock time.</p>
+<p begin="4s" dur="1500ms">An offset with a duration.</p>
+<p begin="00:00:06:05" end="00:00:07:00">Frames.</p>
+</div></body></tt>`;
+  assert.deepEqual(C.parseTtml(ttml), [
+    { start: 1.5, end: 3, text: 'Clock time.' },
+    { start: 4, end: 5.5, text: 'An offset with a duration.' },
+    { start: 6.2, end: 7, text: 'Frames.' },
+  ]);
+  assert.deepEqual(C.parseTtml(''), []);
+});

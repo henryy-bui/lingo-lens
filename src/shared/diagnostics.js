@@ -75,7 +75,8 @@ export function formatDiagnostics(info) {
     `Access to all websites: ${info.permissions?.allSites ? 'allowed' : 'not allowed'}`,
     `Access to udemy.com: ${info.permissions?.udemy ? 'allowed' : 'not allowed'}`,
     `Access to coursera.org: ${info.permissions?.coursera ? 'allowed' : 'not allowed'}`,
-    `Settings: YouTube bar ${yesNo(s.enabled)}, translation ${yesNo(s.dualSubtitles)}, Save button on websites ${yesNo(s.webButton)}, highlighting on websites ${yesNo(s.webHighlight)}, PDF links in the reader ${yesNo(s.openPdfInReader)}, Udemy ${yesNo(s.udemy)}, Coursera ${yesNo(s.coursera)}, level marks ${s.levelMarks || 'off'}, language ${s.meaningLang || 'en'}, new words a day ${s.newPerDay ?? ''}, sites turned off ${(s.disabledSites || []).length}, review cards ${s.reviewCards || 'mixed'}`,
+    `Access to netflix.com: ${info.permissions?.netflix ? 'allowed' : 'not allowed'}`,
+    `Settings: YouTube bar ${yesNo(s.enabled)}, translation ${yesNo(s.dualSubtitles)}, Save button on websites ${yesNo(s.webButton)}, highlighting on websites ${yesNo(s.webHighlight)}, PDF links in the reader ${yesNo(s.openPdfInReader)}, Udemy ${yesNo(s.udemy)}, Coursera ${yesNo(s.coursera)}, Netflix ${yesNo(s.netflix)}, level marks ${s.levelMarks || 'off'}, language ${s.meaningLang || 'en'}, new words a day ${s.newPerDay ?? ''}, sites turned off ${(s.disabledSites || []).length}, review cards ${s.reviewCards || 'mixed'}`,
     '',
   ];
   const errors = info.errors || [];

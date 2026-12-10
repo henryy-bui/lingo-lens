@@ -1,5 +1,5 @@
 /*
- * Timed subtitle helpers: parse YouTube caption files and WebVTT (Udemy), find the line for a moment in the video,
+ * Timed subtitle helpers: parse YouTube caption files, WebVTT (Udemy) and TTML (Netflix), find the line for a moment in the video,
  * line up a translated track with the original, and export to .srt or plain text.
  * Works as a classic content script (sets globalThis.LVCaptions) and as an ES module import.
  */
@@ -89,11 +89,49 @@
     return finalize(cues);
   }
 
+  /** A TTML time: ticks ("12345t"), an offset ("1.5s", "200ms") or a clock time ("00:01:02.500" or with frames). */
+  function ttmlTime(value, { tickRate, frameRate }) {
+    const v = String(value ?? '').trim();
+    let m = /^(\d+(?:\.\d+)?)t$/.exec(v);
+    if (m) return Number(m[1]) / tickRate;
+    m = /^(\d+(?:\.\d+)?)(h|ms|m|s|f)$/.exec(v);
+    if (m) return Number(m[1]) * { h: 3600, m: 60, s: 1, ms: 0.001, f: 1 / frameRate }[m[2]];
+    m = /^(\d+):(\d{2}):(\d{2}(?:\.\d+)?)(?::(\d+(?:\.\d+)?))?$/.exec(v);
+    if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + (m[4] ? Number(m[4]) / frameRate : 0);
+    return NaN;
+  }
+
+  /**
+   * TTML (DFXP and IMSC), used by Netflix. A line may be split into several <p> elements with the same
+   * times (for two speakers or two places on screen), which are joined into one line.
+   */
+  function parseTtml(text) {
+    const body = String(text ?? '');
+    const head = body.match(/<tt\b[^>]*>/)?.[0] || '';
+    const number = (name, fallback) => Number(head.match(new RegExp(`\\b(?:ttp:)?${name}="([\\d.]+)"`))?.[1]) || fallback;
+    const rates = { tickRate: number('tickRate', 10_000_000), frameRate: number('frameRate', 30) };
+    const cues = [];
+    const re = /<p\b([^>]*)>([\s\S]*?)<\/p>/g;
+    let match;
+    while ((match = re.exec(body))) {
+      const attr = (name) => (match[1].match(new RegExp(`\\b${name}="([^"]*)"`)) || [])[1];
+      const start = ttmlTime(attr('begin'), rates);
+      const end = attr('end') != null ? ttmlTime(attr('end'), rates) : start + ttmlTime(attr('dur'), rates);
+      const line = clean(decodeEntities(match[2].replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '')));
+      if (!line || !Number.isFinite(start)) continue;
+      const last = cues[cues.length - 1];
+      if (last && last.start === start && last.end === end) last.text = `${last.text} ${line}`;
+      else cues.push({ start, end: Number.isFinite(end) ? end : start, text: line });
+    }
+    return finalize(cues);
+  }
+
   function parseCaptions(text) {
     const body = String(text ?? '').replace(/^\uFEFF/, '').trimStart();
     if (!body) return [];
     if (body.startsWith('WEBVTT')) return parseVtt(body);
-    return body.startsWith('{') ? parseJson3(body) : parseXml(body);
+    if (body.startsWith('{')) return parseJson3(body);
+    return /<tt\b/.test(body.slice(0, 2000)) ? parseTtml(body) : parseXml(body);
   }
 
   /** Index of the last line that started at or before time t, or -1 before the first line. */
@@ -284,6 +322,7 @@
     parseJson3,
     parseXml,
     parseVtt,
+    parseTtml,
     parseChunks,
     buildSentences,
     endsSentence,

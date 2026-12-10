@@ -141,9 +141,9 @@
   }
 
   /** The practice panel for dictation and shadowing, with its `css`. */
-  async function loadPracticePanel({ getVideo, onClose }) {
+  async function loadPracticePanel({ getVideo, onClose, seek }) {
     const module = await import(asset('src/ui/line-practice.js'));
-    return { ...module.createLinePractice({ getVideo, onClose }), css: module.PRACTICE_CSS };
+    return { ...module.createLinePractice({ getVideo, onClose, seek }), css: module.PRACTICE_CSS };
   }
 
   /**

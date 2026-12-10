@@ -55,6 +55,7 @@
     "<all_urls>",
     "https://*.udemy.com/*",
     "https://*.coursera.org/*",
+    "https://www.netflix.com/*",
     "https://api.anthropic.com/*",
     "https://*.api.aws/*"
   ],

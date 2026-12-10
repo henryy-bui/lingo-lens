@@ -407,13 +407,14 @@ async function updateSettings(patch) {
 
 async function setupWebControls(tab) {
   // Each needs access to websites, which Chrome asks for the first time one is turned on.
-  const toggles = { webButton: $('web-button'), webHighlight: $('web-highlight'), openPdfInReader: $('pdf-auto'), udemy: $('udemy-bar'), coursera: $('coursera-bar') };
+  const toggles = { webButton: $('web-button'), webHighlight: $('web-highlight'), openPdfInReader: $('pdf-auto'), udemy: $('udemy-bar'), coursera: $('coursera-bar'), netflix: $('netflix-bar') };
   const ALL = ['<all_urls>'];
   const UDEMY = ['https://*.udemy.com/*'];
   const COURSERA = ['https://*.coursera.org/*'];
-  const originsFor = (key) => (key === 'udemy' ? UDEMY : key === 'coursera' ? COURSERA : ALL);
-  const [all, udemy, coursera] = await Promise.all([ALL, UDEMY, COURSERA].map((origins) => chrome.permissions.contains({ origins })));
-  const access = { [ALL[0]]: all, [UDEMY[0]]: udemy, [COURSERA[0]]: coursera };
+  const NETFLIX = ['https://www.netflix.com/*'];
+  const originsFor = (key) => (key === 'udemy' ? UDEMY : key === 'coursera' ? COURSERA : key === 'netflix' ? NETFLIX : ALL);
+  const [all, udemy, coursera, netflix] = await Promise.all([ALL, UDEMY, COURSERA, NETFLIX].map((origins) => chrome.permissions.contains({ origins })));
+  const access = { [ALL[0]]: all, [UDEMY[0]]: udemy, [COURSERA[0]]: coursera, [NETFLIX[0]]: netflix };
   let host = null;
   try {
     const url = new URL(tab?.url || '');
@@ -437,6 +438,7 @@ async function setupWebControls(tab) {
     openPdfInReader: ['LingoLens needs access to websites to open their PDFs in the reader.', 'Done. PDF links now open in the LingoLens Reader. The reader menu can still open a PDF in the Chrome viewer.'],
     udemy: ['LingoLens needs access to udemy.com to show subtitles there.', 'Done. Reload any open Udemy lectures to see the LingoLens subtitles. Turn on subtitles in the Udemy player so LingoLens can read them.'],
     coursera: ['LingoLens needs access to coursera.org to show subtitles there.', 'Done. Reload any open Coursera lectures to see the LingoLens subtitles.'],
+    netflix: ['LingoLens needs access to netflix.com to show subtitles there.', 'Done. Reload any open Netflix tabs to see the LingoLens subtitles, on titles that have English subtitles.'],
   };
   for (const [key, toggle] of Object.entries(toggles)) {
     toggle.addEventListener('change', async () => {

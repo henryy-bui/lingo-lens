@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:tickRate="10000000" xml:lang="en">
+<body><div>
+<p begin="0t" end="600000000t" region="region_00"><span>We have to remember</span><br/><span>where we came from.</span></p>
+<p begin="600000000t" end="1200000000t" region="region_00">Nobody said it would be easy.</p>
+</div></body></tt>

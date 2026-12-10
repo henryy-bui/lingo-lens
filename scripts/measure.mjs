@@ -53,6 +53,7 @@ export function pageScripts() {
     youtube,
     udemy: [...(bar.length ? ['src/content/udemy-hook.js'] : []), ...lecture('udemy')],
     coursera: lecture('coursera'),
+    netflix: [...(bar.length ? ['src/content/netflix-hook.js'] : []), ...lecture('netflix')],
   };
 }
 

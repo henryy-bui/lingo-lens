@@ -31,14 +31,22 @@ export function extensionCopy({ anthropicOrigin = '', selfCheckSeconds = 0 } = {
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
   manifest.host_permissions = [...new Set([...(manifest.host_permissions || []), '<all_urls>'])];
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
-  // Let the Udemy and Coursera scripts run on the local test server too (a test turns on one of them).
+  // Let the Udemy, Coursera and Netflix scripts run on the local test server too (a test turns on one of them).
   const background = join(dir, 'src', 'background', 'pages.js');
   const code = readFileSync(background, 'utf8');
   const udemy = "const UDEMY_MATCHES = ['https://*.udemy.com/*'];";
   if (!code.includes(udemy)) throw new Error('UDEMY_MATCHES was not found in background/pages.js');
   const coursera = "const COURSERA_MATCHES = ['https://*.coursera.org/*'];";
   if (!code.includes(coursera)) throw new Error('COURSERA_MATCHES was not found in background/pages.js');
-  writeFileSync(background, code.replace(udemy, "const UDEMY_MATCHES = ['https://*.udemy.com/*', 'http://127.0.0.1/*'];").replace(coursera, "const COURSERA_MATCHES = ['https://*.coursera.org/*', 'http://127.0.0.1/*'];"));
+  const netflix = "const NETFLIX_MATCHES = ['https://www.netflix.com/*'];";
+  if (!code.includes(netflix)) throw new Error('NETFLIX_MATCHES was not found in background/pages.js');
+  writeFileSync(
+    background,
+    code
+      .replace(udemy, "const UDEMY_MATCHES = ['https://*.udemy.com/*', 'http://127.0.0.1/*'];")
+      .replace(coursera, "const COURSERA_MATCHES = ['https://*.coursera.org/*', 'http://127.0.0.1/*'];")
+      .replace(netflix, "const NETFLIX_MATCHES = ['https://www.netflix.com/*', 'http://127.0.0.1/*'];")
+  );
   if (selfCheckSeconds) {
     // The lecture bar's self check waits for half a minute of playing; a test can make that shorter.
     const bar = join(dir, 'src', 'content', 'video-bar.js');
@@ -58,7 +66,7 @@ export function extensionCopy({ anthropicOrigin = '', selfCheckSeconds = 0 } = {
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf', '.vtt': 'text/vtt; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.mp4': 'video/mp4', '.webm': 'video/webm' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf', '.vtt': 'text/vtt; charset=utf-8', '.ttml': 'application/ttml+xml; charset=utf-8', '.json': 'application/json', '.js': 'text/javascript', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 
 /** Serves tests/e2e/fixtures and the sample PDF on 127.0.0.1. Returns { origin, requests, close() }; requests lists the paths asked for. */
 export async function startServer() {
