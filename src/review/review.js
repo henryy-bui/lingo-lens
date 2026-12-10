@@ -18,6 +18,8 @@ import { KNOWN_CHECKS_PER_DAY, buildQueue, queueOptions, describeInterval, isKno
 import { judgeAttempt } from '../shared/speaking.js';
 import { latestClip } from '../shared/clip.js';
 import { createClipPlayer } from '../ui/clip-player.js';
+import { createGrammarPanel } from '../ui/grammar-panel.js';
+import { sentenceFromExample } from '../shared/sentence-practice.js';
 import { SUGGESTED_RATING, checkAnswer, gapExample, gapTurn, letterHint, maskWord, pickKind, usesGap } from '../shared/practice.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
@@ -199,7 +201,8 @@ function renderCard() {
     ...examples.map((text) =>
       h('li', null,
         h('span', null, markedExample(text, entry)),
-        h('button', { class: 'link', type: 'button', title: 'Read the example aloud', onclick: () => say(text) }, 'Listen')
+        h('button', { class: 'link', type: 'button', title: 'Read the example aloud', onclick: () => say(text) }, 'Listen'),
+        h('button', { class: 'link grammar-link', type: 'button', 'aria-expanded': 'false', title: 'See the grammar this sentence uses', onclick: (event) => toggleGrammar(event.currentTarget, entry, text) }, 'Grammar')
       )
     )
   );
@@ -227,6 +230,16 @@ function renderCard() {
   if (asks) $('answer-input').focus();
   else $('show').focus();
   if (playsSound(session.kind)) playQuestion({ quiet: true });
+}
+
+/** Opens or closes the Grammar panel of an example on the card (src/ui/grammar-panel.js). */
+function toggleGrammar(button, entry, text) {
+  const item = button.closest('li');
+  const open = item.querySelector('.grammar-panel');
+  button.setAttribute('aria-expanded', String(!open));
+  if (open) return open.remove();
+  const sentence = sentenceFromExample(text, entry) || text.slice(0, 600);
+  item.append(createGrammarPanel({ sentence, word: { word: entry.word, type: entry.type || '', meaning: entry.meaning || '' }, lang: store.settings.meaningLang || 'en' }).el);
 }
 
 /** How long until each answer brings the word back, on the rating buttons. */

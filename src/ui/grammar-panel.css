@@ -3,7 +3,7 @@
 .grammar-panel p { margin: 0; }
 .grammar-label { color: var(--muted); font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
 .grammar-sentence { font-size: 15.5px; line-height: 1.6; }
-.grammar-mark { padding: 0 2px; border-radius: 4px; background: var(--lv-accent-soft); color: inherit; box-shadow: inset 0 -2px 0 var(--lv-accent-line); }
+.grammar-mark, .grammar-panel .grammar-mark { padding: 0 2px; font-weight: inherit; border-radius: 4px; background: var(--lv-accent-soft); color: inherit; box-shadow: inset 0 -2px 0 var(--lv-accent-line); }
 
 .grammar-points, .grammar-note-points { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .grammar-points summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; list-style: none; cursor: pointer; }

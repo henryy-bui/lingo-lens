@@ -153,4 +153,20 @@ describe('Grammar from saved examples', { skip: skipReason }, () => {
     await words.eval(`document.querySelector('.details .grammar-toggle').click(), true`);
     await words.waitFor(`!document.querySelector('.details .grammar-panel')`);
   });
+
+  test('on a review card, Grammar under an example opens the panel once the answer is shown', async () => {
+    const review = await session.page('src/review/review.html');
+    await review.waitFor(`!document.querySelector('#card').hidden`);
+    await review.eval(`(() => { const s = document.querySelector('#card-style'); s.value = 'flashcards'; s.dispatchEvent(new Event('change')); return true; })()`);
+    await review.waitFor(`!document.querySelector('#show').hidden`);
+    assert.equal(await review.eval(`document.querySelector('#card-word').textContent`), 'bridge');
+    await review.eval(`document.querySelector('#show').click(), true`);
+    await review.waitFor(`!document.querySelector('#answer').hidden`);
+    await review.eval(`document.querySelector('#card-examples .grammar-link').click(), true`);
+    await review.waitFor(`!!document.querySelector('#card-examples .grammar-note')`);
+    assert.equal(await review.eval(`document.querySelector('#card-examples .grammar-link').getAttribute('aria-expanded')`), 'true');
+    assert.equal(await review.eval(`getComputedStyle(document.querySelector('#card-examples .grammar-panel .grammar-name')).flexGrow`), '0', 'the styles of the example line stay out of the panel');
+    await review.eval(`document.querySelector('#card-examples .grammar-link').click(), true`);
+    await review.waitFor(`!document.querySelector('#card-examples .grammar-panel')`);
+  });
 });
