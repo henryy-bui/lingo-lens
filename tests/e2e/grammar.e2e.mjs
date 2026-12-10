@@ -135,4 +135,22 @@ describe('Grammar from saved examples', { skip: skipReason }, () => {
     await page.waitFor(visible('#mine .grammar-note'));
     assert.equal(api.requests.length, 1);
   });
+
+  test('on My words, the Grammar button of an example opens the same panel, and stays open while the list is drawn again', async () => {
+    const words = await session.page('src/words/words.html');
+    await words.waitFor(`document.querySelectorAll('.word-row').length === 2`);
+    await words.eval(`[...document.querySelectorAll('.word-row')].find((row) => row.querySelector('.row-word').firstChild.textContent === 'bridge').click(), true`);
+    await words.waitFor(`!!document.querySelector('.details .grammar-toggle')`);
+    await words.eval(`document.querySelector('.details .grammar-toggle').click(), true`);
+    await words.waitFor(`!!document.querySelector('.details .grammar-note')`);
+    assert.deepEqual(await words.eval(`[...document.querySelectorAll('.details .grammar-points .grammar-name')].map((el) => el.textContent)`), ['Passive voice', 'Past perfect']);
+    assert.equal(await words.eval(`document.querySelector('.details .grammar-toggle').getAttribute('aria-expanded')`), 'true');
+    // A change to the words draws the list again; the open panel is kept.
+    await words.eval(`chrome.storage.local.get(null).then(async (all) => { const name = Object.keys(all).find((k) => k.startsWith('vocabBucket')); all[name][0].meaning = 'cây cầu bắc qua sông'; await chrome.storage.local.set({ [name]: all[name] }); return true; })`);
+    await words.waitFor(`/bắc qua sông/.test(document.querySelector('.details').textContent)`);
+    assert.ok(await words.eval(`!!document.querySelector('.details .grammar-note')`));
+    assert.equal(api.requests.length, 1);
+    await words.eval(`document.querySelector('.details .grammar-toggle').click(), true`);
+    await words.waitFor(`!document.querySelector('.details .grammar-panel')`);
+  });
 });

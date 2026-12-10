@@ -1,7 +1,8 @@
 /*
  * The My words page: every saved word in one list, with a search box and filters. A word opens to
  * show its examples and sources, and can be given a new meaning or other examples, marked as known
- * or brought back into the reviews, or deleted from the sheet.
+ * or brought back into the reviews, or deleted from the sheet. Each example has a Grammar button
+ * that explains the grammar it uses (src/ui/grammar-panel.js).
  *
  * The list reads the cached words (vocab-store.js) and follows them live. Changes go through the
  * background worker, like every other change to the sheet.
@@ -14,6 +15,8 @@ import { h, icon, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { speak } from '../ui/speak.js';
 import { resultMessage } from '../ui/save-form.js';
+import { createGrammarPanel } from '../ui/grammar-panel.js';
+import { sentenceFromExample } from '../shared/sentence-practice.js';
 import { isLeech, todayStr } from '../shared/srs.js';
 import { dueText, lapsesText, listWords, pageButtons, pageOf, pageWith, statusOf } from '../shared/words-list.js';
 
@@ -32,6 +35,7 @@ const view = {
   examples: null, // while the examples are edited: { loaded, draft }, the list as read from the sheet and as typed
   busy: false,
   problem: '', // shown in the open word when a change failed
+  grammar: null, // the Grammar panel that is open: { key, text, panel }, kept while the list is drawn again
 };
 let sheetUrl = '';
 let toastTimer = 0;
@@ -132,6 +136,31 @@ function deleteConfirm(entry) {
   );
 }
 
+/** The sentence of an example to explain: the one with the word, or the start of a long example. */
+const grammarSentence = (entry, text) => sentenceFromExample(text, entry) || text.slice(0, 600);
+
+function toggleGrammar(entry, text) {
+  const open = view.grammar?.key === entry.key && view.grammar.text === text;
+  view.grammar = open ? null : { key: entry.key, text, panel: createGrammarPanel({ sentence: grammarSentence(entry, text), word: { word: entry.word, type: entry.type || '', meaning: entry.meaning || '' }, lang: store.settings.meaningLang || 'en' }) };
+  render();
+}
+
+/** One example, with its Grammar button and, when it is open, the Grammar panel. */
+function exampleItem(entry, text) {
+  const open = view.grammar?.key === entry.key && view.grammar.text === text;
+  return h(
+    'li',
+    { class: 'example-item' },
+    h(
+      'div',
+      { class: 'example-line' },
+      h('span', null, text),
+      h('button', { class: `btn small grammar-toggle${open ? ' on' : ''}`, type: 'button', 'aria-expanded': String(open), title: 'See the grammar this sentence uses', onclick: () => toggleGrammar(entry, text) }, 'Grammar')
+    ),
+    open ? view.grammar.panel.el : null
+  );
+}
+
 function details(entry, today) {
   const status = statusOf(entry);
   const examples = entry.examplesText || [];
@@ -156,7 +185,7 @@ function details(entry, today) {
         'div',
         null,
         h('span', { class: 'detail-label' }, total > examples.length ? `The newest ${examples.length} of ${total} examples` : total === 1 ? 'Example' : 'Examples'),
-        h('ul', { class: 'detail-list' }, ...examples.map((text) => h('li', null, text)))
+        h('ul', { class: 'detail-list' }, ...examples.map((text) => exampleItem(entry, text)))
       )
     );
   }
@@ -273,6 +302,7 @@ function toggle(key) {
   view.open = view.open === key ? '' : key;
   view.mode = 'view';
   view.examples = null;
+  view.grammar = null;
   view.problem = '';
   render();
 }

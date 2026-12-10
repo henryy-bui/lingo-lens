@@ -40,6 +40,9 @@
 .detail-list { display: flex; flex-direction: column; gap: 5px; margin: 4px 0 0; padding: 0; list-style: none; }
 .detail-list li { padding: 6px 10px; border-radius: 8px; background: var(--lv-surface-2); font-size: 14.5px; overflow-wrap: anywhere; }
 .detail-list a { color: var(--accent-text); }
+.example-line { display: flex; align-items: flex-start; gap: 10px; }
+.example-line > span { flex: 1; }
+.example-line .grammar-toggle { flex-shrink: 0; }
 .detail-note { color: var(--muted); font-size: 13.5px; }
 .detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .btn.danger { border-color: var(--again); color: var(--again); }
