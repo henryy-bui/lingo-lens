@@ -17,12 +17,15 @@ test('the package stays within its size budget', (t) => {
   // Lowered from 6.6 MB on 2026-12-08, after the PDF.js toolbar images the reader never shows were removed.
   // Raised from 6.5 MB on 2026-12-08 for the smarter review (lapses, retention and the daily limit of reviews).
   // And to 6.65 MB on the same day for Coursera, the text reader and the controls of the lecture bar.
-  assert.ok(total < 6.65 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
+  // Raised to 6.75 MB on 2026-12-10 for grammar from saved examples (the rules, the AI explanation and the Grammar page).
+  assert.ok(total < 6.75 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
   // Raised from 1050 KB on 2026-12-08 for the dark colours of the remaining pages and of the YouTube and Udemy panels,
   // and for the daily goal, the reminder, the checks of known words and the voice choice.
   // Raised again on 2026-12-08 for the My words page.
   // Raised from 1150 KB on 2026-12-08 for Coursera and the text reader.
-  assert.ok(parts.src < 1200 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised from 1200 KB on 2026-12-10 for grammar from saved examples: 28 grammar points with explanations in English
+  // and Vietnamese, the AI explanation, the Grammar panel and the Grammar page.
+  assert.ok(parts.src < 1310 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {

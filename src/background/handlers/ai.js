@@ -1,12 +1,14 @@
 /*
- * Messages for the AI features: the AI check in Sentence practice and Bilingual stories.
+ * Messages for the AI features: the AI check in Sentence practice, Bilingual stories and the
+ * grammar of a saved example.
  */
 import { AiError, checkPrompt, checkTranslation, getAiStatus, readPastedCheck, removeAiConfig, saveAiConfig } from '../../lib/ai-check.js';
 import { savePastedStory, storyPrompt, writeStory } from '../../lib/ai-story.js';
+import { explainGrammar, grammarPrompt, savePastedGrammar } from '../../lib/ai-grammar.js';
 
 /** Runs task only for a message from one of LingoLens's own pages (not a content script in a website). */
 function ownPage(sender, task) {
-  if (!String(sender?.url || '').startsWith(chrome.runtime.getURL(''))) throw new AiError('AI_PAGE', 'The AI check works only in LingoLens Sentence practice.');
+  if (!String(sender?.url || '').startsWith(chrome.runtime.getURL(''))) throw new AiError('AI_PAGE', 'The AI features work only in LingoLens\'s own pages.');
   return task();
 }
 
@@ -23,4 +25,7 @@ export const aiHandlers = {
   AI_CHECK_PASTE: ({ input, reply }, sender) => ownPage(sender, () => readPastedCheck(input, reply)),
   AI_STORY_PROMPT: ({ input }, sender) => ownPage(sender, () => storyPrompt(input)),
   AI_STORY_PASTE: ({ input, reply }, sender) => ownPage(sender, () => savePastedStory(input, reply)),
+  AI_GRAMMAR: ({ input }, sender) => ownPage(sender, () => explainGrammar(input)),
+  AI_GRAMMAR_PROMPT: ({ input }, sender) => ownPage(sender, () => grammarPrompt(input)),
+  AI_GRAMMAR_PASTE: ({ input, reply }, sender) => ownPage(sender, () => savePastedGrammar(input, reply)),
 };

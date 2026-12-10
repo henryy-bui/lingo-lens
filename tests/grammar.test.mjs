@@ -121,3 +121,14 @@ test('sentences are grouped by point, with points the AI found added', () => {
   assert.equal(groups.present_perfect[0].byAi, true);
   assert.equal(groups.present_perfect[0].match.text, "He's gone");
 });
+
+test('explanations are kept per sentence and language, the oldest left out beyond the limit', async () => {
+  const { addNote, noteKey, pointsBySentence } = await import('../src/shared/grammar.js');
+  assert.equal(noteKey('She  has gone.', 'vi'), noteKey('She has gone.', 'vi'), 'spaces do not matter');
+  assert.notEqual(noteKey('She has gone.', 'vi'), noteKey('She has gone.', 'en'));
+  let notes = {};
+  for (let i = 0; i < 4; i += 1) notes = addNote(notes, `k${i}`, { sentence: `s${i}`, at: i, points: [{ topic: 'passive', quote: 'q' }] }, 3);
+  assert.deepEqual(Object.keys(notes).sort(), ['k1', 'k2', 'k3']);
+  assert.deepEqual(pointsBySentence(notes).s2, [{ topic: 'passive', quote: 'q' }]);
+  assert.deepEqual(pointsBySentence(null), {});
+});

@@ -631,3 +631,37 @@ export function groupByPoint(sentences, notes = {}) {
   }
   return groups;
 }
+
+/* ---------- explanations kept on this computer ---------- */
+
+export const NOTES_KEY = 'grammarNotes'; // chrome.storage.local: { [noteKey]: note }, see src/lib/ai-grammar.js
+export const MAX_NOTES = 300;
+
+/** A small, stable hash of a sentence (FNV-1a). */
+function hash(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/** Where the explanation of a sentence in one language is kept. */
+export const noteKey = (sentence, lang) => `${lang || 'en'}:${hash(String(sentence ?? '').replace(/\s+/g, ' ').trim()).toString(36)}`;
+
+/** The notes with one more, the oldest left out beyond the limit. */
+export function addNote(notes, key, note, limit = MAX_NOTES) {
+  const next = { ...(notes || {}), [key]: note };
+  const keys = Object.keys(next);
+  if (keys.length <= limit) return next;
+  for (const old of keys.sort((a, b) => (next[a].at || 0) - (next[b].at || 0)).slice(0, keys.length - limit)) delete next[old];
+  return next;
+}
+
+/** The points the AI found, by sentence, for groupByPoint: { [sentence]: [{ topic, quote }] }. */
+export function pointsBySentence(notes) {
+  const out = {};
+  for (const note of Object.values(notes || {})) if (note?.sentence && Array.isArray(note.points)) (out[note.sentence] ||= []).push(...note.points.map(({ topic, quote }) => ({ topic, quote })));
+  return out;
+}
