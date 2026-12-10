@@ -7,6 +7,7 @@
   <link rel="icon" href="../../icons/icon-32.png">
   <link rel="stylesheet" href="../review/review.css">
   <link rel="stylesheet" href="../ui/ai-settings.css">
+  <link rel="stylesheet" href="../ui/grammar-panel.css">
   <link rel="stylesheet" href="sentences.css">
   <script src="../ui/theme.js"></script>
 </head>
@@ -26,6 +27,7 @@
     </label>
     <button id="ai-settings" class="ai-switch" type="button" title="Let Claude check your answers, with your own key from Anthropic or Amazon Bedrock">AI check: Off</button>
     <a class="top-link" href="../stories/stories.html">Stories</a>
+    <a class="top-link" href="../grammar/grammar.html">Grammar</a>
     <a class="top-link" href="../review/review.html">Review</a>
     <a class="top-link" href="../progress/progress.html">My progress</a>
   </header>
@@ -98,6 +100,11 @@
             <div id="ai-paste-slot"></div>
           </div>
         </details>
+        <!-- The grammar of the English sentence (src/ui/grammar-panel.js), opened on request -->
+        <div class="grammar-slot">
+          <button id="grammar-open" class="btn small grammar-toggle" type="button" aria-expanded="false" title="See the grammar the English sentence uses">Grammar in this sentence</button>
+          <div id="grammar-box"></div>
+        </div>
         <div id="meanings" class="meanings"></div>
         <a id="source" class="source" target="_blank" rel="noopener" hidden>Open where you found it</a>
         <p class="muted small center rate-ask">How did it go?</p>

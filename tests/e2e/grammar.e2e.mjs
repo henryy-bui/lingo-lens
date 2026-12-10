@@ -169,4 +169,21 @@ describe('Grammar from saved examples', { skip: skipReason }, () => {
     await review.eval(`document.querySelector('#card-examples .grammar-link').click(), true`);
     await review.waitFor(`!document.querySelector('#card-examples .grammar-panel')`);
   });
+
+  test('in Sentence practice, Grammar in this sentence opens the panel after checking, and closes for the next sentence', async () => {
+    const practice = await session.page('src/sentences/sentences.html');
+    await practice.waitFor(`!document.querySelector('#card').hidden`);
+    assert.ok(await practice.eval(`!!document.querySelector('#grammar-open').closest('[hidden]')`), 'hidden until the answer is checked');
+    await practice.eval(`document.querySelector('#give-up').click(), true`);
+    await practice.waitFor(`!document.querySelector('#feedback').hidden`);
+    await practice.eval(`document.querySelector('#grammar-open').click(), true`);
+    await practice.waitFor(`!!document.querySelector('#grammar-box .grammar-panel')`);
+    const sentence = await practice.eval(`document.querySelector('#grammar-box .grammar-sentence').textContent`);
+    assert.ok(['The old bridge was built after the war had ended.', 'She finally gave up smoking last year.'].includes(sentence), sentence);
+    assert.equal(await practice.eval(`document.querySelector('#grammar-open').getAttribute('aria-expanded')`), 'true');
+    await practice.eval(`document.querySelector('.rate.good').click(), true`);
+    await practice.waitFor(`document.querySelector('#feedback').hidden`);
+    assert.equal(await practice.eval(`document.querySelector('#grammar-box').childElementCount`), 0);
+    assert.equal(await practice.eval(`document.querySelector('#grammar-open').getAttribute('aria-expanded')`), 'false');
+  });
 });

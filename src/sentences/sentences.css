@@ -35,6 +35,8 @@
 .cw.wrong, .cw.missed { background: var(--lv-hover); color: var(--text); }
 .cw.key { outline: 2px solid #eab308; outline-offset: 1px; font-weight: 700; }
 
+.grammar-slot { display: flex; flex-direction: column; align-items: flex-start; gap: 0; }
+.grammar-slot #grammar-box { align-self: stretch; }
 .meanings { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .meanings:empty { display: none; }
 .meaning-row { padding: 8px 12px; border-radius: 10px; background: var(--lv-surface-2); font-size: 15px; }

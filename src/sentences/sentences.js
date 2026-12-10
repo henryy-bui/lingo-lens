@@ -17,12 +17,16 @@
  * Bedrock). When it is on, Claude also reviews each answer (src/lib/ai-check.js): any good wording
  * counts, real mistakes are pointed out and a more natural version is suggested. The free checks always run first, so the
  * learner sees them at once and keeps them when the AI check is off or cannot answer.
+ *
+ * After checking, "Grammar in this sentence" opens the Grammar panel (src/ui/grammar-panel.js) for
+ * the English sentence: the points found for free, and an explanation by AI on request.
  */
 import '../ui/report-errors.js';
 import '../shared/common.js';
 import { h, send } from '../ui/dom.js';
 import { createAiSettings } from '../ui/ai-settings.js';
 import { createPastePanel } from '../ui/claude-paste.js';
+import { createGrammarPanel, forgetAiStatus } from '../ui/grammar-panel.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { speak } from '../ui/speak.js';
 import { todayStr } from '../shared/srs.js';
@@ -232,6 +236,7 @@ function showItem() {
   $('feedback').hidden = true;
   $('ai-review').hidden = true;
   closePaste();
+  closeGrammar();
   aiRun += 1;
   showOnly('card');
   answer.focus();
@@ -498,6 +503,7 @@ const aiSettings = createAiSettings({
   savedText: (status) => (status.ready ? 'Saved. Claude will check your next answer.' : 'Saved. The AI check is off, and your key is kept for later.'),
   onChange: (status) => {
     ai = status;
+    forgetAiStatus();
     showAiSwitch();
     $('ai-nudge-open').textContent = ai.saved ? 'turn the AI check on' : 'add an API key';
   },
@@ -524,6 +530,25 @@ const paste = createPastePanel({
   },
 });
 $('ai-paste-slot').replaceWith(paste.el);
+
+/* ---------- the grammar of the sentence ---------- */
+
+function closeGrammar() {
+  $('grammar-box').replaceChildren();
+  $('grammar-open').setAttribute('aria-expanded', 'false');
+  $('grammar-open').classList.remove('on');
+}
+
+function toggleGrammar() {
+  const item = current();
+  if (!item || !round.checked) return;
+  if ($('grammar-box').firstChild) return closeGrammar();
+  const target = entryOf(item.target.key) || { key: item.target.key, word: item.target.key };
+  const word = { word: target.word || target.key, type: target.type || '', meaning: target.meaning || '' };
+  $('grammar-box').replaceChildren(createGrammarPanel({ sentence: item.text, word, lang: lang(), openSettings: openAiSettings }).el);
+  $('grammar-open').setAttribute('aria-expanded', 'true');
+  $('grammar-open').classList.add('on');
+}
 
 function closePaste() {
   pasteFor = null;
@@ -604,6 +629,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 $('ai-settings').addEventListener('click', openAiSettings);
+$('grammar-open').addEventListener('click', toggleGrammar);
 $('ai-nudge-open').addEventListener('click', openAiSettings);
 
 $('direction').addEventListener('change', async (event) => {
