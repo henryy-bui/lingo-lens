@@ -123,7 +123,7 @@ The LingoLens bar appears over the video. Click a word, or drag across several w
 
 Hover over the bar to see its controls. **A-** and **A+** change the text size, the dots between them move the bar when you drag them (double click the dots to put it back), and the arrows play the line before or the next line. **Transcript** at the top right lists every line of the lecture with its time. The line that is playing is marked, and a click on a line plays from there. The popup settings **Pause automatically after each subtitle line** and **Blur subtitles until I hover over them** work here as they do on YouTube, and the text size and the place of the bar are shared with YouTube. The keyboard shortcuts of the YouTube bar are not used on Udemy, so they cannot clash with the keys of the Udemy player.
 
-LingoLens reads the subtitle file Udemy's player downloads. If Udemy changes how its player works, the bar falls back to the subtitles shown on the video. This was built and tested against a page shaped like a Udemy lecture; please report any lecture where the bar does not appear.
+LingoLens reads the subtitle file Udemy's player downloads. If Udemy changes how its player works, the bar falls back to the subtitles shown on the video. This was built and tested against a page shaped like a Udemy lecture; please report any lecture where the bar does not appear. When a lecture has played for half a minute and the bar has found no subtitle line, LingoLens notes what it saw (only counts and yes or no answers, never a link or the text of the lecture), so **Copy diagnostics** on the Help page includes it in your report.
 
 ## Coursera
 
@@ -131,7 +131,7 @@ In the popup, switch on **Show the LingoLens subtitle bar on Coursera lectures**
 
 The bar works as it does on Udemy, with the same controls and the same **Transcript** list: click a word or drag across several words to save them with the full sentence, open **Words to learn** for the harder words of the lecture, and use **Practise** for dictation and shadowing. The source saved with a word is the lecture link with the time. When translations are on and the lecture has subtitles in your language, the line under the subtitle comes from those. Otherwise it comes from Google Translate. A lecture can offer subtitles in dozens of languages, and LingoLens downloads only the English file and, for the translation, the one in your language.
 
-LingoLens reads the subtitle tracks that Coursera's player puts on the video. This was built from the way that player is known to work and tested against a page shaped like a Coursera lecture, not yet on a real course, so please report any lecture where the bar does not appear.
+LingoLens reads the subtitle tracks that Coursera's player puts on the video. This was built from the way that player is known to work and tested against a page shaped like a Coursera lecture, not yet on a real course, so please report any lecture where the bar does not appear. The same self check as on Udemy adds what the bar saw to **Copy diagnostics** on the Help page.
 
 ## Changing a saved meaning
 

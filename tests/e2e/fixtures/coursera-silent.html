@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mock Coursera lecture without subtitles</title>
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    .video-js { position: relative; width: 960px; height: 540px; background: #000000; }
+    video { width: 100%; height: 100%; }
+    .vjs-text-track-display { position: absolute; left: 0; right: 0; bottom: 40px; color: #ffffff; text-align: center; }
+  </style>
+</head>
+<body>
+  <!-- A Coursera shaped lecture whose subtitles LingoLens cannot find: no <track> elements and no
+       subtitles of the player on screen, for the self check of the lecture bar. -->
+  <div class="video-js vjs-fluid" data-testid="video-player">
+    <video class="vjs-tech" muted playsinline>
+    </video>
+  </div>
+  <script>
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d');
+    let frame = 0;
+    setInterval(() => {
+      ctx.fillStyle = frame++ % 2 ? '#1e293b' : '#334155';
+      ctx.fillRect(0, 0, 320, 180);
+    }, 100);
+    const video = document.querySelector('video');
+    video.srcObject = canvas.captureStream(10);
+    video.play();
+  </script>
+</body>
+</html>

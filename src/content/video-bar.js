@@ -811,6 +811,7 @@
       // the practice panel takes the place of the bar and the subtitles stay hidden.
       if (state.formOpen || state.dragging || practising()) return;
       const line = currentLine();
+      if (line) state.linePath = location.pathname; // the self check below has nothing to report here
       const key = line ? `${line.index}|${line.text}` : '';
       markScriptLine();
       if (state.video && !state.video.paused) armAutoPause();
@@ -957,6 +958,36 @@
     }
     for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, guardKeys, true);
 
+    /*
+     * A self check for problem reports. When a lecture has played for half a minute and no subtitle
+     * line was ever found, the bar notes what it saw, once per lecture, for "Copy diagnostics" on the
+     * Help page: only counts and yes or no answers, never a link or any text of the lecture.
+     */
+    const SELF_CHECK_SECONDS = 30;
+    const selfCheck = { path: '', played: 0, last: 0, done: new Set() };
+    function checkForSubtitles() {
+      const video = state.video;
+      const path = location.pathname;
+      if (!video || video.paused || selfCheck.done.has(path) || state.linePath === path) return;
+      if (selfCheck.path !== path) Object.assign(selfCheck, { path, played: 0, last: video.currentTime });
+      const step = video.currentTime - selfCheck.last;
+      selfCheck.last = video.currentTime;
+      if (step > 0 && step < 2) selfCheck.played += step; // a jump does not count as playing
+      if (selfCheck.played < SELF_CHECK_SECONDS) return;
+      selfCheck.done.add(path);
+      const here = state.tracks.filter((t) => t.path === path);
+      const seen = [
+        `player matched: ${video.closest(PLAYER) ? 'yes' : 'no'}`,
+        `subtitle files read: ${here.length}`,
+        `subtitle files offered: ${state.captionList.length}`,
+        `track elements: ${video.querySelectorAll('track').length}`,
+        `text tracks: ${(video.textTracks || []).length}`,
+        `site subtitles on screen: ${document.querySelector(site.nativeCaptions) ? 'yes' : 'no'}`,
+        `subtitles from the site script: ${state.captionsFromSite ? 'yes' : 'no'}`,
+      ];
+      chrome.runtime.sendMessage({ type: 'LOG_ERROR', where: `${site.name} subtitles`, message: `No subtitle line after ${SELF_CHECK_SECONDS} seconds of playing (${seen.join(', ')})` }).catch(() => {});
+    }
+
     /* ---------- follow the site's page changes (each lecture is loaded without a page reload) ---------- */
 
     let lastPath = location.pathname;
@@ -975,6 +1006,7 @@
       mount();
       if (state.video) readVideoTracks(state.video);
       if (state.video && !state.video.paused) updateLine();
+      checkForSubtitles();
     }, 250);
 
     site.connect?.({

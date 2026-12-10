@@ -25,7 +25,7 @@ export const skipReason = findChrome() ? false : 'Chrome was not found. Set CHRO
  * A copy of the extension for the tests. With anthropicOrigin, the AI features talk to that local server
  * instead of api.anthropic.com or Amazon Bedrock (under /bedrock/{region}/), so no test ever calls a real API.
  */
-export function extensionCopy({ anthropicOrigin = '' } = {}) {
+export function extensionCopy({ anthropicOrigin = '', selfCheckSeconds = 0 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lingolens-ext-'));
   for (const part of ['manifest.json', 'icons', 'src', 'vendor']) cpSync(join(ROOT, part), join(dir, part), { recursive: true });
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
@@ -39,6 +39,14 @@ export function extensionCopy({ anthropicOrigin = '' } = {}) {
   const coursera = "const COURSERA_MATCHES = ['https://*.coursera.org/*'];";
   if (!code.includes(coursera)) throw new Error('COURSERA_MATCHES was not found in background/pages.js');
   writeFileSync(background, code.replace(udemy, "const UDEMY_MATCHES = ['https://*.udemy.com/*', 'http://127.0.0.1/*'];").replace(coursera, "const COURSERA_MATCHES = ['https://*.coursera.org/*', 'http://127.0.0.1/*'];"));
+  if (selfCheckSeconds) {
+    // The lecture bar's self check waits for half a minute of playing; a test can make that shorter.
+    const bar = join(dir, 'src', 'content', 'video-bar.js');
+    const source = readFileSync(bar, 'utf8');
+    const wait = 'const SELF_CHECK_SECONDS = 30;';
+    if (!source.includes(wait)) throw new Error('SELF_CHECK_SECONDS was not found in video-bar.js');
+    writeFileSync(bar, source.replace(wait, `const SELF_CHECK_SECONDS = ${Number(selfCheckSeconds)};`));
+  }
   if (anthropicOrigin) {
     const providers = join(dir, 'src', 'shared', 'ai-providers.js');
     const source = readFileSync(providers, 'utf8');
@@ -80,8 +88,8 @@ export async function startServer() {
  * A new install opens the welcome page in a tab of its own. It is closed (unless keepWelcome is
  * set), because it would become the active tab and Chrome pauses drawing in background tabs.
  */
-export async function startBrowser({ keepWelcome = false, anthropicOrigin = '', ...options } = {}) {
-  const ext = extensionCopy({ anthropicOrigin });
+export async function startBrowser({ keepWelcome = false, anthropicOrigin = '', selfCheckSeconds = 0, ...options } = {}) {
+  const ext = extensionCopy({ anthropicOrigin, selfCheckSeconds });
   const browser = await launch({ extensionPath: ext.dir, ...options });
   const started = Date.now();
   let welcome = null;
