@@ -1,0 +1,234 @@
+/*
+ * The shared look of every LingoLens page (not the PDF reader, which has its own light, sepia and
+ * dark picker): colours for light and dark, the top bar, buttons, panels, inputs and messages.
+ * A page links this first and adds only what is its own.
+ *
+ * Each colour is written once with light-dark(). The page follows the computer, unless Appearance
+ * in the popup says Light or Dark: src/ui/theme.js then puts data-lv-theme on the page.
+ */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#f6f7fb, #12141c);
+  --text: light-dark(#111111, #f1f3f7);
+  --muted: light-dark(#4b5563, #a9b1bf);
+  --line: light-dark(#e5e7eb, #343a4d);
+  --accent: #4f46e5;
+  --accent-dark: #4338ca;
+  --accent-text: light-dark(#4f46e5, #a5b4fc);
+  --accent-text-strong: light-dark(#4338ca, #c7ceff);
+  --again: light-dark(#b91c1c, #f87171);
+  --hard: light-dark(#b45309, #fbbf24);
+  --good: light-dark(#15803d, #4ade80);
+  --easy: light-dark(#1d4ed8, #93c5fd);
+
+  --lv-surface: light-dark(#ffffff, #1e2230);
+  --lv-surface-2: light-dark(#f9fafb, #262b3b);
+  --lv-hover: light-dark(#f3f4f6, #2c3245);
+  --lv-row-hover: light-dark(#fafafa, #232838);
+  --lv-line-2: light-dark(#d1d5db, #4a5166);
+  --lv-line-3: light-dark(#9ca3af, #6b7280);
+  --lv-soft-text: light-dark(#1f2937, #d5dae3);
+  --lv-toast-line: light-dark(transparent, #4a5166);
+
+  --lv-accent-ink: light-dark(#312e81, #dfe3ff);
+  --lv-accent-ink-2: light-dark(#3730a3, #c7ceff);
+  --lv-accent-line: light-dark(#c7d2fe, #4c4f9a);
+  --lv-accent-line-2: light-dark(#a5b4fc, #6366f1);
+  --lv-accent-soft: light-dark(#eef2ff, #2a2d5a);
+  --lv-accent-soft-2: light-dark(#f8f9ff, #232742);
+
+  --lv-bad-ink: light-dark(#450a0a, #fecaca);
+  --lv-bad-text: light-dark(#7f1d1d, #fca5a5);
+  --lv-bad-soft: light-dark(#fee2e2, #4a1d1d);
+  --lv-bad-soft-2: light-dark(#fef2f2, #3a1919);
+  --lv-bad-line: light-dark(#fecaca, #7f2a2a);
+
+  --lv-good-ink: light-dark(#14532d, #bbf7d0);
+  --lv-good-ink-2: light-dark(#065f46, #a7f3d0);
+  --lv-good-soft: light-dark(#dcfce7, #14412a);
+  --lv-good-line: light-dark(#bbf7d0, #1f5c3a);
+  --lv-new-soft: light-dark(#ecfdf5, #123c30);
+
+  --lv-warn-ink: light-dark(#78350f, #fde68a);
+  --lv-warn-text: light-dark(#92400e, #fcd34d);
+  --lv-warn-soft: light-dark(#fef3c7, #4a3a10);
+  --lv-warn-soft-2: light-dark(#fffbeb, #33290f);
+  --lv-warn-line: light-dark(#fcd34d, #7a5c12);
+  --lv-warn-line-2: light-dark(#fde68a, #5c4610);
+
+  --lv-mark: light-dark(#fef08a, #6b5d00);
+  --lv-mark-2: light-dark(#fef9c3, #4a4210);
+  --lv-mark-ink: light-dark(#713f12, #fde68a);
+
+  --lv-font: Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --lv-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-lv-theme="light"] { color-scheme: light; }
+:root[data-lv-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--lv-font);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* ---------- the top bar ---------- */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 20px;
+  background: var(--lv-surface);
+  border-bottom: 1px solid var(--line);
+}
+.top h1 { margin: 0; font-size: 17px; white-space: nowrap; }
+.spacer { flex: 1; }
+.top-link { color: var(--accent-text); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.top-link:hover { text-decoration: underline; }
+
+/* ---------- page layout ---------- */
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 28px 16px 48px;
+}
+
+.panel {
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--lv-surface);
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.04);
+}
+.panel h2 { margin: 0 0 8px; font-size: 19px; }
+.panel p { margin: 0 0 14px; }
+
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.center { text-align: center; }
+.strong { font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions.center { justify-content: center; }
+
+/* A small uppercase label above a field or a list. */
+.field-label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
+
+/* ---------- buttons and links ---------- */
+
+.btn {
+  display: inline-block;
+  padding: 9px 16px;
+  border: 1px solid var(--lv-line-2);
+  border-radius: 10px;
+  background: var(--lv-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn:hover { background: var(--lv-hover); }
+.btn.primary { border-color: var(--accent); background: var(--accent); color: #ffffff; }
+.btn.primary:hover { background: var(--accent-dark); }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.ghost:hover { background: var(--lv-hover); color: var(--text); }
+.btn.danger { border-color: #b91c1c; background: #b91c1c; color: #ffffff; }
+.btn.danger:hover { background: #991b1b; }
+.btn.small { padding: 5px 11px; font-size: 13px; }
+.btn.wide, .btn.block { display: block; width: 100%; }
+.btn.wide { padding: 13px; }
+.btn:disabled { opacity: 0.55; cursor: default; }
+
+.link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.link:hover:not(:disabled) { color: var(--accent-text); }
+.link:disabled { opacity: 0.45; cursor: default; }
+.link.danger { color: var(--again); }
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--lv-surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.icon-btn:hover { background: var(--lv-hover); }
+
+/* A small rounded switch in a top bar, such as "AI settings". */
+.ai-switch { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--lv-surface); color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ai-switch:hover { border-color: var(--lv-accent-line); color: var(--text); }
+
+:where(button, a, summary, select, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- inputs ---------- */
+
+.input, .text-input {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--lv-line-3);
+  border-radius: 8px;
+  background: var(--lv-surface);
+  color: var(--text);
+  font: inherit;
+}
+.input:focus, .text-input:focus { border-color: var(--accent); outline: 2px solid var(--lv-accent-line); outline-offset: 0; }
+select { accent-color: var(--accent); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+
+/* ---------- keys ---------- */
+
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 5px;
+  border: 1px solid var(--lv-line-2);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--lv-surface-2);
+  color: var(--text);
+  font: 12px/1.5 var(--lv-mono);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ---------- messages ---------- */
+
+.message { padding: 10px 14px; border-radius: 10px; background: var(--lv-accent-soft); color: var(--lv-accent-ink); font-size: 14px; }
+.message.info { background: var(--lv-accent-soft); color: var(--lv-accent-ink); }
+.message.success { background: var(--lv-good-soft); color: var(--lv-good-ink); }
+.message.error { background: var(--lv-bad-soft); color: var(--lv-bad-ink); }
+.error { padding: 10px 14px; border-radius: 10px; background: var(--lv-bad-soft); color: var(--lv-bad-ink); }
+
+@media (max-width: 520px) {
+  .top { padding: 10px 16px; }
+  .panel { padding: 20px 16px; }
+}

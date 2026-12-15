@@ -1,155 +1,10 @@
-:root {
-  color-scheme: light;
-  --accent: #4f46e5;
-  --accent-dark: #4338ca;
-  --text: #111111;
-  --muted: #4b5563;
-  --line: #e5e7eb;
-  --bg: #f6f7fb;
-  --again: #b91c1c;
-  --hard: #b45309;
-  --good: #15803d;
-  --easy: #1d4ed8;
-  --accent-text: #4f46e5;
-  --accent-text-strong: #4338ca;
-  --lv-accent-ink: #312e81;
-  --lv-accent-ink-2: #3730a3;
-  --lv-accent-line: #c7d2fe;
-  --lv-accent-soft: #eef2ff;
-  --lv-bad-ink: #450a0a;
-  --lv-bad-soft: #fee2e2;
-  --lv-good-ink-2: #065f46;
-  --lv-good-soft: #dcfce7;
-  --lv-hover: #f3f4f6;
-  --lv-line-3: #9ca3af;
-  --lv-mark: #fef08a;
-  --lv-new-soft: #ecfdf5;
-  --lv-surface: #ffffff;
-  --lv-surface-2: #f9fafb;
-  --lv-warn-soft: #fef3c7;
-  --lv-warn-text: #92400e;
-  --lv-accent-line-2: #a5b4fc;
-  --lv-accent-soft-2: #f8f9ff;
-  --lv-bad-text: #7f1d1d;
-  --lv-good-ink: #14532d;
-  --lv-mark-2: #fef9c3;
-  --lv-mark-ink: #713f12;
-  --lv-row-hover: #fafafa;
-  --lv-soft-text: #1f2937;
-  --lv-toast-line: transparent;
-  --lv-warn-ink: #78350f;
-}
+/*
+ * The review page, on top of the shared look (../ui/base.css). My words, Grammar, Sentence
+ * practice, Stories and the Text reader use these styles too.
+ */
 
-/* Dark colours: when the computer uses a dark theme, or when Appearance in the popup says Dark. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-lv-theme="light"]) {
-    color-scheme: dark;
-    --text: #f1f3f7;
-    --muted: #a9b1bf;
-    --line: #343a4d;
-    --bg: #12141c;
-    --accent-text: #a5b4fc;
-    --accent-text-strong: #c7ceff;
-    --again: #f87171;
-    --hard: #fbbf24;
-    --good: #4ade80;
-    --easy: #93c5fd;
-    --lv-accent-ink: #dfe3ff;
-    --lv-accent-ink-2: #c7ceff;
-    --lv-accent-line: #4c4f9a;
-    --lv-accent-soft: #2a2d5a;
-    --lv-bad-ink: #fecaca;
-    --lv-bad-soft: #4a1d1d;
-    --lv-good-ink-2: #a7f3d0;
-    --lv-good-soft: #14412a;
-    --lv-hover: #2c3245;
-    --lv-line-3: #6b7280;
-    --lv-mark: #6b5d00;
-    --lv-new-soft: #123c30;
-    --lv-surface: #1e2230;
-    --lv-surface-2: #262b3b;
-    --lv-warn-soft: #4a3a10;
-    --lv-warn-text: #fcd34d;
-    --lv-accent-line-2: #6366f1;
-    --lv-accent-soft-2: #232742;
-    --lv-bad-text: #fca5a5;
-    --lv-good-ink: #bbf7d0;
-    --lv-mark-2: #4a4210;
-    --lv-mark-ink: #fde68a;
-    --lv-row-hover: #232838;
-    --lv-soft-text: #d5dae3;
-    --lv-toast-line: #4a5166;
-    --lv-warn-ink: #fde68a;
-  }
-}
-:root[data-lv-theme="dark"] {
-  color-scheme: dark;
-  --text: #f1f3f7;
-  --muted: #a9b1bf;
-  --line: #343a4d;
-  --bg: #12141c;
-  --accent-text: #a5b4fc;
-  --accent-text-strong: #c7ceff;
-  --again: #f87171;
-  --hard: #fbbf24;
-  --good: #4ade80;
-  --easy: #93c5fd;
-  --lv-accent-ink: #dfe3ff;
-  --lv-accent-ink-2: #c7ceff;
-  --lv-accent-line: #4c4f9a;
-  --lv-accent-soft: #2a2d5a;
-  --lv-bad-ink: #fecaca;
-  --lv-bad-soft: #4a1d1d;
-  --lv-good-ink-2: #a7f3d0;
-  --lv-good-soft: #14412a;
-  --lv-hover: #2c3245;
-  --lv-line-3: #6b7280;
-  --lv-mark: #6b5d00;
-  --lv-new-soft: #123c30;
-  --lv-surface: #1e2230;
-  --lv-surface-2: #262b3b;
-  --lv-warn-soft: #4a3a10;
-  --lv-warn-text: #fcd34d;
-  --lv-accent-line-2: #6366f1;
-  --lv-accent-soft-2: #232742;
-  --lv-bad-text: #fca5a5;
-  --lv-good-ink: #bbf7d0;
-  --lv-mark-2: #4a4210;
-  --lv-mark-ink: #fde68a;
-  --lv-row-hover: #232838;
-  --lv-soft-text: #d5dae3;
-  --lv-toast-line: #4a5166;
-  --lv-warn-ink: #fde68a;
-}
-
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-
-html, body { margin: 0; min-height: 100%; }
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.top {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 20px;
-  background: var(--lv-surface);
-  border-bottom: 1px solid var(--line);
-}
-.top h1 { margin: 0; font-size: 17px; }
+/* Review only: the header keeps one line, and only the sync status gives way when it is narrow. */
 .focus-from { min-width: 0; max-width: 40vw; overflow: hidden; padding: 3px 10px; border-radius: 999px; background: var(--lv-accent-soft); color: var(--lv-accent-ink-2); font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.spacer { flex: 1; }
-.top-link { color: var(--accent-text); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
-.top-link:hover { text-decoration: underline; }
 .progress { color: var(--muted); font-size: 13.5px; }
 .sync { display: flex; align-items: center; justify-content: flex-end; min-width: 0; max-width: 40vw; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .sync-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -162,28 +17,11 @@ body {
 .sync.problem { color: var(--again); }
 .sync button { flex: none; margin-left: 6px; }
 
-main {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  width: 100%;
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 28px 16px 40px;
-}
 
-.muted { color: var(--muted); }
-.small { font-size: 13px; }
-.center { text-align: center; }
+main { gap: 14px; max-width: 680px; padding-bottom: 40px; }
 
-.panel {
-  padding: 28px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--lv-surface);
-  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.04);
-}
-.panel h2 { margin: 0 0 8px; font-size: 20px; }
+.panel { padding: 28px; }
+.panel h2 { font-size: 20px; }
 .panel p { margin: 0 0 16px; }
 
 /* Flashcard */
@@ -264,22 +102,6 @@ main {
 .card-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .ratings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 
-.btn {
-  padding: 10px 18px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--lv-surface);
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.btn:hover { background: var(--lv-hover); }
-.btn.primary { border-color: var(--accent); background: var(--accent); color: #ffffff; }
-.btn.primary:hover { background: var(--accent-dark); }
-.btn.wide { width: 100%; padding: 13px; }
-.btn.small { padding: 5px 10px; font-size: 13px; }
-
 .rate {
   display: flex;
   flex-direction: column;
@@ -300,44 +122,14 @@ main {
 .rate.hard span { color: var(--hard); }
 .rate.good span { color: var(--good); }
 .rate.easy span { color: var(--easy); }
-.rate:disabled, .btn:disabled { opacity: 0.5; cursor: default; }
+.rate:disabled { opacity: 0.5; cursor: default; }
 
-kbd {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-  opacity: 0.6;
-}
+/* A key inside a button is quieter than a key in a sentence. */
+.rate kbd, .btn kbd, .link kbd { margin-left: 6px; padding: 0 4px; border: 1px solid currentColor; background: none; color: inherit; font-size: 11px; opacity: 0.6; }
 .rate kbd { margin: 3px 0 0; }
 
 .card-foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.link {
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-.link:hover:not(:disabled) { color: var(--accent-text); }
-.link:disabled { opacity: 0.45; cursor: default; }
 
-.icon-btn {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--lv-surface);
-  color: var(--text);
-  cursor: pointer;
-}
-.icon-btn:hover { background: var(--lv-hover); }
 .icon-btn.listening { border-color: var(--again); background: var(--lv-bad-soft); color: var(--again); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(185, 28, 28, 0.15); } }
 @media (prefers-reduced-motion: reduce) { .icon-btn.listening { animation: none; } }
@@ -377,8 +169,6 @@ kbd {
 .check-result.wrong, .check-result.skipped { background: var(--lv-bad-soft); }
 .rate.suggested { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.actions.center { justify-content: center; }
 
 .stats { display: flex; justify-content: center; gap: 28px; margin: 4px 0 18px; }
 .stats div { display: flex; flex-direction: column; align-items: center; }
@@ -387,12 +177,6 @@ kbd {
 .goal-line { margin: 0 0 16px; color: var(--text); font-weight: 600; }
 .held-line { margin: 0 0 12px; color: var(--muted); }
 
-.error {
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--lv-bad-soft);
-  color: var(--lv-bad-ink);
-}
 .keys { margin: 0; text-align: center; }
 
 @media (max-width: 520px) {

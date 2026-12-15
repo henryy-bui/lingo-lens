@@ -1,104 +1,16 @@
-:root {
-  color-scheme: light;
-  --accent: #4f46e5;
-  --accent-dark: #4338ca;
-  --text: #111111;
-  --muted: #4b5563;
-  --line: #e5e7eb;
-  --bg: #f6f7fb;
-  --accent-text: #4f46e5;
-  --accent-text-strong: #4338ca;
-  --lv-accent-ink: #1e1b4b;
-  --lv-accent-soft: #eef2ff;
-  --lv-bad-ink: #450a0a;
-  --lv-bad-soft: #fee2e2;
-  --lv-bad-text: #7f1d1d;
-  --lv-good-ink: #052e16;
-  --lv-good-soft: #dcfce7;
-  --lv-hover: #f3f4f6;
-  --lv-line-2: #d1d5db;
-  --lv-surface: #ffffff;
-  --lv-surface-2: #f9fafb;
-  --lv-warn-line: #fcd34d;
-  --lv-warn-line-2: #fde68a;
-  --lv-warn-soft-2: #fffbeb;
-}
-
-/* Dark colours: when the computer uses a dark theme, or when Appearance in the popup says Dark. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-lv-theme="light"]) {
-    color-scheme: dark;
-    --text: #f1f3f7;
-    --muted: #a9b1bf;
-    --line: #343a4d;
-    --bg: #12141c;
-    --accent-text: #a5b4fc;
-    --accent-text-strong: #c7ceff;
-    --lv-accent-ink: #dfe3ff;
-    --lv-accent-soft: #2a2d5a;
-    --lv-bad-ink: #fecaca;
-    --lv-bad-soft: #4a1d1d;
-    --lv-bad-text: #fca5a5;
-    --lv-good-ink: #bbf7d0;
-    --lv-good-soft: #14412a;
-    --lv-hover: #2c3245;
-    --lv-line-2: #4a5166;
-    --lv-surface: #1e2230;
-    --lv-surface-2: #262b3b;
-    --lv-warn-line: #7a5c12;
-    --lv-warn-line-2: #5c4610;
-    --lv-warn-soft-2: #33290f;
-  }
-}
-:root[data-lv-theme="dark"] {
-  color-scheme: dark;
-  --text: #f1f3f7;
-  --muted: #a9b1bf;
-  --line: #343a4d;
-  --bg: #12141c;
-  --accent-text: #a5b4fc;
-  --accent-text-strong: #c7ceff;
-  --lv-accent-ink: #dfe3ff;
-  --lv-accent-soft: #2a2d5a;
-  --lv-bad-ink: #fecaca;
-  --lv-bad-soft: #4a1d1d;
-  --lv-bad-text: #fca5a5;
-  --lv-good-ink: #bbf7d0;
-  --lv-good-soft: #14412a;
-  --lv-hover: #2c3245;
-  --lv-line-2: #4a5166;
-  --lv-surface: #1e2230;
-  --lv-surface-2: #262b3b;
-  --lv-warn-line: #7a5c12;
-  --lv-warn-line-2: #5c4610;
-  --lv-warn-soft-2: #33290f;
-}
-
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
+/* The popup, on top of the shared look (../ui/base.css), in a narrow window. */
 
 body {
   width: 370px;
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  min-height: 0;
   font-size: 14px;
   line-height: 1.45;
 }
 
-.top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  background: var(--lv-surface);
-  border-bottom: 1px solid var(--line);
-}
-.top h1 { margin: 0; font-size: 17px; }
+.top { position: static; gap: 12px; padding: 14px 16px; }
 .sub { margin: 0; color: var(--muted); font-size: 12.5px; }
 
-main { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+main { gap: 10px; padding: 12px; }
 #signed-in { display: flex; flex-direction: column; gap: 10px; }
 
 /*
@@ -123,49 +35,21 @@ body.starting #loading { opacity: 0; animation: late-loading 0.01s linear 0.3s f
 .profile { display: flex; align-items: center; gap: 10px; }
 .avatar { width: 36px; height: 36px; border-radius: 50%; }
 .grow { flex: 1; min-width: 0; }
-.strong { font-weight: 600; }
-.muted { color: var(--muted); }
 .small { font-size: 12.5px; }
-.center { text-align: center; }
 #profile-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 13px; }
-.input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--lv-line-2);
-  border-radius: 8px;
-  background: var(--lv-surface);
-  color: var(--text);
-  font: inherit;
-  outline: none;
-}
-.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18); }
+.input { width: 100%; border-color: var(--lv-line-2); }
 
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.actions { gap: 8px; margin-top: 10px; }
 .actions.first { margin-top: 0; }
 .or-label { margin-top: 14px; font-weight: 400; color: var(--muted); }
 .message .btn { margin-top: 8px; }
 .hint { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
 
-.btn {
-  padding: 8px 14px;
-  border: 1px solid var(--lv-line-2);
-  border-radius: 8px;
-  background: var(--lv-surface);
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.btn:hover { background: var(--lv-hover); }
-.btn.primary { border-color: var(--accent); background: var(--accent); color: #ffffff; }
-.btn.primary:hover { background: var(--accent-dark); }
-.btn.ghost { border-color: transparent; background: transparent; color: var(--muted); }
-.btn.ghost:hover { background: var(--lv-hover); color: var(--text); }
-.btn.small { padding: 6px 12px; font-size: 13px; }
-.btn.block { display: block; width: 100%; }
-.btn:disabled { opacity: 0.6; cursor: default; }
+/* Smaller buttons in the narrow popup. */
+.btn { padding: 8px 14px; border-radius: 8px; }
+.btn.small { padding: 6px 12px; }
 
 .sheet-title {
   display: block;
@@ -180,32 +64,12 @@ body.starting #loading { opacity: 0; animation: late-loading 0.01s linear 0.3s f
 
 
 .toggle { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; cursor: pointer; }
-.toggle input { margin: 3px 0 0; accent-color: var(--accent); }
+.toggle input { margin: 3px 0 0; }
 .select-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; }
 .select-row .input { width: auto; padding: 6px 8px; max-width: 60%; }
 
 .site-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0 0 26px; }
-kbd {
-  padding: 1px 6px;
-  border: 1px solid var(--lv-line-2);
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  background: var(--lv-surface-2);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.message {
-  margin: 12px 12px 0;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: var(--lv-accent-soft);
-  color: var(--lv-accent-ink);
-  font-size: 13px;
-}
-.message.error { background: var(--lv-bad-soft); color: var(--lv-bad-ink); }
-.message.success { background: var(--lv-good-soft); color: var(--lv-good-ink); }
+.message { margin: 12px 12px 0; padding: 9px 12px; font-size: 13px; }
 
 .foot { padding: 0 16px 14px; }
 
