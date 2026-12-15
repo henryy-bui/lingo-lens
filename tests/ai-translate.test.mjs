@@ -17,7 +17,7 @@ globalThis.fetch = async (url, init) => {
   return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
 };
 
-const { TRANSLATION_SCHEMA, translateInContext, translationRequest } = await import('../src/lib/ai-translate.js');
+const { PASSAGE_SCHEMA, TRANSLATION_SCHEMA, readPhrases, translateInContext, translationRequest } = await import('../src/lib/ai-translate.js');
 
 const KEY = `sk-ant-api03-${'a'.repeat(40)}wxyz`;
 const INPUT = {
@@ -71,4 +71,36 @@ test('an empty answer is an error, so the free translation stays', async (t) => 
   t.after(() => (answer = good));
   answer = { translation: ' ' };
   await assert.rejects(translateInContext({ ...INPUT, text: 'Another passage.' }), { code: 'AI_FORMAT' });
+});
+
+test('a passage also brings phrases worth learning, and a single example does not', async (t) => {
+  local.aiCheck = { provider: 'anthropic', apiKey: KEY };
+  const good = answer;
+  t.after(() => (answer = good));
+  answer = { ...good, phrases: [{ quote: 'the whole house', phrase: 'the whole house', type: 'phrase', meaning: 'cả khán phòng' }] };
+  const result = await translateInContext({ ...INPUT, phrases: true });
+  assert.deepEqual(result.phrases, [{ word: 'the whole house', type: 'phrase', meaning: 'cả khán phòng', quote: 'the whole house' }]);
+  assert.deepEqual(requests[0].body.output_config.format.schema, PASSAGE_SCHEMA);
+  assert.match(requests[0].body.system, /"meaning", say in Vietnamese/);
+
+  // An answer without usable phrases is still a translation.
+  answer = { ...good, phrases: null };
+  assert.deepEqual((await translateInContext({ ...INPUT, text: 'It was a terrible play.', phrases: true })).phrases, []);
+  await translateInContext({ ...INPUT, text: 'The house was silent.' });
+  assert.deepEqual(requests[2].body.output_config.format.schema, TRANSLATION_SCHEMA);
+  assert.doesNotMatch(requests[2].body.system, /phrases in <passage>/);
+});
+
+test('phrases are kept only when they stand in the passage, in a form LingoLens can find again', () => {
+  const passage = 'She had made up her mind. They kept putting it off, and NASA took everyone by surprise.';
+  const phrase = (quote, base, more) => ({ quote, phrase: base, type: 'phrasal verb', meaning: 'nghĩa', ...more });
+  const words = (...list) => readPhrases(list, passage).map((p) => p.word);
+  assert.deepEqual(words(phrase('made up her mind.', 'make up her mind')), ['make up her mind'], 'the base form is found by its forms');
+  assert.deepEqual(words(phrase('putting it off', 'put off')), ['putting it off'], 'the base form cannot be found in the sentence');
+  assert.deepEqual(words(phrase('ran out of time', 'run out of time')), [], 'it is not in the passage');
+  assert.deepEqual(words(phrase('mind', 'mind'), phrase('made up her mind', 'make up her mind', { meaning: ' ' })), [], 'a single word, and no meaning');
+  assert.deepEqual(words(phrase('made up', 'make up'), phrase('Made up', 'make up')), ['make up'], 'no phrase comes twice');
+  assert.deepEqual(readPhrases([phrase('made up', 'make up', { type: 'verb' })], passage)[0].type, 'phrase');
+  assert.equal(readPhrases(['She had', 'had made', 'made up', 'up her', 'her mind'].map((q) => phrase(q, q)), passage).length, 4);
+  assert.deepEqual(readPhrases('none', passage), []);
 });

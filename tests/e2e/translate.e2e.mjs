@@ -13,6 +13,11 @@ const BEFORE = 'The actor forgot his lines on opening night.';
 const PASSAGE = 'It was a terrible play, and the whole house was silent. Nobody in the front row dared to look at him.';
 const AFTER = 'The critics left before the end.';
 const ENDING = 'The curtain fell early.'; // another context than above, whose translation is already kept
+const PHRASES = [
+  { quote: 'dared to look', phrase: 'dare to look', type: 'collocation', meaning: 'dám nhìn' },
+  { quote: 'the front row', phrase: 'the front row', type: 'phrase', meaning: 'hàng ghế đầu' },
+  { quote: 'not in the passage', phrase: 'not in the passage', type: 'phrase', meaning: 'không có' },
+];
 const IN_CONTEXT = 'Đó là một vở kịch dở tệ, và cả khán phòng im lặng.';
 const ARTICLE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Theatre</title><body style="font: 18px/1.6 serif; width: 640px; margin: 40px"><nav>Home Tickets Contact</nav><main><h1>A bad night at the theatre</h1><p>${BEFORE}</p><p id="passage">${PASSAGE}</p><p>${AFTER}</p></main><footer>All rights reserved</footer></body></html>`;
 
@@ -35,7 +40,7 @@ function startServices() {
     req.on('end', () => {
       const body = JSON.parse(raw || '{}');
       ai.push(body.messages[0].content);
-      json(200, { id: 'msg_test', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ translation: IN_CONTEXT }) }] });
+      json(200, { id: 'msg_test', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ translation: IN_CONTEXT, phrases: PHRASES }) }] });
     });
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ origin: `http://127.0.0.1:${server.address().port}`, google, ai, close: () => new Promise((done) => server.close(done)) })));
@@ -163,6 +168,48 @@ describe('Translating a longer passage', { skip: skipReason }, () => {
     await page.eval(`document.querySelector('.sf-always input').click(), true`);
     await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.aiTranslate === false)`);
     await popup.eval(`chrome.storage.local.set({ aiCheck: { provider: 'anthropic', apiKey: '${KEY}', enabled: true } })`);
+  });
+
+  test('phrases worth learning come with the AI translation, and each is saved with its own sentence', async () => {
+    const page = await session.page('src/sidepanel/sidepanel.html');
+    await page.waitFor(`document.readyState === 'complete'`);
+    await popup.eval(`chrome.storage.session.set({ pendingSelection: ${JSON.stringify({ text: PASSAGE, pageUrl: 'https://example.com/a', at: 7 })} })`);
+    await page.waitFor(`document.querySelector('.sf-translation-text')?.textContent.startsWith('<') && !document.querySelector('.sf-ai').hidden`);
+    assert.equal(await page.eval(`document.querySelector('.sf-phrases').hidden`), true, 'the free translation brings none');
+    await page.eval(`(() => {
+      const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+      window.__saves = [];
+      chrome.runtime.sendMessage = async (m) => {
+        if (m.type !== 'SAVE_ENTRY') return send(m);
+        window.__saves.push(m.entry);
+        if (window.__saves.length === 1) return { ok: false, error: { code: 'X', message: 'The sheet is busy.' } };
+        return { ok: true, data: { word: m.entry.word, status: 'created' } };
+      };
+      document.querySelector('.sf-ai').click();
+      return true;
+    })()`);
+    await page.waitFor(`!document.querySelector('.sf-phrases').hidden`);
+    const rows = `[...document.querySelectorAll('.sf-phrase-list li')].map((li) => [li.querySelector('b').textContent, li.querySelector('div > div').textContent, li.querySelector('button').textContent])`;
+    assert.deepEqual(await page.eval(rows), [['dare to look', 'dám nhìn', 'Save'], ['the front row', 'hàng ghế đầu', 'Save']]);
+    const save = async () => {
+      const spot = await page.eval(`(() => { const r = document.querySelector('.sf-phrase-list button').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      await page.click(spot[0], spot[1]);
+    };
+    await save();
+    await page.waitFor(`!document.querySelector('.sf-phrases .sf-error').hidden && document.querySelector('.sf-phrase-list button').textContent === 'Save'`);
+    await save();
+    await page.waitFor(`document.querySelector('.sf-phrase-list button').textContent === 'Saved'`);
+    assert.equal(await page.eval(`document.querySelector('.sf-phrases .sf-error').hidden`), true);
+    const saves = await page.eval('window.__saves');
+    assert.equal(saves.length, 2);
+    const { word, meaning, type, example, source } = saves[1];
+    assert.deepEqual({ word, meaning, type, example }, { word: 'dare to look', meaning: 'dám nhìn', type: 'collocation', example: 'Nobody in the front row dared to look at him.' });
+    assert.match(source, /^https:\/\/example\.com\/a/);
+    assert.equal(await page.eval(`document.querySelector('.sf-card').hidden`), false, 'the form stays open for the next phrase');
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/translate-phrases.png`);
+    await page.key('Escape');
+    await page.waitFor(`document.querySelector('.sf-card').hidden`);
+    assert.deepEqual(page.errors(), []);
   });
 
   test('a word picked in a passage is saved with its own sentence', async () => {

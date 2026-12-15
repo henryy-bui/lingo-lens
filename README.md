@@ -28,7 +28,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **A comfortable PDF reader.** Search the whole PDF with **Ctrl+F**, move around with page thumbnails and the PDF's own contents, read in light, sepia or dark colours, and press **F** for a full screen focus mode. The start page lists your recent PDFs, including the ones from your computer, so you can carry on where you stopped with one click.
 * **Your words in each PDF.** The reader's **Words** panel lists the saved words that appear in the PDF, with the pages they are on. Click one to jump to it, or review just those words before you read.
 * **Save from any website.** Select a word and press **Alt+Shift+S**, or right click and choose **Save to LingoLens**. The save form opens right on the page with the sentence filled in. You can also turn on a small round save button (a bookmark with a plus sign) that appears next to the mouse whenever you select text.
-* **Translate a longer passage.** Select more than eight words, on a website, in a PDF or in a text you pasted, and the save form shows the translation of the whole passage at once. With your own AI key, **Translate with AI** gives a translation that fits the text around it.
+* **Translate a longer passage.** Select more than eight words, on a website, in a PDF or in a text you pasted, and the save form shows the translation of the whole passage at once. With your own AI key, **Translate with AI** gives a translation that fits the text around it, and suggests a few phrases worth learning.
 * **Links back to the sentence.** For web pages, the Source column holds a link that opens the page and scrolls to the exact sentence, using Chrome's text fragment links.
 * **Pronunciation saved with every word.** The save form shows the word's pronunciation in the International Phonetic Alphabet (IPA) and saves it in the IPA column of your sheet.
 * **Review with spaced repetition.** A flashcard page shows the words that are due today, each with its IPA so you can practise saying it, and the real sentences you saved. Answer Again, Hard, Good or Easy, and each word comes back just before you would forget it. The number of words to review is shown on the toolbar icon.
@@ -118,6 +118,8 @@ When you select more than eight words, the save form translates the whole passag
 This translation is free and comes from Google Translate, which translates each sentence by itself. It does not look at the text around the passage, so a word with several meanings, or a pronoun such as "she", can come out wrong.
 
 For a translation that fits the context, choose **Translate with AI** under the translation. The passage is then sent with a little of the text before and after it (up to about 700 characters on each side, without menus, and from the next or previous page of a PDF when needed), the title of the page, text or video and the heading above the passage to the AI service you chose, with your own key (see [Optional AI check](#optional-ai-check)). Each translation is one request that your account pays for, so it runs only when you ask, and LingoLens keeps the answer until you close the browser, so the same passage is not paid for twice. To have it every time, tick **Do this for every long selection**, which appears under an AI translation. It works in the PDF reader, the text reader and the side panel.
+
+**Phrases worth learning.** Under the AI translation of a longer passage you also find up to four useful phrases from it, such as phrasal verbs, collocations and idioms, each with its meaning in that passage. Choose **Save** next to a phrase to add it to your sheet with that meaning and its own sentence. The form stays open, so you can save several. They come in the same request as the translation, which makes the answer a little longer. A phrase that is already in your sheet offers **Add example** instead.
 
 On websites and video pages, **Translate with AI** opens the passage in the LingoLens side panel, where you choose it once more. Your key works only in LingoLens's own pages, so no website can ever use it. In the PDF reader, the text reader and the side panel, the AI translation appears right in the form.
 
@@ -503,7 +505,7 @@ src/lib/context-meaning.js  Meaning suggestions chosen for the sentence the word
 src/lib/speech.js           Online pronunciation links for browsers without a voice of their own
 src/lib/claude.js           Claude or an Amazon model with the learner's own key (Anthropic or Amazon Bedrock): settings and the request shared by the AI features
 src/lib/ai-check.js         The optional AI check for Sentence practice
-src/lib/ai-translate.js     The translation of a passage that fits the text around it
+src/lib/ai-translate.js     The translation of a passage that fits the text around it, and its phrases worth learning
 src/lib/ai-story.js         Bilingual stories written by Claude, added to the library in the background
 src/ui/claude-paste.js      Ask Claude in your own chat: the copy and paste steps shared by both AI pages
 src/offscreen/              Hidden page that plays the online pronunciation

@@ -9,6 +9,7 @@
  * own sentence, not with the whole passage. Google translates each sentence by itself, so "Translate
  * with AI" offers a translation that fits the text around the passage, with the learner's own key.
  * Only LingoLens's own pages may use that key, so on a website the passage moves to the side panel.
+ * That answer also brings a few phrases worth learning, each with a Save button of its own.
  */
 import '../shared/common.js';
 import { h, icon, ICONS, send } from './dom.js';
@@ -78,6 +79,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     context: null, // what surrounds the example, for the AI translation
     askFirst: false, // never start the AI translation without a click in this form
     saving: false,
+    phraseButtons: [], // the Save buttons of the phrases worth learning: { button, word, state }
     pick: null,
     unlocked: false, // the learner chose Edit to change a saved meaning
     lastKey: '',
@@ -106,7 +108,10 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     : 'Open this in the LingoLens side panel, where your own AI key can translate it to fit the text around it';
   const aiAlways = h('input', { type: 'checkbox' });
   const aiAlwaysLabel = h('label', { class: 'sf-always', title: 'In the PDF reader, the text reader and the side panel. Each translation is one request with your own AI key, which your account pays for', hidden: true }, aiAlways, 'Do this for every long selection');
-  const exampleTranslation = h('div', { class: 'sf-translation', hidden: true }, translationText, translationNote, h('div', { class: 'sf-translation-tools' }, aiLink, aiAlwaysLabel));
+  const phraseList = h('ul', { class: 'sf-phrase-list' });
+  const phraseError = h('div', { class: 'sf-error', role: 'alert', hidden: true });
+  const phrases = h('div', { class: 'sf-phrases', hidden: true }, h('div', { class: 'sf-phrases-title' }, 'Phrases worth learning'), phraseList, phraseError);
+  const exampleTranslation = h('div', { class: 'sf-translation', hidden: true }, translationText, translationNote, h('div', { class: 'sf-translation-tools' }, aiLink, aiAlwaysLabel), phrases);
   const speakWord = h('button', { class: 'sf-icon-btn sf-speak', type: 'button', title: 'Listen to the word' }, icon(SPEAKER_ICON, 16));
   const editMeaning = h('button', { class: 'sf-link', type: 'button', hidden: true, title: 'Change the meaning and type saved in your sheet' }, 'Edit');
   const error = h('div', { class: 'sf-error', role: 'alert', hidden: true });
@@ -300,6 +305,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
   function hideTranslation() {
     s.translateSeq += 1;
     exampleTranslation.hidden = true;
+    showPhrases([]);
   }
 
   function showNote(text) {
@@ -322,6 +328,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     showNote('');
     aiLink.hidden = true;
     aiAlwaysLabel.hidden = true;
+    showPhrases([]);
     let shown;
     try {
       const [translated] = await send('TRANSLATE', { texts: [text], lang: store.settings.meaningLang });
@@ -333,6 +340,45 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     translationText.textContent = shown;
     aiLink.hidden = false;
     aiLink.disabled = false;
+  }
+
+  /** The phrases worth learning that came with an AI translation of text. Each is saved with its own sentence, and the form stays open. */
+  function showPhrases(list, text = '') {
+    phraseError.hidden = true;
+    s.phraseButtons = list.map((phrase) => {
+      const example = sentenceWith(text, phrase.quote);
+      const item = { word: phrase.word, state: '', button: h('button', { class: 'sf-link', type: 'button', title: `Save with the sentence: ${example}` }) };
+      item.button.addEventListener('click', () => savePhrase(item, { word: phrase.word, meaning: phrase.meaning, type: phrase.type, example, source: s.source }));
+      return item;
+    });
+    phraseList.replaceChildren(...list.map((phrase, i) => h('li', null, h('div', null, h('b', null, phrase.word), ' ', h('span', { class: 'sf-muted' }, phrase.type), h('div', null, phrase.meaning)), s.phraseButtons[i].button)));
+    phrases.hidden = !list.length;
+    showPhraseButtons();
+  }
+
+  function showPhraseButtons() {
+    for (const { button, word, state } of s.phraseButtons) {
+      button.textContent = state || (store.find(word) ? 'Add example' : 'Save');
+      button.setAttribute('aria-label', `${button.textContent}: ${word}`);
+      button.disabled = !!state;
+    }
+  }
+
+  async function savePhrase(item, entry) {
+    el.focus({ preventScroll: true }); // the button is disabled now, and Esc must still reach the form
+    item.state = 'Saving';
+    showPhraseButtons();
+    phraseError.hidden = true;
+    try {
+      const result = await send('SAVE_ENTRY', { entry });
+      item.state = 'Saved';
+      onSaved?.(result, ...resultMessage(result, entry.word));
+    } catch (err) {
+      item.state = '';
+      phraseError.textContent = err.message;
+      phraseError.hidden = false;
+    }
+    showPhraseButtons();
   }
 
   /** Replaces the free translation with one that fits the context. The free one stays when the AI cannot answer. */
@@ -349,10 +395,11 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
         return;
       }
       const context = typeof s.context === 'function' ? await s.context() : s.context;
-      const { translation, model } = await send('AI_TRANSLATE', { input: { text, context, lang: store.settings.meaningLang } });
+      const answer = await send('AI_TRANSLATE', { input: { text, context, lang: store.settings.meaningLang, phrases: s.passage } });
       if (seq !== s.translateSeq || !s.open) return;
-      translationText.textContent = translation;
-      showNote(`Translated by ${model} to fit the context.`);
+      translationText.textContent = answer.translation;
+      showNote(`Translated by ${answer.model} to fit the context.`);
+      showPhrases(answer.phrases || [], text);
       aiLink.hidden = true;
       showAlways();
     } catch (err) {
@@ -667,7 +714,9 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
 
   store.onChange(() => {
     applyTheme();
-    if (s.open) updateExistence();
+    if (!s.open) return;
+    updateExistence();
+    showPhraseButtons();
   });
 
   /* ---------- public API ---------- */

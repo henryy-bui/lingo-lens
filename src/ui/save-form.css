@@ -219,6 +219,13 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
 .sf-translation-tools:not(:has(> :not([hidden]))) { display: none; }
 .sf-always { display: flex; align-items: center; gap: 5px; color: var(--sf-muted); font-size: 12px; cursor: pointer; }
 .sf-always[hidden] { display: none; }
+/* Phrases worth learning, from the AI translation of a passage */
+.sf-phrases { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--sf-line); }
+.sf-phrases-title { font-weight: 700; }
+.sf-phrase-list { margin: 0; padding: 0; list-style: none; }
+.sf-phrase-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 6px; }
+.sf-phrase-list .sf-link { flex: none; line-height: 1.6; }
+.sf-phrases .sf-error { margin: 6px 0 0; }
 
 .sf-tools { display: flex; justify-content: flex-end; gap: 12px; margin: 4px 0 8px; }
 .sf-tools:not(:has(> :not([hidden]))) { display: none; }
