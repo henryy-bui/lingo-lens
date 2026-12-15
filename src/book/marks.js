@@ -9,6 +9,7 @@ import { rangeIn } from './chapter.js';
 
 const LEVELS = ['B1', 'B2', 'C1', 'C2'];
 const NAMES = ['lv-known', 'lv-mastered', ...LEVELS.map((level) => `lv-level-${level.toLowerCase()}`)];
+const FLASH_MS = 2200;
 const STEP_MS = 8;
 const FIRST_STEP_MS = 3; // a new chapter is shown first, and the rest of its marks follow
 
@@ -20,6 +21,7 @@ export function createMarks({ store }) {
   let found = []; // for each block: { saved: [{ start, end, key }], levels: [{ start, end, level }] }
   let blockOf = new Map(); // text node -> [number of its block, where the node starts in it]
   let run = 0;
+  let flashTimer = 0;
 
   function findIn(block) {
     if (block.el.closest('pre')) return { saved: [], levels: [] }; // program code is not for learning words
@@ -76,6 +78,15 @@ export function createMarks({ store }) {
     },
     /** Marks the chapter again, after a word was saved or a setting changed. */
     refresh: () => draw(0, false),
+    /** Makes a word stand out for a moment. Its place is counted in the text of the block. */
+    flash(block, start, end) {
+      const range = rangeIn(block, start, end);
+      const mark = new Highlight(range);
+      mark.priority = 1; // over the mark of a saved word
+      CSS.highlights.set('lv-flash', mark);
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => CSS.highlights.delete('lv-flash'), FLASH_MS);
+    },
     savedAt: (node, offset) => markAt('saved', node, offset),
     levelAt: (node, offset) => markAt('levels', node, offset),
   };

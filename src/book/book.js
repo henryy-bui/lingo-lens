@@ -24,10 +24,10 @@ import { LEARN_CSS, createLearnList } from '../ui/learn-list.js';
 import { suggestFrom, wordsToLearn } from '../shared/suggest.js';
 import { extractSentence } from '../shared/text-tools.js';
 import { bookSource } from '../shared/pasted-text.js';
-import { partOfOldChapter } from '../shared/epub.js';
+import { chapterOf, parentEntry, partOfOldChapter } from '../shared/epub.js';
 import { listBooks, openBook, setBookPlace } from './books.js';
 import { safeSheet } from './book-style.js';
-import { buildChapter, parsePage, stylesOf } from './chapter.js';
+import { buildChapter, parsePage, rangeIn, stylesOf, withoutNoteBrackets } from './chapter.js';
 import { createMarks } from './marks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +38,7 @@ const TOP = 60; // the line under the bar where reading starts
 const WIDE = 1000; // from this width on, the sidebar stands next to the text (see book.css)
 const KEPT_PARTS = 3; // parts kept ready: the one on screen and its neighbours
 const LETTERS_PER_MINUTE = 1100; // about 190 words, a careful reader of a second language
+const MOST_WORDS = 60; // in the list of words to learn, the ones used most
 const LONGEST_NOTE = 1500; // letters. What a link leads to is shown in a small box up to this length
 const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml' };
 
@@ -45,6 +46,7 @@ const bookId = new URLSearchParams(location.search).get('id');
 const store = createVocabStore();
 let book = null;
 let now = null; // the part on screen: what buildChapter returns, with { part, sections }
+let chapterNow = null; // the chapter around it, see chapterOf
 let sectionNow = null;
 
 function toast(message, kind = '') {
@@ -189,10 +191,34 @@ function progressNow() {
 
 /** The minutes left in the chapter, which can go on in the parts after this one. */
 function minutesLeft() {
-  const { title, size } = book.parts[now.part];
-  let letters = now.letters * (1 - readOfPart());
-  for (let i = now.part + 1; i < book.parts.length && title && book.parts[i].title === title; i++) letters += (book.parts[i].size * now.letters) / (size || 1);
-  return letters / LETTERS_PER_MINUTE;
+  const perByte = now.letters / (book.parts[now.part].size || 1);
+  const later = book.parts.slice(now.part + 1, chapterNow.last + 1).reduce((n, part) => n + part.size, 0);
+  return (now.letters * (1 - readOfPart()) + later * Math.min(1, perByte)) / LETTERS_PER_MINUTE;
+}
+
+/** The entry of the contents a block of the text belongs to, or undefined before the first one. */
+function sectionAt(block) {
+  let section = null;
+  for (const one of now.sections) if (one.block <= block && (!section || one.block >= section.block)) section = one;
+  // A part without a place in the contents goes on with the section before it.
+  return (section || now.sections[0])?.entry || book.contents.findLast((entry) => entry.part >= 0 && entry.part < now.part);
+}
+
+/**
+ * The headings above a place in the text, from the chapter to the nearest one, for the AI translation. They
+ * come from the contents and from the page, as each of them can have a heading that the other leaves out.
+ */
+function headingOf(range) {
+  const node = range.startContainer;
+  const block = now.blocks.findLastIndex(({ el }) => el.contains(node) || !!(el.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const names = [];
+  for (let entry = sectionAt(Math.max(0, block)); entry; entry = parentEntry(book.contents, entry)) names.unshift(entry.label);
+  const above = now.blocks.slice(0, Math.max(0, block)).findLast(({ el }) => /^h[1-6]$/.test(el.localName));
+  const nearest = above?.text.replace(/\s+/g, ' ').trim();
+  const letters = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  if (nearest && !names.some((name) => letters(nearest).includes(letters(name)) || letters(name).includes(letters(nearest)))) names.push(nearest);
+  while (names.length > 1 && names.join(' > ').length > 200) names.shift(); // the nearest heading says the most
+  return names.join(' > ');
 }
 
 let settled = null; // the place after the last scroll, to come back to when the window gets another width
@@ -217,10 +243,7 @@ function updatePlace() {
 
   const block = blockOnTop();
   const onTop = block < 0 ? (scrollY < 4 ? 0 : Infinity) : blockTop(block) - TOP > innerHeight / 3 ? block - 1 : block;
-  let section = now.sections[0]?.entry;
-  for (const { entry, block: start } of now.sections) if (start <= onTop) section = entry;
-  // A part without a place in the contents goes on with the section before it.
-  section ||= book.contents.findLast((entry) => entry.part >= 0 && entry.part <= now.part);
+  const section = sectionAt(onTop);
   if (section === sectionNow) return;
   sectionNow = section;
   $('section').textContent = section?.label || book.title;
@@ -262,6 +285,7 @@ async function show(part, where = {}) {
   if (next !== now) {
     watcher.disconnect();
     now = next;
+    chapterNow = chapterOf(book, part);
     document.adoptedStyleSheets = [now.sheet];
     text.replaceChildren(now.root);
     for (const picture of now.pictures) {
@@ -270,12 +294,13 @@ async function show(part, where = {}) {
     }
   }
   const target = where.id && now.anchors.get(where.id);
-  if (target) window.scrollTo(0, scrollY + target.getBoundingClientRect().top - TOP - 8);
+  if (where.word) showWord(where.word);
+  else if (target) window.scrollTo(0, scrollY + target.getBoundingClientRect().top - TOP - 8);
   else showPlace(where);
   sectionNow = null; // so that the bar is filled again
   showEnds();
   updatePlace();
-  showLearn();
+  if (learnFor !== chapterNow.first) showLearn(); // the list stays as it is inside a chapter, with its focus
   marks.show(now.blocks, blockOnTop());
   clearTimeout(saveTimer);
   saveTimer = setTimeout(keepPlace, 400);
@@ -283,11 +308,15 @@ async function show(part, where = {}) {
   if (part + 1 < book.parts.length) idle(() => mine === moves && prepare(part + 1).catch(() => {}));
 }
 
-/** Goes to another place, so that the Back button of the browser leads here again. link: the learner followed a link in the text. */
-function go(part, where = {}, { link = false } = {}) {
+/**
+ * Goes to another place, so that the Back button of the browser leads here again. link: the learner followed
+ * a link in the text. steps: looking at one place after another, where Back leads to before the first one.
+ */
+function go(part, where = {}, { link = false, steps = false } = {}) {
   if (!(part >= 0 && part < book.parts.length)) return;
-  keepPlace();
-  history.pushState({ place: { part, ...where }, link }, '');
+  const again = steps && history.state?.steps;
+  if (!again) keepPlace();
+  history[again ? 'replaceState' : 'pushState']({ place: { part, ...where, word: undefined }, link, steps }, '');
   $('go-back').hidden = !link;
   return show(part, where);
 }
@@ -301,7 +330,7 @@ $('go-back').addEventListener('click', () => history.back());
 
 function showEnds() {
   const { part } = now;
-  const name = (i) => book.contents.find((entry) => entry.part === i)?.label || book.parts[i].title || `Part ${i + 1}`;
+  const name = (i) => book.contents.find((entry) => entry.part === i)?.label || (book.parts[i].title ? `${book.parts[i].title}, continued` : `Part ${i + 1}`);
   for (const [id, to] of [['prev', part - 1], ['next', part + 1]]) {
     const exists = to >= 0 && to < book.parts.length;
     $(id).disabled = !exists;
@@ -377,8 +406,9 @@ const picker = createWordPicker({
   form,
   ignore: '.bar, .sidebar, .ends, .go-back, .note, .save-bubble, .sf-card',
   skip: (el) => !!el.dataset?.note,
+  tidy: withoutNoteBrackets,
   source: () => bookSource(book.title, chapterName()),
-  about: () => ({ title: book.title, heading: sectionNow?.label || chapterName() }),
+  about: (range) => ({ title: book.title, heading: headingOf(range) }),
 });
 
 const marks = createMarks({ store });
@@ -473,27 +503,68 @@ for (const tab of tabs) {
 }
 
 document.head.append(h('style', null, LEARN_CSS));
+const steps = new Map(); // word -> the number of the use shown last, from 1
 const learnList = createLearnList({
-  formatAt: () => 'Show',
-  jumpTitle: 'Go to the sentence where it is used first',
+  formatAt: (_at, word) => stepLabel(word),
+  jumpTitle: 'Go to where it is used, and again for the next place',
   onJump: (word) => {
-    const el = now.blocks[word.at]?.el;
-    if (!el) return;
+    const step = (steps.get(word.word) || 0) % word.places.length;
+    steps.set(word.word, step + 1);
+    const { at, start, end } = word.places[step];
     if (innerWidth < WIDE) showSidebar(false);
-    el.scrollIntoView({ block: 'center' });
-    el.classList.add('here');
-    setTimeout(() => el.classList.remove('here'), 1800);
+    go(at.part, { word: { block: at.block, start, end } }, { link: true, steps: true });
+    return stepLabel(word);
   },
-  sourceFor: () => bookSource(book.title, chapterName()),
+  sourceFor: (word) => bookSource(book.title, book.parts[word.at.part].title),
 });
-$('panel-learn').append(learnList.el);
+$('panel-learn').append(h('p', { id: 'learn-chapter', class: 'learn-chapter' }), learnList.el);
 
-function showLearn() {
+function stepLabel({ word, places }) {
+  const step = steps.get(word);
+  return step && places.length > 1 ? `${step} of ${places.length}` : 'Show';
+}
+
+/** Scrolls a word of the part on screen to the middle of the window and makes it stand out. */
+function showWord({ block: i, start, end }) {
+  const block = now.blocks[i];
+  if (!block) return;
+  const { top } = rangeIn(block, start, end).getBoundingClientRect();
+  window.scrollTo(0, scrollY + top - innerHeight / 2);
+  marks.flash(block, start, end);
+}
+
+const partLines = new Map(); // part -> its text as lines for wordsToLearn. Text is small, so it is kept for the whole visit
+async function linesOf(part) {
+  if (!partLines.has(part)) {
+    const { blocks } = part === now.part ? now : buildChapter(parsePage(await book.markup(part)), book.parts[part].path);
+    partLines.set(part, blocks.map((block, i) => ({ text: block.el.closest('pre') ? '' : block.text, at: { part, block: i } })));
+  }
+  return partLines.get(part);
+}
+
+let learnRun = 0;
+let learnFor = -1; // the first part of the chapter in the list
+/** Lists the harder words of the whole chapter, also when the book keeps it in several parts. */
+async function showLearn() {
   if (!now || $('sidebar').hidden || $('panel-learn').hidden) return;
+  const mine = ++learnRun;
+  const { first, last, label } = chapterNow;
+  if (learnFor !== first) {
+    learnFor = first;
+    steps.clear();
+    $('panel-learn').scrollTop = 0;
+  }
   const from = suggestFrom(store.settings.levelMarks);
-  const lines = now.blocks.map((block, at) => ({ text: block.el.closest('pre') ? '' : block.text, at }));
   const isSaved = (word) => !!(store.find(word) || store.baseOf(word));
-  learnList.setWords(wordsToLearn(lines, { from, isSaved, exampleOf: extractSentence }), { from, empty: `There are no words at ${from} or harder in this part of the book that you have not saved yet.` });
+  const lines = [];
+  $('learn-chapter').textContent = label;
+  for (let part = first; part <= last; part++) {
+    if (!partLines.has(part) && part > first) await new Promise((resolve) => setTimeout(resolve)); // the page stays quick
+    lines.push(...(await linesOf(part).catch(() => [])));
+    if (mine !== learnRun) return;
+  }
+  const words = wordsToLearn(lines, { from, isSaved, exampleOf: (text, start, end) => withoutNoteBrackets(extractSentence(text, start, end)), limit: Infinity });
+  learnList.setWords(words.slice(0, MOST_WORDS), { from, total: words.length, empty: `There are no words at ${from} or harder in this chapter that you have not saved yet.` });
 }
 
 /* ---------- text size and colours ---------- */

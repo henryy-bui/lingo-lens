@@ -51,8 +51,16 @@ function leadsToNote(source, text) {
   const kind = `${source.getAttributeNS(EPUB, 'type') || source.getAttribute('epub:type') || ''} ${source.getAttribute('role') || ''}`;
   if (/\bnoteref\b|\bdoc-noteref\b|\bbiblioref\b/.test(kind)) return true;
   if (/backlink/.test(kind) || !NOTE_MARK.test(text)) return false;
-  return /^\s*\[/.test(text) || !!source.closest('sup') || !!source.querySelector('sup') || /^\s*\[\s*$/.test(source.previousSibling?.textContent?.slice(-1) || '');
+  if (/^\s*\[/.test(text) || source.closest('sup') || source.querySelector('sup')) return true;
+  const before = source.previousSibling?.textContent || '';
+  if (/\[\s*$/.test(before)) return true;
+  // The later numbers in [4, 5]: only a comma or a dash stands between them and the note before.
+  const other = source.previousElementSibling;
+  return other?.localName === 'a' && /^[\s,;\u2013-]+$/.test(before) && leadsToNote(other, other.textContent);
 }
+
+/** A sentence without the brackets that are left when the numbers of its notes are taken out, as in "a claim [, ]." */
+export const withoutNoteBrackets = (text) => text.replace(/\s*\[[\s,;\u2013-]*\]/g, '');
 
 /**
  * Builds a page of a book: { root, anchors, blocks, pictures }.

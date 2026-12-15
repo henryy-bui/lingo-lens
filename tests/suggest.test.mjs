@@ -35,6 +35,7 @@ test('harder words that are not saved are grouped by word, most used first, with
     ]
   );
   assert.equal(words[0].form, 'Profound');
+  assert.deepEqual(words[0].places, [{ at: 20, start: 0, end: 8 }, { at: 30, start: 8, end: 16 }], 'every use is known');
   assert.equal(words[1].example, 'Scientists scrutinized the claim.');
 
   const short = wordsToLearn(lines, { exampleOf: (text, start, end) => text.slice(start, end).toUpperCase(), limit: 1 });

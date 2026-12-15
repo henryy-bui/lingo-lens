@@ -5,6 +5,7 @@
  *
  *   root: the element that holds the text. bubble: the round button. form: the save form (save-form.js).
  *   ignore: a selector for the page's own controls. skip(element): leaves an element out of the text.
+ *   tidy(text): a last change to each piece of text that is taken.
  *   source(example): what is saved as the source. about(range): the title and heading for the AI translation.
  */
 import { capPassage, cleanPdfText, contextOf, extractSentence, isPassage, tidyTerm, BLOCK_BREAK } from '../shared/text-tools.js';
@@ -13,7 +14,7 @@ import { textWithOffsets } from './dom-text.js';
 
 const MIN_TOP = 64; // below the bar at the top of the page
 
-export function createWordPicker({ root, bubble, form, ignore, skip = null, source, about }) {
+export function createWordPicker({ root, bubble, form, ignore, skip = null, tidy = (text) => text, source, about }) {
   let anchor = null;
   let picked = null;
 
@@ -28,15 +29,16 @@ export function createWordPicker({ root, bubble, form, ignore, skip = null, sour
     let end = root.contains(range.endContainer) ? offsetOf(range.endContainer, range.endOffset) : text.length;
     while (start < end && /\s/.test(text[start])) start++;
     while (end > start && /\s/.test(text[end - 1])) end--;
-    const selected = cleanPdfText(text.slice(start, end));
+    const selected = tidy(cleanPdfText(text.slice(start, end)));
     const term = tidyTerm(selected);
     if (!term) return null;
     const passage = isPassage(selected) || text.slice(start, end).includes(BLOCK_BREAK);
+    const { before, after } = contextOf(text, start, end);
     const lines = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5);
     return {
       term: passage ? '' : term,
-      example: passage ? capPassage(selected) : extractSentence(text, start, end),
-      context: { ...about(range), ...contextOf(text, start, end) },
+      example: passage ? capPassage(selected) : tidy(extractSentence(text, start, end)),
+      context: { ...about(range), before: tidy(before), after: tidy(after) },
       rect: range.getBoundingClientRect(),
       lines,
     };

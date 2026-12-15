@@ -21,7 +21,7 @@ export function suggestFrom(levelMarksSetting) {
  * lines: [{ text, at }], where `at` is a time in seconds or a page number.
  * isSaved(word): true when the word, or the word it is a form of, is already saved.
  * exampleOf(text, start, end): the sentence to keep for the word; the whole line by default.
- * Returns [{ word, form, level, count, example, at }].
+ * Returns [{ word, form, level, count, example, at, places }], where places are all its uses: [{ at, start, end }].
  */
 export function wordsToLearn(lines, { from = 'B2', isSaved = () => false, exampleOf = (text) => text, limit = 60 } = {}) {
   const groups = new Map();
@@ -35,17 +35,19 @@ export function wordsToLearn(lines, { from = 'B2', isSaved = () => false, exampl
       if (!word || word.length < 3) continue;
       let group = groups.get(word);
       if (group === undefined) {
-        group = isSaved(word) || isSaved(form) ? null : { word, form, level: mark.level, count: 0, example: '', at: line.at, order: order++, text, start: mark.start, end: mark.end };
+        group = isSaved(word) || isSaved(form) ? null : { word, form, level: mark.level, count: 0, example: '', at: line.at, order: order++, text, start: mark.start, end: mark.end, places: [] };
         groups.set(word, group);
       }
-      if (group) group.count += 1;
+      if (!group) continue;
+      group.count += 1;
+      group.places.push({ at: line.at, start: mark.start, end: mark.end });
     }
   }
   return [...groups.values()]
     .filter(Boolean)
     .sort((a, b) => b.count - a.count || LEVELS.indexOf(b.level) - LEVELS.indexOf(a.level) || a.order - b.order)
     .slice(0, limit)
-    .map(({ word, form, level, count, at, text, start, end }) => ({ word, form, level, count, at, example: String(exampleOf(text, start, end) || text).replace(/\s+/g, ' ').trim() }));
+    .map(({ word, form, level, count, at, text, start, end, places }) => ({ word, form, level, count, at, places, example: String(exampleOf(text, start, end) || text).replace(/\s+/g, ' ').trim() }));
 }
 
 const SIMPLE_POS = new Set(['noun', 'verb', 'adjective', 'adverb', 'pronoun', 'preposition', 'conjunction', 'interjection']);

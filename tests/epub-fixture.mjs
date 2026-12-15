@@ -73,9 +73,9 @@ const lines = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `<p 
 export const RICH_BOOK = {
   ...BOOK,
   'OEBPS/content.opf': `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>The Rich Garden</dc:title><dc:creator>Ada Reader</dc:creator></metadata>
-    <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="text/one.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="text/two.xhtml" media-type="application/xhtml+xml"/><item id="c3" href="text/bad.xhtml" media-type="application/xhtml+xml"/><item id="n" href="text/notes.xhtml" media-type="application/xhtml+xml"/></manifest>
-    <spine><itemref idref="c1"/><itemref idref="c2"/><itemref idref="c3"/><itemref idref="n"/></spine></package>`,
-  'OEBPS/nav.xhtml': page('<nav epub:type="toc"><ol><li><a href="text/one.xhtml">1. Everything</a><ol><li><a href="text/one.xhtml#figures">Figures</a></li><li><a href="text/one.xhtml#tables">Tables</a></li></ol></li><li><a href="text/two.xhtml">2. A long walk</a></li><li><a href="text/bad.xhtml">3. Trouble</a></li><li><a href="text/notes.xhtml">Notes</a></li></ol></nav>'),
+    <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="text/one.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="text/two.xhtml" media-type="application/xhtml+xml"/><item id="c3" href="text/bad.xhtml" media-type="application/xhtml+xml"/><item id="c4" href="text/four.xhtml" media-type="application/xhtml+xml"/><item id="c5" href="text/five.xhtml" media-type="application/xhtml+xml"/><item id="n" href="text/notes.xhtml" media-type="application/xhtml+xml"/></manifest>
+    <spine><itemref idref="c1"/><itemref idref="c2"/><itemref idref="c3"/><itemref idref="c4"/><itemref idref="c5"/><itemref idref="n"/></spine></package>`,
+  'OEBPS/nav.xhtml': page('<nav epub:type="toc"><ol><li><a href="text/one.xhtml">1. Everything</a><ol><li><a href="text/one.xhtml#figures">Figures</a></li><li><a href="text/one.xhtml#tables">Tables</a></li></ol></li><li><a href="text/two.xhtml">2. A long walk</a></li><li><a href="text/bad.xhtml">3. Trouble</a></li><li><a href="text/four.xhtml">4. Two files</a><ol><li><a href="text/five.xhtml">The second file</a></li></ol></li><li><a href="text/notes.xhtml">Notes</a></li></ol></nav>'),
   'OEBPS/img/one.png': PNG,
   'OEBPS/style.css': '.headline { font-weight: bold; font-size: 24px; color: #ff0000; position: fixed; background: url(https://example.invalid/track.png); } body { display: none; } .bar { display: none; } .quiet { font-style: italic; }',
   'OEBPS/text/one.xhtml': `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>One</title><link rel="stylesheet" type="text/css" href="../style.css"/></head><body class="bar">
@@ -100,5 +100,7 @@ export const RICH_BOOK = {
     <img src="x" onerror="window.hacked = 'onerror'"><img src="https://example.invalid/track.png"><iframe src="javascript:window.parent.hacked = 'frame'"></iframe>
     <a href="javascript:window.hacked = 'link'">A bad link</a><form action="https://example.invalid/"><input name="password"></form><object data="https://example.invalid/a.swf"></object>
     <svg onload="window.hacked = 'svgload'"><a xlink:href="javascript:window.hacked = 1"><text>x</text></a></svg><custom-tag>The text of an unknown tag stays.</custom-tag></body></html>`,
+  'OEBPS/text/four.xhtml': page('<h1>Two files</h1><p>A meticulous gardener writes everything down.</p><p>Her garden is resilient in dry years [<a href="notes.xhtml#n1">1</a>, <a href="notes.xhtml#n2">2</a>].</p>'),
+  'OEBPS/text/five.xhtml': page(`<h2>The second file</h2>${lines(81, 100)}<p>Her notes are meticulous, and so are her tools.</p>`),
   'OEBPS/text/notes.xhtml': page(`<h1>Notes</h1><ol><li id="n1">The first note explains <em>remembering</em>.</li><li id="n2">The second note.</li></ol>`),
 };

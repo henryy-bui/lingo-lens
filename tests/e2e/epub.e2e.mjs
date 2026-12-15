@@ -157,7 +157,7 @@ describe('EPUB books', { skip: skipReason }, () => {
   });
 
   test('the contents show every level and mark the section on screen', async () => {
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.entry-go')].map((b) => b.textContent)`), ['1. Everything', 'Figures', 'Tables', '2. A long walk', '3. Trouble', 'Notes']);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.entry-go')].map((b) => b.textContent)`), ['1. Everything', 'Figures', 'Tables', '2. A long walk', '3. Trouble', '4. Two files', 'The second file', 'Notes']);
     await contents('Tables');
     await page.waitFor(`document.querySelector('.entry-go[aria-current]')?.textContent === 'Tables'`);
     assert.equal(await section(), 'Tables');
@@ -219,13 +219,29 @@ describe('EPUB books', { skip: skipReason }, () => {
     assert.deepEqual(await page.eval(`performance.getEntriesByType('resource').map((r) => r.name).filter((name) => /^https?:/.test(name))`), [], 'nothing was asked from the internet');
   });
 
-  test('the words to learn of the chapter are listed, and one leads to its sentence', async () => {
-    await contents('1. Everything');
-    await page.waitFor(`document.querySelector('#section').textContent === '1. Everything'`);
+  test('the words to learn cover the whole chapter, and Show goes to each place a word is used', async () => {
+    await contents('4. Two files');
+    await page.waitFor(`document.querySelector('#section').textContent === '4. Two files'`);
     await click('#tab-learn');
-    await page.waitFor(`/scrutinize/.test(document.querySelector('#panel-learn').innerText)`);
-    await page.eval(`[...document.querySelectorAll('#panel-learn li')].find((li) => /scrutinize/.test(li.innerText)).querySelector('button').click(), true`);
-    await page.waitFor(`/scrutinize/.test(document.querySelector('#book-text .here')?.textContent)`);
+    const row = `[...document.querySelectorAll('#panel-learn li')].find((li) => /^meticulous/.test(li.innerText))`;
+    await page.waitFor(`/used 2 times/.test((${row})?.innerText)`);
+    assert.equal(await page.eval(`document.querySelector('#learn-chapter').textContent`), '4. Two files');
+    assert.equal(await page.eval(`[...document.querySelectorAll('#panel-learn li')].find((li) => /^resilient/.test(li.innerText)).querySelector('.ll-example').textContent`), 'Her garden is resilient in dry years.', 'without the numbers of its notes and their brackets');
+    const show = () => page.eval(`(() => { const b = (${row}).querySelector('button'); b.focus(); b.click(); return true; })()`);
+    const label = () => page.eval(`(${row}).querySelector('button').textContent`);
+    const seen = (text) => page.waitFor(`(() => { const r = [...(CSS.highlights.get('lv-flash') || [])][0]; if (r?.startContainer.data !== ${JSON.stringify(text)} || r.toString() !== 'meticulous') return false; const { top } = r.getBoundingClientRect(); return top > 60 && top < innerHeight; })()`);
+    await show();
+    await seen('A meticulous gardener writes everything down.');
+    assert.equal(await label(), '1 of 2');
+    await show();
+    await seen('Her notes are meticulous, and so are her tools.');
+    assert.equal(await label(), '2 of 2');
+    assert.equal(await section(), 'The second file', 'also in the next page of the same chapter');
+    assert.equal(await page.eval(`document.activeElement === (${row}).querySelector('button')`), true, 'the button keeps the focus for the next place');
+    await shot('book-learn');
+    await click('#go-back');
+    await page.waitFor(`document.querySelector('#section').textContent === '4. Two files'`);
+    assert.equal(await page.eval(`scrollY`), 0, 'one step back leads to the place before the first word');
     await click('#tab-contents');
   });
 

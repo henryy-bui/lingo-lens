@@ -194,6 +194,33 @@ export async function openEpub(zip, { fallbackTitle = 'Untitled book' } = {}) {
   };
 }
 
+const LONGEST_CHAPTER = 300 * 1024; // of markup. A longer group of sections is a division of the book, not a chapter
+
+/** The entry of the contents that `entry` stands under, or null. */
+export function parentEntry(contents, entry) {
+  return contents.slice(0, contents.indexOf(entry)).findLast((other) => other.depth < entry.depth) || null;
+}
+
+/**
+ * The chapter a part belongs to: { first, last, label }, with the numbers of its first and last part. Some
+ * books keep each section of a chapter in a page of its own, so the sections around a part are taken
+ * together as far as their common heading in the contents goes, unless that is a whole division of the book.
+ */
+export function chapterOf({ parts, contents }, part) {
+  const start = Math.max(-1, ...contents.filter((entry) => entry.part <= part).map((entry) => entry.part));
+  let entry = contents.find((other) => other.part === start);
+  if (start < 0 || !entry) return { first: part, last: part, label: '' };
+  const spanOf = ({ label, depth }, first) => ({ first, label, last: Math.min(parts.length, ...contents.filter((other) => other.part > first && other.depth <= depth).map((other) => other.part)) - 1 });
+  let chapter = spanOf({ label: entry.label, depth: Infinity }, start); // up to the next page the contents name
+  for (; entry; entry = parentEntry(contents, entry)) {
+    const wider = spanOf(entry, entry.part < 0 ? chapter.first : entry.part);
+    const size = parts.slice(wider.first, wider.last + 1).reduce((n, { size: bytes }) => n + bytes, 0);
+    if (size > LONGEST_CHAPTER || wider.first > part || wider.last < part || /^(part|book|volume)\b/i.test(entry.label)) break;
+    chapter = wider;
+  }
+  return chapter;
+}
+
 /**
  * The part that was chapter `index` before 2026-12-15, when pages with less than a line of text were left
  * out of a book, so a book kept since then opens at the chapter the learner was reading.

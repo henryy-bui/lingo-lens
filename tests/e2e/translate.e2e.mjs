@@ -1,6 +1,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { RICH_BOOK, makeZip } from '../epub-fixture.mjs';
 import { sleep } from './chrome.mjs';
 import { dropSamplePdf, seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
 
@@ -168,6 +169,45 @@ describe('Translating a longer passage', { skip: skipReason }, () => {
     await page.eval(`document.querySelector('.sf-always input').click(), true`);
     await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.aiTranslate === false)`);
     await popup.eval(`chrome.storage.local.set({ aiCheck: { provider: 'anthropic', apiKey: '${KEY}', enabled: true } })`);
+  });
+
+  test('a passage in a book is translated with the heading it stands under', async () => {
+    const page = await session.page('src/text/text.html');
+    await page.waitFor(`document.readyState === 'complete' && !document.querySelector('#library-view').hidden`);
+    await page.eval(`(() => {
+      const bytes = Uint8Array.from(atob('${Buffer.from(makeZip(RICH_BOOK)).toString('base64')}'), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'rich.epub'));
+      const input = document.querySelector('#book-input');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`);
+    await page.waitFor(`location.pathname.endsWith('/book.html') && !!document.querySelector('#message')?.hidden`);
+    await page.waitFor(`document.querySelectorAll('#book-text img.waiting').length === 0`);
+    // The passage is under "Tables", and the top of the window still shows the section before it.
+    const ends = await page.eval(`(() => {
+      const from = document.querySelector('#book-text blockquote p');
+      const to = document.querySelectorAll('#book-text ol li')[1];
+      window.scrollBy(0, from.getBoundingClientRect().top - 640);
+      const box = (el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect(); };
+      const [a, b] = [box(from), box(to)];
+      return [[a.left + 1, a.top + a.height / 2], [b.right, b.top + b.height / 2]];
+    })()`);
+    await sleep(200);
+    assert.notEqual(await page.eval(`document.querySelector('#section').textContent`), 'Tables');
+    services.ai.length = 0;
+    await page.drag(ends[0], ends[1]);
+    const bubble = await page.waitFor(middle(`document.querySelector('#save-bubble')`));
+    await page.click(bubble[0], bubble[1]);
+    await page.waitFor(`document.querySelector('.sf-translation-text')?.textContent.startsWith('<') && !document.querySelector('.sf-ai').hidden`);
+    await page.eval(`document.querySelector('.sf-ai').click(), true`);
+    await page.waitFor(`document.querySelector('.sf-translation-text').textContent === ${JSON.stringify(IN_CONTEXT)}`);
+    assert.ok(services.ai[0].includes('<title>The Rich Garden</title>'), services.ai[0]);
+    assert.ok(services.ai[0].includes('<heading>1. Everything > Tables</heading>'), services.ai[0]);
+    assert.ok(services.ai[0].includes('<passage>A quiet quote. Third point. Fourth point.</passage>'), services.ai[0]);
+    await page.key('Escape');
+    assert.deepEqual(page.errors(), []);
   });
 
   test('phrases worth learning come with the AI translation, and each is saved with its own sentence', async () => {

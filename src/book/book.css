@@ -28,7 +28,7 @@
   --soft: #f6f7fb;
   --known-bg: rgba(250, 204, 21, 0.45);
   --mastered-line: rgba(202, 138, 4, 0.9);
-  --here: rgba(79, 70, 229, 0.16);
+  --flash: rgba(79, 70, 229, 0.38);
   --again: #b91c1c;
   --level-b1: #16a34a;
   --level-b2: #2563eb;
@@ -63,7 +63,7 @@
   --hover: #272a33;
   --soft: #20232b;
   --known-bg: rgba(250, 204, 21, 0.3);
-  --here: rgba(129, 140, 248, 0.3);
+  --flash: rgba(129, 140, 248, 0.55);
   --again: #f87171;
   --level-b1: #4ade80;
   --level-b2: #60a5fa;
@@ -135,6 +135,8 @@ button { color: inherit; font: inherit; }
 .entry-go { flex: 1; min-width: 0; padding: 6px 8px 6px 2px; border: 0; background: transparent; font-weight: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .entry-go:first-child { padding-left: 28px; }
 .entry-go:disabled { color: var(--muted); cursor: default; }
+
+.learn-chapter { margin: 0 0 6px; font-weight: 700; }
 .learn { --ll-text: var(--text); --ll-muted: var(--muted); --ll-line: var(--line); --ll-bg: var(--panel); --ll-hover: var(--hover); --ll-accent: var(--link); --ll-soft: var(--accent-soft); --ll-soft-text: var(--accent-text); --ll-mark: var(--known-bg); --ll-problem: var(--again); }
 
 /* ---------- the text ---------- */
@@ -182,8 +184,8 @@ button { color: inherit; font: inherit; }
 .book-text img { max-width: 100%; height: auto; max-height: 92vh; border-radius: 4px; background: #ffffff; vertical-align: middle; object-fit: contain; }
 .book-text img.waiting:not([width]) { min-height: 1em; }
 .book-text img.lost { display: none; }
-.book-text .here { border-radius: 4px; background: var(--here); }
 
+::highlight(lv-flash) { background-color: var(--flash); }
 ::highlight(lv-known) { background-color: var(--known-bg); }
 ::highlight(lv-mastered) { text-decoration: underline dotted var(--mastered-line); }
 ::highlight(lv-level-b1) { text-decoration: underline 2px var(--level-b1); }

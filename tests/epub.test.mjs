@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BOOK, RICH_BOOK, makeZip, page } from './epub-fixture.mjs';
 import { ZipError, readZip } from '../src/shared/zip.js';
-import { EpubError, decodeEntities, pageText, parseContainer, parseContents, openEpub, parseOpf, partOfOldChapter, resolvePath } from '../src/shared/epub.js';
+import { EpubError, chapterOf, decodeEntities, pageText, parseContainer, parseContents, openEpub, parseOpf, partOfOldChapter, resolvePath } from '../src/shared/epub.js';
 import { safeSelector, safeValue } from '../src/book/book-style.js';
 
 const NCX = '<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><docTitle><text>Book</text></docTitle><navMap><navPoint id="a" playOrder="1"><navLabel><text>One</text></navLabel><content src="text/ch%201.xhtml"/></navPoint><navPoint id="b"><navLabel>\n<text>Two &amp; more</text>\n</navLabel>\n<content src="text/ch2.xhtml#top"/><navPoint id="c"><navLabel><text>Inside two</text></navLabel><content src="text/ch2.xhtml#list"/></navPoint></navPoint></navMap></ncx>';
@@ -83,7 +83,30 @@ test('the chapter of a book kept before 2026-12-15 leads to the same page now', 
   assert.equal(await partOfOldChapter(book, 0), 1, 'the cover had too little text to count as a chapter');
   assert.equal(await partOfOldChapter(book, 1), 2);
   assert.equal(await partOfOldChapter(book, 9), 0, 'a number that does not exist opens the start');
-  assert.equal((await open(RICH_BOOK)).contents.length, 6);
+  assert.equal((await open(RICH_BOOK)).contents.length, 8);
+});
+
+test('the parts of a chapter are found, however the book divides them', () => {
+  const entry = (label, part, depth = 0) => ({ label, part, depth });
+  const book = (contents, count, size = 10_000) => ({ contents, parts: Array.from({ length: count }, () => ({ size })) });
+  const span = (b, part) => {
+    const { first, last, label } = chapterOf(b, part);
+    return [first, last, label];
+  };
+
+  const flat = book([entry('One', 1), entry('Two', 4)], 6);
+  assert.deepEqual(span(flat, 0), [0, 0, ''], 'the cover belongs to no chapter');
+  assert.deepEqual(span(flat, 3), [1, 3, 'One'], 'pages without an entry go on with the chapter before them');
+  assert.deepEqual(span(flat, 5), [4, 5, 'Two']);
+
+  const topics = book([entry('1. Ideas', 0), entry('Topic 1', 1, 1), entry('Topic 2', 2, 1), entry('2. Tools', 3), entry('Topic 3', 4, 1)], 5);
+  assert.deepEqual(span(topics, 2), [0, 2, '1. Ideas'], 'topics in pages of their own are one chapter');
+  assert.deepEqual(span(topics, 4), [3, 4, '2. Tools']);
+
+  const divided = [entry('Part I', -1), entry('Chapter 1', 0, 1), entry('A section', 0, 2), entry('Chapter 2', 1, 1), entry('Catalog', 2), entry('Chapter 3', 3, 1), entry('Chapter 4', 4, 1)];
+  assert.deepEqual(span(book(divided, 5), 1), [1, 1, 'Chapter 2'], 'a division of the book is not a chapter');
+  assert.deepEqual(span(book(divided, 5, 200_000), 2), [2, 2, 'Catalog'], 'nor is a very long group of pages');
+  assert.deepEqual(span(book(divided, 5, 200_000), 4), [4, 4, 'Chapter 4']);
 });
 
 test('only harmless styles of a book are kept, with sensible values', () => {

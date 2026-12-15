@@ -48,9 +48,9 @@ function markedExample(example, form) {
 }
 
 /**
- * formatAt(at): the label of the place a word was found, such as "2:15" or "Page 4".
- * onJump(word): go to that place. sourceFor(word): the link saved with the word.
- * Returns { el, setWords(words, { from, reading, empty }) }.
+ * formatAt(at, word): the label of the place a word was found, such as "2:15" or "Page 4".
+ * onJump(word): go to that place. It can return a new label for the button. sourceFor(word): the link saved with the word.
+ * Returns { el, setWords(words, { from, reading, empty, total }) }, where total counts the words left out of a long list too.
  */
 export function createLearnList({ formatAt, onJump, sourceFor, jumpTitle = 'Go to where it is used' }) {
   const el = h('div', { class: 'll' });
@@ -58,6 +58,7 @@ export function createLearnList({ formatAt, onJump, sourceFor, jumpTitle = 'Go t
   let words = [];
   let from = 'B2';
   let reading = false;
+  let total = 0;
   let emptyText = '';
   let saving = false;
   let status = { text: '', problem: false };
@@ -66,6 +67,7 @@ export function createLearnList({ formatAt, onJump, sourceFor, jumpTitle = 'Go t
     words = list || [];
     from = options.from || from;
     reading = !!options.reading;
+    total = options.total || 0;
     emptyText = options.empty || 'There are no harder words here that you have not saved yet.';
     // Words that were saved, or are no longer in the list, are no longer ticked.
     const present = new Set(words.map((w) => w.word));
@@ -77,6 +79,11 @@ export function createLearnList({ formatAt, onJump, sourceFor, jumpTitle = 'Go t
     if (on) ticked.add(word);
     else ticked.delete(word);
     render();
+  }
+
+  function jump(item, button) {
+    const label = onJump(item);
+    if (typeof label === 'string') button.textContent = label; // in place, so the button keeps the focus
   }
 
   function row(item) {
@@ -99,7 +106,7 @@ export function createLearnList({ formatAt, onJump, sourceFor, jumpTitle = 'Go t
             h('span', { class: 'll-level', title: `${item.level} word` }, item.level),
             h('span', { class: 'll-count' }, item.count === 1 ? 'used once' : `used ${item.count} times`)
           ),
-          onJump ? h('button', { class: 'll-jump', type: 'button', title: jumpTitle, onclick: () => onJump(item) }, formatAt(item.at)) : null
+          onJump ? h('button', { class: 'll-jump', type: 'button', title: jumpTitle, onclick: (event) => jump(item, event.currentTarget) }, formatAt(item.at, item)) : null
         ),
         h('p', { class: 'll-example' }, markedExample(item.example, item.form))
       )
@@ -114,7 +121,7 @@ export function createLearnList({ formatAt, onJump, sourceFor, jumpTitle = 'Go t
     const count = ticked.size;
     const allTicked = count === words.length;
     el.replaceChildren(
-      h('p', { class: 'll-intro' }, `${plural(words.length, 'word')} at ${from} or harder that you have not saved yet${reading ? ', so far' : ''}. Tick the ones you want to learn.`),
+      h('p', { class: 'll-intro' }, `${total > words.length ? `The ${words.length} words used most, of ${total}` : plural(words.length, 'word')} at ${from} or harder that you have not saved yet${reading ? ', so far' : ''}. Tick the ones you want to learn.`),
       h(
         'div',
         { class: 'll-tools' },
