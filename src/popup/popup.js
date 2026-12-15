@@ -245,9 +245,39 @@ async function renderAll() {
   await Promise.all([state.signedIn ? renderVocab() : null, renderReview(), renderSync()]);
 }
 
+/* ---------- Home and Settings ---------- */
+
+const TABS = ['home', 'settings'];
+
+/** Shows one view of the popup: Home (review, the sheet and the pages) or Settings. */
+function showView(name, { focus = false } = {}) {
+  for (const view of TABS) {
+    const tab = $(`tab-${view}`);
+    const selected = view === name;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    $(`view-${view}`).hidden = !selected;
+    if (selected && focus) tab.focus();
+  }
+  window.scrollTo(0, 0);
+}
+
+function bindTabs() {
+  for (const view of TABS) $(`tab-${view}`).addEventListener('click', () => showView(view));
+  // The arrow keys move between the tabs, as in any list of tabs.
+  $('tab-home').parentElement.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const now = TABS.findIndex((view) => $(`tab-${view}`).getAttribute('aria-selected') === 'true');
+    const next = (now + (event.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+    showView(TABS[next], { focus: true });
+    event.preventDefault();
+  });
+}
+
 /* ---------- actions ---------- */
 
 function bindEvents() {
+  bindTabs();
   $('sign-in').addEventListener('click', (event) =>
     busy(event.currentTarget, 'Opening Google sign in', async () => {
       try {

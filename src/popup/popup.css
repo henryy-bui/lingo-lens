@@ -7,11 +7,16 @@ body {
   line-height: 1.45;
 }
 
-.top { position: static; gap: 12px; padding: 14px 16px; }
-.sub { margin: 0; color: var(--muted); font-size: 12.5px; }
+.top { position: sticky; gap: 10px; padding: 10px 12px 10px 14px; }
+
+/* Home and Settings: two tabs in the top bar, each with a view of its own. */
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--lv-hover); }
+.tab { padding: 5px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { background: var(--lv-surface); color: var(--text); box-shadow: 0 1px 2px rgba(17, 17, 17, 0.12); }
 
 main { gap: 10px; padding: 12px; }
-#signed-in { display: flex; flex-direction: column; gap: 10px; }
+.view, #signed-in { display: flex; flex-direction: column; gap: 10px; }
 
 /*
  * While the popup gathers what it shows, its cards stay out of sight and the popup keeps its full
@@ -68,10 +73,9 @@ body.starting #loading { opacity: 0; animation: late-loading 0.01s linear 0.3s f
 .select-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; }
 .select-row .input { width: auto; padding: 6px 8px; max-width: 60%; }
 
-.site-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0 0 26px; }
+.site-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 14px; }
 .message { margin: 12px 12px 0; padding: 9px 12px; font-size: 13px; }
 
-.foot { padding: 0 16px 14px; }
 
 /* Review and sync */
 .review-row { display: flex; align-items: center; gap: 12px; }
@@ -84,6 +88,7 @@ body.starting #loading { opacity: 0; animation: late-loading 0.01s linear 0.3s f
 .sync-error { margin-top: 4px; color: var(--lv-bad-text); }
 .other-sheet { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--lv-warn-line-2); }
 
-.page-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; padding: 4px 16px 0; }
-.link-btn { padding: 4px 2px; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.link-btn:hover { color: var(--accent-text-strong); text-decoration: underline; }
+/* The other LingoLens pages, as a grid of buttons at the end of Home. */
+.page-links { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.link-btn { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--lv-surface); color: var(--accent-text); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.link-btn:hover { border-color: var(--lv-accent-line); background: var(--lv-accent-soft-2); color: var(--accent-text-strong); }

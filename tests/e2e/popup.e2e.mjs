@@ -21,7 +21,20 @@ describe('Popup', { skip: skipReason }, () => {
   test('the cards are shown in one step once everything is ready', async () => {
     await page.waitFor(`!document.body.classList.contains('starting')`);
     assert.notEqual(await page.eval(`getComputedStyle(document.querySelector('#signed-out')).display`), 'none');
-    assert.equal(await page.eval(`document.querySelector('#web-button').closest('section').offsetHeight > 0`), true);
+    assert.equal(await page.eval(`document.querySelector('#open-reader').offsetHeight > 0`), true);
+  });
+
+  test('Home opens first, and the Settings tab shows the settings', async () => {
+    const shown = (id) => page.eval(`document.querySelector('#${id}').offsetHeight > 0`);
+    assert.equal(await page.eval(`document.querySelector('#tab-home').getAttribute('aria-selected')`), 'true');
+    assert.equal(await shown('web-button'), false, 'the settings wait in their own tab');
+    await page.eval(`document.querySelector('#tab-settings').click(), true`);
+    assert.equal(await shown('web-button'), true);
+    assert.equal(await shown('open-reader'), false);
+    assert.equal(await page.eval(`document.querySelector('#tab-settings').getAttribute('aria-selected')`), 'true');
+    await page.eval(`document.querySelector('#tab-settings').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })), true`);
+    assert.equal(await shown('open-reader'), true, 'the arrow keys move between the tabs');
+    assert.equal(await page.eval(`document.activeElement.id`), 'tab-home');
   });
 
   test('settings are saved when changed', async () => {

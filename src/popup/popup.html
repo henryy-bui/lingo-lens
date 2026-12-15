@@ -10,10 +10,12 @@
 </head>
 <body class="starting">
   <header class="top">
-    <img src="../../icons/icon-48.png" width="38" height="38" alt="">
-    <div>
-      <h1>LingoLens</h1>
-      <p class="sub">Save English words from YouTube, Udemy, PDFs and any website to your Google Sheet</p>
+    <img src="../../icons/icon-48.png" width="30" height="30" alt="">
+    <h1>LingoLens</h1>
+    <span class="spacer"></span>
+    <div class="tabs" role="tablist" aria-label="Popup">
+      <button id="tab-home" class="tab" type="button" role="tab" aria-selected="true" aria-controls="view-home">Home</button>
+      <button id="tab-settings" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-settings" tabindex="-1">Settings</button>
     </div>
   </header>
 
@@ -22,78 +24,257 @@
   <main>
     <p id="loading" class="muted center">Loading</p>
 
-    <section id="signed-out" class="card" hidden>
-      <h2>Welcome</h2>
-      <p>Please sign in with your Google account so LingoLens can read and update the Google Sheet you use as your vocabulary list.</p>
-      <button id="sign-in" class="btn primary block" type="button">Sign in with Google</button>
-      <p class="hint">A Google sign in window will open. Choose the account that owns your vocabulary sheet, or that the sheet is shared with as an editor. LingoLens can only open the sheets it creates and the ones you choose for it, never the rest of your Google Drive.</p>
-    </section>
+    <div id="view-home" class="view" role="tabpanel" aria-labelledby="tab-home">
+      <section id="signed-out" class="card" hidden>
+        <h2>Welcome</h2>
+        <p>Please sign in with your Google account so LingoLens can read and update the Google Sheet you use as your vocabulary list.</p>
+        <button id="sign-in" class="btn primary block" type="button">Sign in with Google</button>
+        <p class="hint">A Google sign in window will open. Choose the account that owns your vocabulary sheet, or that the sheet is shared with as an editor. LingoLens can only open the sheets it creates and the ones you choose for it, never the rest of your Google Drive.</p>
+      </section>
 
-    <section id="signed-in" hidden>
-      <div class="card profile">
-        <img id="avatar" class="avatar" alt="" referrerpolicy="no-referrer" hidden>
-        <div class="grow">
-          <div id="profile-name" class="strong"></div>
-          <div id="profile-email" class="muted small"></div>
-        </div>
-        <button id="sign-out" class="btn ghost small" type="button">Sign out</button>
-      </div>
-
-      <div id="review-card" class="card" hidden>
-        <div class="review-row">
+      <section id="signed-in" hidden>
+        <div class="card profile">
+          <img id="avatar" class="avatar" alt="" referrerpolicy="no-referrer" hidden>
           <div class="grow">
-            <h2>Review</h2>
-            <div id="review-summary" class="small"></div>
+            <div id="profile-name" class="strong"></div>
+            <div id="profile-email" class="muted small"></div>
           </div>
-          <button id="start-review" class="btn primary small" type="button">Start review</button>
+          <button id="sign-out" class="btn ghost small" type="button">Sign out</button>
         </div>
-        <div id="review-progress" class="muted small"></div>
-        <div id="review-goal" class="muted small" hidden></div>
-        <div class="review-more">
-          <button id="open-sentences" class="btn ghost small" type="button" title="Translate the sentences you saved into your language, and back into English">Sentence practice</button>
-          <button id="open-stories" class="btn ghost small" type="button" title="Read stories written around your saved words, in English and your language">Bilingual stories</button>
+        <div id="review-card" class="card" hidden>
+          <div class="review-row">
+            <div class="grow">
+              <h2>Review</h2>
+              <div id="review-summary" class="small"></div>
+            </div>
+            <button id="start-review" class="btn primary small" type="button">Start review</button>
+          </div>
+          <div id="review-progress" class="muted small"></div>
+          <div id="review-goal" class="muted small" hidden></div>
+          <div class="review-more">
+            <button id="open-sentences" class="btn ghost small" type="button" title="Translate the sentences you saved into your language, and back into English">Sentence practice</button>
+            <button id="open-stories" class="btn ghost small" type="button" title="Read stories written around your saved words, in English and your language">Bilingual stories</button>
+          </div>
         </div>
-      </div>
-
-      <div id="sync-card" class="card sync-card" hidden>
-        <div id="sync-text" class="small"></div>
-        <div id="sync-error" class="small sync-error" hidden></div>
-        <div class="actions">
-          <button id="sync-now" class="btn small" type="button">Sync now</button>
-          <button id="sync-access" class="btn primary small" type="button" hidden>Choose the sheet</button>
-        </div>
-        <div id="other-sheet" class="other-sheet" hidden>
-          <span id="other-text" class="muted small"></span>
-          <button id="discard-other" class="btn ghost small" type="button">Discard</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <h2>Vocabulary sheet</h2>
-
-        <div id="sheet-connected" hidden>
-          <a id="sheet-link" class="sheet-title" target="_blank" rel="noopener"></a>
-          <div id="sheet-meta" class="muted small"></div>
+        <div id="sync-card" class="card sync-card" hidden>
+          <div id="sync-text" class="small"></div>
+          <div id="sync-error" class="small sync-error" hidden></div>
           <div class="actions">
-            <button id="refresh" class="btn small" type="button">Refresh</button>
-            <button id="change-sheet" class="btn ghost small" type="button">Use another sheet</button>
+            <button id="sync-now" class="btn small" type="button">Sync now</button>
+            <button id="sync-access" class="btn primary small" type="button" hidden>Choose the sheet</button>
+          </div>
+          <div id="other-sheet" class="other-sheet" hidden>
+            <span id="other-text" class="muted small"></span>
+            <button id="discard-other" class="btn ghost small" type="button">Discard</button>
           </div>
         </div>
+        <div class="card">
+          <h2>Vocabulary sheet</h2>
 
-        <form id="sheet-form" hidden>
-          <div class="actions first">
-            <button id="pick-sheet" class="btn primary small" type="button">Choose from Google Drive</button>
-            <button id="create-sheet" class="btn small" type="button">Create a new sheet</button>
-            <button id="cancel-change" class="btn ghost small" type="button" hidden>Cancel</button>
+          <div id="sheet-connected" hidden>
+            <a id="sheet-link" class="sheet-title" target="_blank" rel="noopener"></a>
+            <div id="sheet-meta" class="muted small"></div>
+            <div class="actions">
+              <button id="refresh" class="btn small" type="button">Refresh</button>
+              <button id="change-sheet" class="btn ghost small" type="button">Use another sheet</button>
+            </div>
           </div>
-          <label for="sheet-url" class="label or-label">Or paste the link to your Google Sheet</label>
-          <input id="sheet-url" class="input" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off" required>
-          <div class="actions">
-            <button class="btn small" type="submit">Connect</button>
-          </div>
-          <p class="hint">Google asks you to confirm the sheet you choose or paste, because LingoLens can only open sheets you give it. Row 1 should hold the headers. LingoLens looks for Word, Meaning, Type, Example, Source and Date Added, and adds any of these columns that are missing. If your link points to a specific tab, that tab is used.</p>
-        </form>
+
+          <form id="sheet-form" hidden>
+            <div class="actions first">
+              <button id="pick-sheet" class="btn primary small" type="button">Choose from Google Drive</button>
+              <button id="create-sheet" class="btn small" type="button">Create a new sheet</button>
+              <button id="cancel-change" class="btn ghost small" type="button" hidden>Cancel</button>
+            </div>
+            <label for="sheet-url" class="label or-label">Or paste the link to your Google Sheet</label>
+            <input id="sheet-url" class="input" type="text" placeholder="https://docs.google.com/spreadsheets/d/..." autocomplete="off" required>
+            <div class="actions">
+              <button class="btn small" type="submit">Connect</button>
+            </div>
+            <p class="hint">Google asks you to confirm the sheet you choose or paste, because LingoLens can only open sheets you give it. Row 1 should hold the headers. LingoLens looks for Word, Meaning, Type, Example, Source and Date Added, and adds any of these columns that are missing. If your link points to a specific tab, that tab is used.</p>
+          </form>
+        </div>
+      </section>
+
+      <div id="site-row" class="card site-row" hidden>
+        <span id="site-text" class="muted small"></span>
+        <button id="site-toggle" class="btn ghost small" type="button"></button>
       </div>
+
+      <section class="card">
+        <h2>Read a PDF</h2>
+        <p class="small">Open a PDF in the LingoLens Reader, then double-click any word to save it together with its sentence.</p>
+        <div class="actions first">
+          <button id="open-current-pdf" class="btn primary small" type="button" hidden>Open this PDF in the reader</button>
+          <button id="open-reader" class="btn small" type="button">Open a PDF</button>
+        </div>
+      </section>
+
+      <nav class="page-links" aria-label="LingoLens pages">
+        <button class="link-btn" type="button" data-page="words">My words</button>
+        <button class="link-btn" type="button" data-page="grammar" title="Learn the grammar used in the sentences you saved with your words">Grammar</button>
+        <button class="link-btn" type="button" data-page="text" title="Paste any English text or open an EPUB book, and read it with your saved words marked">Text reader</button>
+        <button class="link-btn" type="button" data-page="progress">My progress</button>
+        <button class="link-btn" type="button" data-page="welcome">Getting started</button>
+        <button class="link-btn" type="button" data-page="help">Help and backup</button>
+      </nav>
+    </div>
+
+    <div id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <section class="card">
+        <h2>YouTube</h2>
+        <label class="toggle"><input type="checkbox" data-setting="enabled"><span>Show the learning bar on YouTube videos</span></label>
+        <label class="toggle"><input type="checkbox" data-setting="autoCaptions"><span>Turn on subtitles automatically</span></label>
+        <label class="toggle"><input type="checkbox" data-setting="hideNativeCaptions"><span>Hide the original YouTube subtitles</span></label>
+        <label class="toggle"><input type="checkbox" data-setting="pauseOnHover"><span>Pause the video while my mouse is on the subtitles</span></label>
+        <label class="toggle"><input type="checkbox" data-setting="dualSubtitles"><span>Show a translation under each subtitle (key H)</span></label>
+        <label class="toggle"><input type="checkbox" data-setting="transcriptPanel"><span>Show the transcript next to the video</span></label>
+        <label class="toggle"><input type="checkbox" data-setting="autoPause"><span>Pause automatically after each subtitle line (key Q)</span></label>
+        <label class="toggle"><input type="checkbox" data-setting="blurSubtitles"><span>Blur subtitles until I hover over them (listening practice)</span></label>
+        <label class="select-row">
+          <span>Subtitle text size on YouTube</span>
+          <select data-setting="subtitleSize" class="input">
+            <option value="70">70%</option>
+            <option value="80">80%</option>
+            <option value="90">90%</option>
+            <option value="100">100% (default)</option>
+            <option value="115">115%</option>
+            <option value="130">130%</option>
+            <option value="150">150%</option>
+            <option value="175">175%</option>
+          </select>
+        </label>
+        <p class="hint">On the video, hover over the subtitles and click A- or A+ above them, or press - or +. Drag the dots between those buttons to move the subtitles up, down, left or right, and double click the dots to put them back.</p>
+        <p class="hint">Keys on a video: <kbd>A</kbd> previous line, <kbd>S</kbd> repeat, <kbd>D</kbd> next line, <kbd>Q</kbd> auto pause, <kbd>H</kbd> translation, <kbd>+</kbd> and <kbd>-</kbd> text size. Click a word to save it, or drag across several words for a collocation.</p>
+      </section>
+
+      <section class="card">
+        <h2>Udemy, Coursera and Netflix</h2>
+        <label class="toggle"><input type="checkbox" id="udemy-bar"><span>Show the LingoLens subtitle bar on Udemy lectures</span></label>
+        <label class="toggle"><input type="checkbox" id="coursera-bar"><span>Show the LingoLens subtitle bar on Coursera lectures</span></label>
+        <label class="toggle"><input type="checkbox" id="netflix-bar"><span>Show the LingoLens subtitle bar on Netflix</span></label>
+        <p class="hint">Turn on English subtitles in the player of the course. On Netflix, LingoLens finds the English subtitles by itself when the title has them. Then click a word in the bar to save it, or drag across several words for a phrase. The bar uses the YouTube settings above: the translation under each subtitle, hiding the original subtitles, pausing while your mouse is on them, pausing after each line, blurred subtitles and the text size. Hover over the bar for the buttons that change the text size, move the bar and play the line before or after.</p>
+      </section>
+
+      <section class="card">
+        <h2>Any website</h2>
+        <p class="small">Select a word on any page, then press <kbd id="shortcut">Alt+Shift+S</kbd> or right click and choose <strong>Save to LingoLens</strong>. The save form opens right on the page.</p>
+        <label class="toggle"><input type="checkbox" id="web-button"><span>Also show a Save button whenever I select a few words on a website</span></label>
+        <label class="toggle"><input type="checkbox" id="web-highlight"><span>Highlight my saved words on websites, and show their meaning when I point at them</span></label>
+        <p id="shortcut-hint" class="hint">You can change the shortcut at chrome://extensions/shortcuts.</p>
+      </section>
+
+      <section class="card">
+        <h2>Reading PDFs</h2>
+        <label class="toggle"><input type="checkbox" id="pdf-auto"><span>Open PDF links in the LingoLens Reader automatically</span></label>
+      </section>
+
+      <section class="card">
+        <h2>Review</h2>
+        <label class="select-row">
+          <span>Review cards</span>
+          <select data-setting="reviewCards" class="input">
+            <option value="mixed">Mixed: also type the word, fill gaps and listen</option>
+            <option value="flashcards">Flashcards only</option>
+          </select>
+        </label>
+        <label class="select-row">
+          <span>New words to learn each day</span>
+          <select data-setting="newPerDay" class="input">
+            <option value="5">5</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+            <option value="20">20</option>
+            <option value="30">30</option>
+            <option value="50">50</option>
+          </select>
+        </label>
+        <label class="select-row">
+          <span>Reviews each day, at most</span>
+          <select data-setting="reviewsPerDay" class="input">
+            <option value="0">No limit</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+            <option value="200">200</option>
+          </select>
+        </label>
+        <label class="select-row">
+          <span>Daily goal</span>
+          <select data-setting="dailyGoal" class="input">
+            <option value="0">No goal</option>
+            <option value="10">10 answers a day</option>
+            <option value="20">20 answers a day</option>
+            <option value="30">30 answers a day</option>
+            <option value="50">50 answers a day</option>
+            <option value="100">100 answers a day</option>
+          </select>
+        </label>
+        <label class="select-row">
+          <span>Remind me to review</span>
+          <select data-setting="reviewReminder" class="input">
+            <option value="">No reminder</option>
+            <option value="07:00">Every day at 7:00</option>
+            <option value="09:00">Every day at 9:00</option>
+            <option value="12:00">Every day at 12:00</option>
+            <option value="18:00">Every day at 18:00</option>
+            <option value="20:00">Every day at 20:00</option>
+            <option value="21:30">Every day at 21:30</option>
+          </select>
+        </label>
+        <p class="hint">Every answer counts towards the goal: review cards, sentences you translate, lines of a video you type or say, and stories you read. The reminder appears only on days when words are waiting, while Chrome is open.</p>
+        <label class="toggle"><input type="checkbox" data-setting="reviewBadge"><span>Show the number of words to review on the toolbar icon</span></label>
+        <label class="toggle"><input type="checkbox" data-setting="checkKnown"><span>Check up to 3 words I marked as known each day</span></label>
+        <label class="toggle"><input type="checkbox" data-setting="grammarQuestions"><span>Ask a quick grammar question on some review cards</span></label>
+      </section>
+
+      <section class="card">
+        <h2>Language and appearance</h2>
+        <label class="select-row">
+          <span>My language, for meanings and translations</span>
+          <select data-setting="meaningLang" class="input">
+            <option value="en">English only (no translations)</option>
+            <option value="vi">Vietnamese</option>
+            <option value="ja">Japanese</option>
+            <option value="ko">Korean</option>
+            <option value="zh-CN">Chinese (Simplified)</option>
+            <option value="th">Thai</option>
+            <option value="id">Indonesian</option>
+            <option value="es">Spanish</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+            <option value="pt">Portuguese</option>
+          </select>
+        </label>
+        <label class="select-row">
+          <span>Voice, for listening and for checking how you say a word</span>
+          <select data-setting="voice" class="input">
+            <option value="en-US">American English</option>
+            <option value="en-GB">British English</option>
+            <option value="en-AU">Australian English</option>
+          </select>
+        </label>
+        <label class="select-row">
+          <span>Mark harder words I have not saved</span>
+          <select data-setting="levelMarks" class="input">
+            <option value="">Off</option>
+            <option value="B1">B1 and harder</option>
+            <option value="B2">B2 and harder</option>
+            <option value="C1">C1 and harder</option>
+            <option value="C2">C2 only</option>
+          </select>
+        </label>
+        <p class="hint">Harder words get a coloured underline on YouTube, on Udemy, in PDFs and on websites, so you can spot the ones worth learning: green for B1, blue for B2, orange for C1 and red for C2. The levels come from the CEFR word lists.</p>
+        <label class="select-row">
+          <span>Appearance</span>
+          <select data-setting="theme" class="input">
+            <option value="auto">Match my computer</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <p class="hint">Appearance applies to every LingoLens page and panel. On YouTube, Match my computer follows YouTube's own light or dark theme.</p>
+      </section>
 
       <div id="export-card" class="card" hidden>
         <h2>Export</h2>
@@ -111,174 +292,8 @@
         </div>
         <p id="export-hint" class="hint"></p>
       </div>
-    </section>
-
-    <section class="card">
-      <h2>Any website</h2>
-      <p class="small">Select a word on any page, then press <kbd id="shortcut">Alt+Shift+S</kbd> or right click and choose <strong>Save to LingoLens</strong>. The save form opens right on the page.</p>
-      <label class="toggle"><input type="checkbox" id="web-button"><span>Also show a Save button whenever I select a few words on a website</span></label>
-      <label class="toggle"><input type="checkbox" id="web-highlight"><span>Highlight my saved words on websites, and show their meaning when I point at them</span></label>
-      <div id="site-row" class="site-row" hidden>
-        <span id="site-text" class="muted small"></span>
-        <button id="site-toggle" class="btn ghost small" type="button"></button>
-      </div>
-      <p id="shortcut-hint" class="hint">You can change the shortcut at chrome://extensions/shortcuts.</p>
-    </section>
-
-    <section class="card">
-      <h2>Udemy, Coursera and Netflix</h2>
-      <label class="toggle"><input type="checkbox" id="udemy-bar"><span>Show the LingoLens subtitle bar on Udemy lectures</span></label>
-      <label class="toggle"><input type="checkbox" id="coursera-bar"><span>Show the LingoLens subtitle bar on Coursera lectures</span></label>
-      <label class="toggle"><input type="checkbox" id="netflix-bar"><span>Show the LingoLens subtitle bar on Netflix</span></label>
-      <p class="hint">Turn on English subtitles in the player of the course. On Netflix, LingoLens finds the English subtitles by itself when the title has them. Then click a word in the bar to save it, or drag across several words for a phrase. The bar uses the settings for YouTube below: the translation under each subtitle, hiding the original subtitles, pausing while your mouse is on them, pausing after each line, blurred subtitles and the text size. Hover over the bar for the buttons that change the text size, move the bar and play the line before or after.</p>
-    </section>
-
-    <section class="card">
-      <h2>Reading PDFs</h2>
-      <p class="small">Open a PDF in the LingoLens Reader, then double-click any word to save it together with its sentence.</p>
-      <label class="toggle"><input type="checkbox" id="pdf-auto"><span>Open PDF links in the LingoLens Reader automatically</span></label>
-      <div class="actions">
-        <button id="open-current-pdf" class="btn primary small" type="button" hidden>Open this PDF in the reader</button>
-        <button id="open-reader" class="btn small" type="button">Open a PDF</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Settings</h2>
-      <label class="toggle"><input type="checkbox" data-setting="enabled"><span>Show the learning bar on YouTube videos</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="autoCaptions"><span>Turn on subtitles automatically</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="hideNativeCaptions"><span>Hide the original YouTube subtitles</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="pauseOnHover"><span>Pause the video while my mouse is on the subtitles</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="dualSubtitles"><span>Show a translation under each subtitle (key H)</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="transcriptPanel"><span>Show the transcript next to the video</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="autoPause"><span>Pause automatically after each subtitle line (key Q)</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="blurSubtitles"><span>Blur subtitles until I hover over them (listening practice)</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="reviewBadge"><span>Show the number of words to review on the toolbar icon</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="checkKnown"><span>Check up to 3 words I marked as known each day</span></label>
-      <label class="toggle"><input type="checkbox" data-setting="grammarQuestions"><span>Ask a quick grammar question on some review cards</span></label>
-      <label class="select-row">
-        <span>Subtitle text size on YouTube</span>
-        <select data-setting="subtitleSize" class="input">
-          <option value="70">70%</option>
-          <option value="80">80%</option>
-          <option value="90">90%</option>
-          <option value="100">100% (default)</option>
-          <option value="115">115%</option>
-          <option value="130">130%</option>
-          <option value="150">150%</option>
-          <option value="175">175%</option>
-        </select>
-      </label>
-      <p class="hint">On the video, hover over the subtitles and click A- or A+ above them, or press - or +. Drag the dots between those buttons to move the subtitles up, down, left or right, and double click the dots to put them back.</p>
-      <label class="select-row">
-        <span>New words to learn each day</span>
-        <select data-setting="newPerDay" class="input">
-          <option value="5">5</option>
-          <option value="10">10</option>
-          <option value="15">15</option>
-          <option value="20">20</option>
-          <option value="30">30</option>
-          <option value="50">50</option>
-        </select>
-      </label>
-      <label class="select-row">
-        <span>Reviews each day, at most</span>
-        <select data-setting="reviewsPerDay" class="input">
-          <option value="0">No limit</option>
-          <option value="20">20</option>
-          <option value="50">50</option>
-          <option value="100">100</option>
-          <option value="200">200</option>
-        </select>
-      </label>
-      <label class="select-row">
-        <span>Daily goal</span>
-        <select data-setting="dailyGoal" class="input">
-          <option value="0">No goal</option>
-          <option value="10">10 answers a day</option>
-          <option value="20">20 answers a day</option>
-          <option value="30">30 answers a day</option>
-          <option value="50">50 answers a day</option>
-          <option value="100">100 answers a day</option>
-        </select>
-      </label>
-      <label class="select-row">
-        <span>Remind me to review</span>
-        <select data-setting="reviewReminder" class="input">
-          <option value="">No reminder</option>
-          <option value="07:00">Every day at 7:00</option>
-          <option value="09:00">Every day at 9:00</option>
-          <option value="12:00">Every day at 12:00</option>
-          <option value="18:00">Every day at 18:00</option>
-          <option value="20:00">Every day at 20:00</option>
-          <option value="21:30">Every day at 21:30</option>
-        </select>
-      </label>
-      <p class="hint">Every answer counts towards the goal: review cards, sentences you translate, lines of a video you type or say, and stories you read. The reminder appears only on days when words are waiting, while Chrome is open.</p>
-      <label class="select-row">
-        <span>Review cards</span>
-        <select data-setting="reviewCards" class="input">
-          <option value="mixed">Mixed: also type the word, fill gaps and listen</option>
-          <option value="flashcards">Flashcards only</option>
-        </select>
-      </label>
-      <label class="select-row">
-        <span>My language, for meanings and translations</span>
-        <select data-setting="meaningLang" class="input">
-          <option value="en">English only (no translations)</option>
-          <option value="vi">Vietnamese</option>
-          <option value="ja">Japanese</option>
-          <option value="ko">Korean</option>
-          <option value="zh-CN">Chinese (Simplified)</option>
-          <option value="th">Thai</option>
-          <option value="id">Indonesian</option>
-          <option value="es">Spanish</option>
-          <option value="fr">French</option>
-          <option value="de">German</option>
-          <option value="pt">Portuguese</option>
-        </select>
-      </label>
-      <label class="select-row">
-        <span>Mark harder words I have not saved</span>
-        <select data-setting="levelMarks" class="input">
-          <option value="">Off</option>
-          <option value="B1">B1 and harder</option>
-          <option value="B2">B2 and harder</option>
-          <option value="C1">C1 and harder</option>
-          <option value="C2">C2 only</option>
-        </select>
-      </label>
-      <label class="select-row">
-        <span>Voice, for listening and for checking how you say a word</span>
-        <select data-setting="voice" class="input">
-          <option value="en-US">American English</option>
-          <option value="en-GB">British English</option>
-          <option value="en-AU">Australian English</option>
-        </select>
-      </label>
-      <label class="select-row">
-        <span>Appearance</span>
-        <select data-setting="theme" class="input">
-          <option value="auto">Match my computer</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </label>
-      <p class="hint">Appearance applies to every LingoLens page and panel. On YouTube, Match my computer follows YouTube's own light or dark theme.</p>
-      <p class="hint">Harder words get a coloured underline on YouTube, on Udemy, in PDFs and on websites, so you can spot the ones worth learning: green for B1, blue for B2, orange for C1 and red for C2. The levels come from the CEFR word lists.</p>
-    </section>
+    </div>
   </main>
-
-  <nav class="page-links" aria-label="LingoLens pages">
-    <button class="link-btn" type="button" data-page="words">My words</button>
-    <button class="link-btn" type="button" data-page="grammar" title="Learn the grammar used in the sentences you saved with your words">Grammar</button>
-    <button class="link-btn" type="button" data-page="text" title="Paste any English text or open an EPUB book, and read it with your saved words marked">Text reader</button>
-    <button class="link-btn" type="button" data-page="progress">My progress</button>
-    <button class="link-btn" type="button" data-page="welcome">Getting started</button>
-    <button class="link-btn" type="button" data-page="help">Help and backup</button>
-  </nav>
-
-  <footer class="foot muted small">YouTube keys: A previous line, S repeat, D next line, Q auto pause, H translation, + and - text size. Click a word to save it, or drag across several words for a collocation.</footer>
 
   <script type="module" src="popup.js"></script>
 </body>
