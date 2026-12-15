@@ -55,6 +55,9 @@ const {
   userPrompt,
 } = await import('../src/lib/ai-check.js');
 const { FIX_PROMPT, keyNotes, pastePrompt, readPasted, templateOf } = await import('../src/shared/claude-paste.js');
+const { converseId } = await import('../src/shared/ai-providers.js');
+const { STORY_SCHEMA } = await import('../src/lib/ai-story.js');
+const { GRAMMAR_SCHEMA, WRITING_SCHEMA } = await import('../src/lib/ai-grammar.js');
 
 const KEY = `sk-ant-api03-${'a'.repeat(40)}wxyz`;
 const claudeSays = (answer, extra = {}) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(answer) }], ...extra });
@@ -387,6 +390,119 @@ describe('Amazon Bedrock', () => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+});
+
+describe('Amazon models in Amazon Bedrock', () => {
+  const BEDROCK_KEY = `ABSK${'Q'.repeat(60)}k9z=`;
+  const nova = (extra = {}) => ({ provider: 'bedrock', apiKey: BEDROCK_KEY, model: 'amazon.nova-2-lite-v1:0', region: 'ap-southeast-1', enabled: true, ...extra });
+  const novaSays = (input, extra = {}) => ({ output: { message: { role: 'assistant', content: [{ toolUse: { toolUseId: 't1', name: 'give_answer', input } }] } }, stopReason: 'tool_use', ...extra });
+
+  test('a Converse request goes to bedrock-runtime, with one tool the model has to use for its JSON', () => {
+    const { url, init } = buildRequest(nova(), TO_ENGLISH);
+    const body = JSON.parse(init.body);
+    assert.equal(url, 'https://bedrock-runtime.ap-southeast-1.amazonaws.com/model/global.amazon.nova-2-lite-v1%3A0/converse');
+    assert.deepEqual(init.headers, { 'content-type': 'application/json', authorization: `Bearer ${BEDROCK_KEY}` });
+    assert.equal(body.system[0].text, systemPrompt(TO_ENGLISH));
+    assert.equal(body.messages[0].content[0].text, userPrompt(TO_ENGLISH));
+    assert.deepEqual(body.inferenceConfig, { maxTokens: 16000, temperature: 0 });
+    const { name, inputSchema } = body.toolConfig.tools[0].toolSpec;
+    assert.deepEqual(body.toolConfig.toolChoice, { tool: { name } });
+    assert.deepEqual(Object.keys(inputSchema.json).sort(), ['properties', 'required', 'type'], 'Nova takes only these at the top');
+    assert.deepEqual(inputSchema.json.required, SCHEMA.required);
+    assert.doesNotMatch(init.body, /additionalProperties/);
+    assert.equal(JSON.parse(buildRequest(nova({ model: 'amazon.nova-pro-v1:0' }), TO_ENGLISH).init.body).inferenceConfig.maxTokens, 10000, 'the longest answer of Nova Pro');
+  });
+
+  test('each region uses the inference profile AWS offers there', () => {
+    const cases = [
+      ['amazon.nova-pro-v1:0', 'us-east-1', 'us.amazon.nova-pro-v1:0'],
+      ['amazon.nova-pro-v1:0', 'ap-southeast-1', 'apac.amazon.nova-pro-v1:0'],
+      ['amazon.nova-pro-v1:0', 'eu-west-2', 'amazon.nova-pro-v1:0'],
+      ['amazon.nova-lite-v1:0', 'ca-central-1', 'ca.amazon.nova-lite-v1:0'],
+      ['amazon.nova-micro-v1:0', 'eu-central-1', 'eu.amazon.nova-micro-v1:0'],
+      ['amazon.nova-micro-v1:0', 'ap-southeast-1', ''],
+      ['amazon.nova-2-lite-v1:0', 'sa-east-1', ''],
+      ['amazon.ergo-1.0', 'ap-southeast-1', 'global.amazon.ergo-1.0'],
+      ['amazon.ergo-1.0', 'me-central-1', ''],
+    ];
+    for (const [model, region, id] of cases) assert.equal(converseId(model, region), id, `${model} in ${region}`);
+  });
+
+  test('the answer is read from the tool, and a blocked or cut off answer is explained', async () => {
+    local.aiCheck = nova();
+    reply = () => ({ status: 200, body: novaSays(GOOD) });
+    const result = await checkTranslation({ ...TO_ENGLISH, answer: 'nova answer' });
+    assert.equal(result.verdict, 'partly');
+    assert.equal(result.better, GOOD.better);
+    assert.equal(result.model, 'Amazon Nova 2 Lite');
+    requests.length = 0;
+    reply = () => ({ status: 200, body: { output: { message: { content: [] } }, stopReason: 'content_filtered' } });
+    await assert.rejects(checkTranslation({ ...TO_ENGLISH, answer: 'nova blocked' }), { code: 'AI_REFUSED' });
+    assert.equal(requests.length, 1, 'no other model is asked');
+    reply = () => ({ status: 200, body: novaSays({}, { stopReason: 'max_tokens' }) });
+    await assert.rejects(checkTranslation({ ...TO_ENGLISH, answer: 'nova cut off' }), { code: 'AI_INCOMPLETE' });
+    reply = () => ({ status: 200, body: { output: { message: { content: [] } }, stopReason: 'malformed_tool_use' } });
+    await assert.rejects(checkTranslation({ ...TO_ENGLISH, answer: 'nova malformed' }), { code: 'AI_FORMAT' });
+  });
+
+  test('Ergo is held to the JSON Schema, gets room to think and no temperature, and its thinking is left out', async () => {
+    const { url, init } = buildRequest(nova({ model: 'amazon.ergo-1.0' }), TO_ENGLISH);
+    const body = JSON.parse(init.body);
+    assert.equal(url, 'https://bedrock-runtime.ap-southeast-1.amazonaws.com/model/global.amazon.ergo-1.0/converse');
+    assert.deepEqual(body.inferenceConfig, { maxTokens: 16000 });
+    assert.equal(body.toolConfig, undefined);
+    assert.equal(body.outputConfig.textFormat.type, 'json_schema');
+    assert.deepEqual(JSON.parse(body.outputConfig.textFormat.structure.jsonSchema.schema), SCHEMA);
+
+    local.aiCheck = nova({ model: 'amazon.ergo-1.0' });
+    reply = () => ({ status: 200, body: { output: { message: { content: [{ reasoningContent: { reasoningText: { text: 'Let me see.' } } }, { text: JSON.stringify(GOOD) }] } }, stopReason: 'end_turn' } });
+    const result = await checkTranslation({ ...TO_ENGLISH, answer: 'ergo answer' });
+    assert.equal(result.verdict, 'partly');
+    assert.equal(result.model, 'Amazon Ergo 1.0');
+    requests.length = 0;
+    local.aiCheck = nova();
+    await saveAiConfig({ model: 'amazon.ergo-1.0' });
+    assert.equal(requests[0].body.inferenceConfig.maxTokens, 8192, 'the key is tried with room to think too');
+  });
+
+  test('every schema is one Ergo accepts: each object closed and every key required', () => {
+    const closed = (schema, path) => {
+      if (schema.type === 'array') closed(schema.items, `${path}[]`);
+      if (schema.type !== 'object') return;
+      assert.equal(schema.additionalProperties, false, path);
+      assert.deepEqual([...schema.required].sort(), Object.keys(schema.properties).sort(), path);
+      for (const [key, value] of Object.entries(schema.properties)) closed(value, `${path}.${key}`);
+    };
+    for (const [name, schema] of Object.entries({ SCHEMA, STORY_SCHEMA, GRAMMAR_SCHEMA, WRITING_SCHEMA })) closed(schema, name);
+  });
+
+  test('changing from Claude to Nova keeps the key, tries it at the new address and swaps the permission', async () => {
+    local.aiCheck = nova({ model: 'anthropic.claude-opus-5-5' });
+    reply = () => ({ status: 200, body: { output: { message: { content: [{ text: 'OK' }] } }, stopReason: 'end_turn' } });
+    const status = await saveAiConfig({ model: 'amazon.nova-2-lite-v1:0' });
+    assert.equal(status.model, 'amazon.nova-2-lite-v1:0');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].body.inferenceConfig.maxTokens, 16);
+    assert.equal(requests[0].body.toolConfig, undefined);
+    assert.deepEqual(removedOrigins, ['https://bedrock-mantle.ap-southeast-1.api.aws/*']);
+    granted = false;
+    await assert.rejects(saveAiConfig({ model: 'anthropic.claude-opus-5-5', enabled: false }), { code: 'AI_PERMISSION' });
+    granted = true;
+    await assert.rejects(saveAiConfig({ model: 'amazon.nova-micro-v1:0' }), { code: 'BAD_REGION', message: /does not offer Amazon Nova Micro in Asia Pacific \(Singapore\)/ });
+    assert.equal(local.aiCheck.model, 'amazon.nova-2-lite-v1:0');
+  });
+
+  test('errors tell a bad key from a missing permission, though both are error 403', () => {
+    const said = (status, message) => describeHttpError(status, message, nova());
+    assert.equal(said(403, 'Invalid API Key format: Must start with pre-defined prefix').code, 'AI_AUTH');
+    assert.equal(said(403, 'Authentication failed: Please make sure your API Key is valid.').code, 'AI_AUTH');
+    assert.equal(said(403, 'Bearer Token has expired').code, 'AI_AUTH');
+    const denied = said(403, 'User: arn:aws:iam::1:user/a is not authorized to perform: bedrock:CallWithBearerToken');
+    assert.equal(denied.code, 'AI_FORBIDDEN');
+    assert.match(denied.message, /bedrock:CallWithBearerToken and bedrock:InvokeModel/);
+    assert.equal(said(403, "You don't have access to the model with the specified model ID.").code, 'AI_MODEL_ACCESS');
+    assert.equal(said(424, 'Model produced invalid sequence as part of ToolUse').code, 'AI_FORMAT');
   });
 });
 

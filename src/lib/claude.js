@@ -1,10 +1,13 @@
 /*
- * Claude, with the learner's own key: the settings and the request shared by the AI features (the AI
- * check in Sentence practice, src/lib/ai-check.js, and Bilingual stories, src/lib/ai-story.js). Every
- * AI feature is off until the learner saves a key.
+ * Claude or one of Amazon's models, with the learner's own key: the settings and the request shared by the AI
+ * features (the AI check in Sentence practice, src/lib/ai-check.js, Bilingual stories,
+ * src/lib/ai-story.js, and grammar, src/lib/ai-grammar.js). Every AI feature is off until the learner
+ * saves a key.
  *
  * The key comes from one of two services (src/shared/ai-providers.js): Anthropic, or Amazon Bedrock,
- * which bills an AWS account. Both take the same Messages API request.
+ * which bills an AWS account. Claude takes the same Messages API request in both. Amazon's
+ * models, in Bedrock only, take a Converse request (converseRequest), and their answer is put into the shape of a
+ * Messages API answer (fromConverse), so the features read every model in the same way.
  *
  * The key stays in chrome.storage.local on this computer. Only this background worker reads it, and
  * it is sent only to the chosen service. The pages get a status without the key (see getAiStatus).
@@ -12,6 +15,7 @@
  * Plain fetch() is used on purpose: the extension has no build step, so it cannot bundle the
  * @anthropic-ai/sdk or @anthropic-ai/bedrock-sdk packages, and each feature makes a single request.
  * API reference: https://platform.claude.com/docs/en/api/messages
+ * Converse: https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html
  */
 import {
   ANTHROPIC_MODELS,
@@ -26,6 +30,8 @@ import {
   originFor,
   otherBedrockModels,
   providerOf,
+  regionProblem,
+  usesConverse,
 } from '../shared/ai-providers.js';
 import { readPasted } from '../shared/claude-paste.js';
 
@@ -37,6 +43,8 @@ export const API_ORIGIN = 'https://api.anthropic.com/*';
 const API_VERSION = '2026-10-21';
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 const TIMEOUT_MS = 45_000;
+// Ergo thinks first, and Bedrock may need up to 90 seconds to prepare a JSON Schema it has not seen.
+const REASONING_TIMEOUT_MS = 120_000;
 
 export const AI_MODELS = ANTHROPIC_MODELS;
 export const DEFAULT_MODEL = AI_MODELS[0].id;
@@ -129,6 +137,7 @@ export async function saveAiConfig({ provider, apiKey, model, region, enabled, a
 
   if (!next.apiKey) throw new AiError('NO_KEY', `Please paste your ${providerOf(service).keyLabel}.`);
   if (service === 'bedrock' && !isRegion(next.region)) throw new AiError('BAD_REGION', 'Please choose the AWS region for Amazon Bedrock.');
+  if (regionProblem(next)) throw new AiError('BAD_REGION', regionProblem(next));
   if (typed && !looksLikeKey(typed, service)) {
     throw new AiError(
       'BAD_KEY',
@@ -141,7 +150,8 @@ export async function saveAiConfig({ provider, apiKey, model, region, enabled, a
   }
 
   const keyChanged = !!typed && typed !== current.apiKey;
-  const moved = !same || (service === 'bedrock' && next.region !== current.region);
+  // Another service, another region, or a change between Claude and an Amazon model in Bedrock.
+  const moved = !same || originFor(next) !== originFor(current);
   if ((next.enabled || keyChanged || moved || access) && !(await hasPermission(next))) throw new AiError('AI_PERMISSION', `Chrome did not allow LingoLens to reach ${name}. Please save again and choose Allow.`);
   // Amazon Bedrock opens each model to an account separately, so a new model is tried there too.
   if (keyChanged || moved || (service === 'bedrock' && next.model !== current.model)) await tryKey(next);
@@ -165,11 +175,13 @@ export async function removeAiConfig() {
 /* ---------- the request ---------- */
 
 /**
- * A Messages API request: { url, init }. With schema, Claude answers in JSON of that shape.
- * effort: low for short, well defined tasks, which keeps them quick and cheap. model: another model
- * of the same service (the Bedrock fallback), instead of the saved one.
+ * The request for the chosen model: { url, init }. With schema, the model answers in JSON of that
+ * shape. effort (Claude): low for short, well defined tasks, which keeps them quick and cheap.
+ * creative (Amazon Nova): allow some variety, so asking again gives another text. model: another
+ * model of the same service (the Bedrock fallback), instead of the saved one.
  */
-export function messagesRequest(config, { system, user, schema, effort = 'low', maxTokens = 16000, model } = {}) {
+export function messagesRequest(config, { system, user, schema, effort = 'low', maxTokens = 16000, creative = false, model } = {}) {
+  if (usesConverse({ ...config, model: model || config.model })) return converseRequest({ ...config, model: model || config.model }, { system, user, schema, maxTokens, creative });
   const provider = providerOf(config.provider).id;
   const info = modelOf(model || config.model, provider);
   const body = {
@@ -196,14 +208,64 @@ export function messagesRequest(config, { system, user, schema, effort = 'low', 
   return { url: apiUrl(config, 'messages'), init: { method: 'POST', headers, body: JSON.stringify(body) } };
 }
 
+const ANSWER_TOOL = 'give_answer';
+
+/* Nova reads only type, properties and required at the top of a tool's schema, so the rest is left out. */
+function novaSchema(schema) {
+  if (schema?.type === 'object') {
+    const properties = Object.fromEntries(Object.entries(schema.properties || {}).map(([key, value]) => [key, novaSchema(value)]));
+    return { type: 'object', ...(schema.description ? { description: schema.description } : {}), properties, required: schema.required || [] };
+  }
+  return schema?.type === 'array' ? { ...schema, items: novaSchema(schema.items) } : schema;
+}
+
 /**
- * Sends a request built from options (see messagesRequest) and returns Claude's answer. Amazon
+ * A Converse request for one of Amazon's models. Ergo can be held to a JSON Schema:
+ * https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html
+ * Nova cannot, so AWS advises giving it one tool it has to use, whose input has the shape of the
+ * schema, at temperature 0:
+ * https://docs.aws.amazon.com/nova/latest/userguide/prompting-structured-output.html
+ */
+function converseRequest(config, { system, user, schema, maxTokens, creative }) {
+  const info = modelOf(config.model, 'bedrock');
+  // Thinking counts towards maxTokens, and AWS advises at least 8192 for a model that always thinks.
+  const limit = info.reasons ? Math.max(maxTokens, 8192) : Math.min(maxTokens, info.maxTokens || maxTokens);
+  const body = {
+    system: [{ text: system }],
+    messages: [{ role: 'user', content: [{ text: user }] }],
+    inferenceConfig: info.reasons ? { maxTokens: limit } : { maxTokens: limit, temperature: creative ? 0.7 : 0 },
+  };
+  if (schema && info.jsonOutput) {
+    body.outputConfig = { textFormat: { type: 'json_schema', structure: { jsonSchema: { name: ANSWER_TOOL, schema: JSON.stringify(schema) } } } };
+  } else if (schema) {
+    const { description, ...json } = novaSchema(schema);
+    body.toolConfig = {
+      tools: [{ toolSpec: { name: ANSWER_TOOL, description: description || 'Gives the complete answer to the learner.', inputSchema: { json } } }],
+      toolChoice: { tool: { name: ANSWER_TOOL } },
+    };
+  }
+  return { url: apiUrl(config), init: { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${config.apiKey}` }, body: JSON.stringify(body) } };
+}
+
+const CONVERSE_STOPS = { tool_use: 'end_turn', content_filtered: 'refusal', guardrail_intervened: 'refusal', model_context_window_exceeded: 'max_tokens' };
+
+/** A Converse answer in the shape of a Messages API answer: a tool's input becomes the JSON text. */
+function fromConverse(data) {
+  const blocks = data?.output?.message?.content || [];
+  const answer = blocks.find((block) => block.toolUse)?.toolUse.input;
+  const text = answer === undefined ? blocks.map((block) => block.text || '').join('') : JSON.stringify(answer);
+  return { stop_reason: CONVERSE_STOPS[data?.stopReason] || data?.stopReason, content: [{ type: 'text', text }] };
+}
+
+/**
+ * Sends a request built from options (see messagesRequest) and returns the model's answer. Amazon
  * Bedrock has no server side fallback, so when a Bedrock model declines, the same request goes once to
  * the model Anthropic suggests instead (answer.servedBy names it). If that fails too, the first
  * answer stands and readJson explains it.
  */
 export async function ask(config, options, timeoutMs = TIMEOUT_MS) {
   const { url, init } = messagesRequest(config, options);
+  if (usesConverse(config)) return fromConverse(await post(url, init, modelOf(config.model, 'bedrock').reasons ? Math.max(timeoutMs, REASONING_TIMEOUT_MS) : timeoutMs, config));
   const answer = await post(url, init, timeoutMs, config);
   const fallback = providerOf(config.provider).id === 'bedrock' && answer?.stop_reason === 'refusal' ? modelOf(config.model, 'bedrock').fallbackModel : '';
   if (!fallback) return answer;
@@ -218,15 +280,15 @@ export async function ask(config, options, timeoutMs = TIMEOUT_MS) {
 /** The name of the model that wrote the answer. */
 export const answeredBy = (config, answer) => modelOf(answer?.servedBy || config.model, providerOf(config.provider).id).label;
 
-/** The JSON in Claude's answer. refused: the message to show when Claude declines. */
-export function readJson(data, { refused = 'Claude could not do this. Please try again.' } = {}) {
+/** The JSON in the model's answer. refused: the message to show when the model declines. */
+export function readJson(data, { refused = 'The AI could not do this. Please try again.' } = {}) {
   if (data?.stop_reason === 'refusal') throw new AiError('AI_REFUSED', refused);
-  if (data?.stop_reason === 'max_tokens') throw new AiError('AI_INCOMPLETE', 'Claude stopped before finishing. Please try again.');
+  if (data?.stop_reason === 'max_tokens') throw new AiError('AI_INCOMPLETE', 'The AI stopped before finishing. Please try again.');
   const text = (data?.content || []).filter((block) => block.type === 'text').map((block) => block.text).join('');
   try {
     return JSON.parse(text);
   } catch {
-    throw new AiError('AI_FORMAT', 'Claude returned an answer LingoLens could not read. Please try again.');
+    throw new AiError('AI_FORMAT', 'The AI returned an answer LingoLens could not read. Please try again.');
   }
 }
 
@@ -256,28 +318,33 @@ function describeBedrockError(status, message, config) {
   const said = message ? ` Amazon Bedrock said: "${message}"` : '';
   const region = config.region || DEFAULT_REGION;
   const model = modelOf(config.model, 'bedrock');
-  if (status === 401) {
+  // The address for Amazon's own models answers 403, not 401, when it does not accept the key itself.
+  const badKey = status === 403 && /(api key|bearer token|security token).*(invalid|valid|expired|format)|invalid (api key|bearer token)|authentication failed/i.test(message) && !/not authorized to perform/i.test(message);
+  if (status === 401 || badKey) {
     return new AiError(
       'AI_AUTH',
-      `Amazon Bedrock did not accept this API key (error 401). The key may have expired (short term keys last at most 12 hours), or it may be a short term key made in another region: those work only where they were made, and this request went to ${region}.${said}`
+      `Amazon Bedrock did not accept this API key (error ${status}). The key may have expired (short term keys last at most 12 hours), or it may be a short term key made in another region: those work only where they were made, and this request went to ${region}.${said}`
     );
   }
   if (status === 403 && /not available for this account|access to (the|this) model|don't have access|do not have access|model access/i.test(message)) {
     return new AiError(
       'AI_MODEL_ACCESS',
-      `Your key works, but Amazon Bedrock does not let your AWS account use ${model.label}. AWS decides which Claude models each account may use. Please choose another model in the AI settings, such as ${otherBedrockModels(model.id).join(' or ')}, or see which models your account can use in the Amazon Bedrock console.${said}`
+      `Your key works, but Amazon Bedrock does not let your AWS account use ${model.label}. AWS decides which models each account may use. Please choose another model in the AI settings, such as ${otherBedrockModels(model.id).join(' or ')}, or see which models your account can use in the Amazon Bedrock console.${said}`
     );
   }
   if (status === 403) {
+    const needs = model.routes ? 'bedrock:CallWithBearerToken and bedrock:InvokeModel' : 'bedrock-mantle:CallWithBearerToken and bedrock-mantle:CreateInference';
     return new AiError(
       'AI_FORBIDDEN',
-      `Amazon Bedrock accepted the key but refused the request (error 403). Please check that the IAM user behind the key is allowed bedrock-mantle:CallWithBearerToken and bedrock-mantle:CreateInference.${said}`
+      `Amazon Bedrock accepted the key but refused the request (error 403). Please check that the IAM user behind the key is allowed ${needs}.${said}`
     );
   }
   if (status === 404 || (status === 400 && /model/i.test(message))) {
     return new AiError('AI_MODEL', `${model.label} is not available to your AWS account in ${region}. Please choose another model or region in the AI settings.${said}`);
   }
   if (status === 429) return new AiError('AI_BUSY', 'Amazon Bedrock is receiving too many requests right now. Please try again in a moment.');
+  if (status === 408) return new AiError('AI_TIMEOUT', 'The AI took too long to answer. Please try again.');
+  if (status === 424) return new AiError('AI_FORMAT', `${model.label} could not finish this answer. Please try again, or choose another model in the AI settings.${said}`);
   if (status >= 500) return new AiError('AI_BUSY', 'Amazon Bedrock is busy right now. Please try again in a moment.');
   return new AiError('AI_API', `Amazon Bedrock returned an error (${status}).${said}`);
 }
@@ -307,7 +374,7 @@ export async function post(url, init, timeoutMs = TIMEOUT_MS, config = {}) {
   try {
     res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
-    if (err?.name === 'TimeoutError') throw new AiError('AI_TIMEOUT', 'Claude took too long to answer. Please try again.');
+    if (err?.name === 'TimeoutError') throw new AiError('AI_TIMEOUT', 'The AI took too long to answer. Please try again.');
     throw new AiError(
       'AI_OFFLINE',
       providerOf(config.provider).id === 'bedrock'
@@ -327,7 +394,7 @@ export async function post(url, init, timeoutMs = TIMEOUT_MS, config = {}) {
 async function tryKey(config) {
   if (config.provider === 'bedrock') {
     const { url, init } = messagesRequest(config, { system: 'Reply with OK.', user: 'Hello.', maxTokens: 16 });
-    await post(url, init, TIMEOUT_MS, config);
+    await post(url, init, modelOf(config.model, 'bedrock').reasons ? REASONING_TIMEOUT_MS : TIMEOUT_MS, config);
     return;
   }
   const { init } = messagesRequest(config, { system: 'Reply with OK.', user: 'Hello.' });

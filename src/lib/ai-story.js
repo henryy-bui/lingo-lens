@@ -131,9 +131,9 @@ async function keepStory(request, answer, model, problem = 'AI_FORMAT') {
 /** Asks Claude for a story, keeps it in the library and returns it. */
 export async function writeStory(input) {
   const request = storyRequest(input);
-  const config = await requireConfig({ off: 'Stories are written by Claude with your own API key, from Anthropic or Amazon Bedrock. Please add your key in the AI settings first.' });
-  const data = await ask(config, { system: storySystemPrompt(request), user: storyUserPrompt(request), schema: STORY_SCHEMA, maxTokens: 16000 }, STORY_TIMEOUT_MS);
-  const answer = readJson(data, { refused: 'Claude could not write this story. Please try other words or another topic.' });
+  const config = await requireConfig({ off: 'Stories are written by AI with your own API key, from Anthropic or Amazon Bedrock. Please add your key in the AI settings first.' });
+  const data = await ask(config, { system: storySystemPrompt(request), user: storyUserPrompt(request), schema: STORY_SCHEMA, maxTokens: 16000, creative: true }, STORY_TIMEOUT_MS);
+  const answer = readJson(data, { refused: 'The AI could not write this story. Please try other words or another topic.' });
   return keepStory(request, answer, answeredBy(config, data));
 }
 

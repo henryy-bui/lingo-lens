@@ -90,7 +90,7 @@ const requestOptions = (request) => ({ system: grammarSystemPrompt(request), use
 /* ---------- the answer ---------- */
 
 /** Claude's JSON answer, checked and tidied into { summary, points, wordNote }. */
-export function readExplanation(raw, { code = 'AI_FORMAT', message = 'Claude returned an answer LingoLens could not read. Please try again.' } = {}) {
+export function readExplanation(raw, { code = 'AI_FORMAT', message = 'The AI returned an answer LingoLens could not read. Please try again.' } = {}) {
   // A chat model may write "Present_Perfect" or "b1" where the API always writes the exact value.
   const choice = (value) => String(value ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
   const points = (Array.isArray(raw?.points) ? raw.points : [])
@@ -124,9 +124,9 @@ async function keep(request, explanation, model) {
  */
 export async function explainGrammar(input) {
   const request = grammarRequest(input);
-  const config = await requireConfig({ off: 'Grammar is explained by Claude with your own API key, from Anthropic or Amazon Bedrock. Please add your key in the AI settings first, or ask your own AI chat.' });
+  const config = await requireConfig({ off: 'Grammar is explained by AI with your own API key, from Anthropic or Amazon Bedrock. Please add your key in the AI settings first, or ask your own AI chat.' });
   const data = await ask(config, requestOptions(request));
-  const explanation = readExplanation(readJson(data, { refused: 'Claude could not explain this sentence. The points LingoLens found by itself are still shown.' }));
+  const explanation = readExplanation(readJson(data, { refused: 'The AI could not explain this sentence. The points LingoLens found by itself are still shown.' }));
   return keep(request, explanation, answeredBy(config, data));
 }
 
@@ -212,7 +212,7 @@ export function writingRequest(input = {}) {
 const writingOptions = (request) => ({ system: writingSystemPrompt(request), user: writingUserPrompt(request), schema: WRITING_SCHEMA });
 
 /** Claude's JSON answer, checked and tidied into { verdict, feedback, mistakes, better }. */
-export function readWriting(raw, sentence = '', { code = 'AI_FORMAT', message = 'Claude returned an answer LingoLens could not read. Please try again.' } = {}) {
+export function readWriting(raw, sentence = '', { code = 'AI_FORMAT', message = 'The AI returned an answer LingoLens could not read. Please try again.' } = {}) {
   const verdict = String(raw?.verdict ?? '').trim().toLowerCase();
   if (!WRITING_VERDICTS.includes(verdict)) throw new AiError(code, message);
   const mistakes = (Array.isArray(raw.mistakes) ? raw.mistakes : [])
@@ -230,11 +230,11 @@ onSettingsChange(() => writingCache.clear());
 /** Checks a sentence the learner wrote with one point: { verdict, feedback, mistakes, better, model }. */
 export async function checkWriting(input) {
   const request = writingRequest(input);
-  const config = await requireConfig({ off: 'Your sentence is checked by Claude with your own API key, from Anthropic or Amazon Bedrock. Please add your key in the AI settings first, or ask your own AI chat.' });
+  const config = await requireConfig({ off: 'Your sentence is checked by AI with your own API key, from Anthropic or Amazon Bedrock. Please add your key in the AI settings first, or ask your own AI chat.' });
   const key = JSON.stringify([config.provider, config.model, request.point.id, request.lang, request.sentence]);
   if (writingCache.has(key)) return writingCache.get(key);
   const data = await ask(config, writingOptions(request));
-  const result = { ...readWriting(readJson(data, { refused: 'Claude could not check this sentence. Please try another one.' }), request.sentence), model: answeredBy(config, data) };
+  const result = { ...readWriting(readJson(data, { refused: 'The AI could not check this sentence. Please try another one.' }), request.sentence), model: answeredBy(config, data) };
   if (writingCache.size > 200) writingCache.clear();
   writingCache.set(key, result);
   return result;

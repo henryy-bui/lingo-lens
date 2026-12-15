@@ -1,12 +1,16 @@
 /*
- * The two services that can run Claude for LingoLens's AI features, each with the learner's own key:
+ * The two services that can run LingoLens's AI features, each with the learner's own key:
  *   anthropic  the Claude API (api.anthropic.com), billed to an Anthropic account
- *   bedrock    Claude in Amazon Bedrock (bedrock-mantle.{region}.api.aws), billed to an AWS account,
- *              so AWS credit pays for it
- * Both take the same Messages API request. Pure data and helpers, shared by the background worker
- * (src/lib/claude.js) and the AI settings window (src/ui/ai-settings.js).
+ *   bedrock    Amazon Bedrock, billed to an AWS account, so AWS credit pays for it. One Bedrock key
+ *              runs two families of models, which Bedrock serves at different addresses:
+ *                Claude       bedrock-mantle.{region}.api.aws, with the same Messages API request
+ *                Amazon       bedrock-runtime.{region}.amazonaws.com, with a Converse API request
+ *                             (Nova and Ergo)
+ * Pure data and helpers, shared by the background worker (src/lib/claude.js) and the AI settings
+ * window (src/ui/ai-settings.js).
  *
- * Bedrock reference: https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock
+ * Claude in Bedrock: https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock
+ * Endpoints: https://docs.aws.amazon.com/bedrock/latest/userguide/endpoints.html
  */
 
 export const PROVIDERS = Object.freeze([
@@ -50,15 +54,42 @@ export const ANTHROPIC_MODELS = Object.freeze([
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', cost: 'about half a US cent per answer', storyCost: 'about 3 US cents per story', fallback: true },
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', cost: 'well under a tenth of a US cent per answer', storyCost: 'well under 1 US cent per story', fallback: false },
 ]);
+
+/*
+ * Where Amazon's own models can be called from, and how. Most regions reach them through an inference
+ * profile, whose name is put before the model ID (us.amazon.nova-pro-v1:0). An empty name means the
+ * model ID is used as it is. Regions that are not listed do not offer the model. From the model cards:
+ * https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards.html
+ */
+const US = ['us-east-1', 'us-east-2', 'us-west-1', 'us-west-2'];
+const EU = ['eu-west-1', 'eu-west-3', 'eu-central-1', 'eu-north-1', 'eu-south-1', 'eu-south-2', 'il-central-1'];
+const APAC = ['ap-southeast-1', 'ap-southeast-2', 'ap-southeast-4', 'ap-northeast-1', 'ap-northeast-2', 'ap-south-1'];
+const ERGO = { global: [...US, 'ca-central-1', 'ca-west-1', 'sa-east-1', ...EU, 'eu-west-2', 'eu-central-2', ...APAC, 'ap-southeast-3', 'ap-northeast-3', 'ap-south-2', 'af-south-1'] };
+const NOVA_2_LITE = { global: [...US, 'ca-central-1', 'ca-west-1', ...EU, 'eu-west-2', ...APAC, 'ap-southeast-3', 'me-central-1'] };
+const NOVA_PRO = { us: US, eu: EU, apac: [...APAC, 'ap-southeast-3', 'me-central-1'], '': ['eu-west-2'] };
+const NOVA_LITE = { us: US, ca: ['ca-central-1', 'ca-west-1'], eu: EU, apac: APAC, '': ['eu-west-2', 'ap-southeast-3', 'me-central-1'] };
+const NOVA_MICRO = { us: ['us-east-1', 'us-east-2', 'us-west-2'], eu: EU, '': ['eu-west-2', 'ap-southeast-2'] };
+
+/*
+ * routes: the regions of an Amazon model, which also marks it as one that takes Converse requests.
+ * maxTokens: the longest answer the model can write, where that is less than LingoLens may ask for.
+ * jsonOutput: the model can be held to a JSON Schema. The Nova models cannot, so they get a tool instead.
+ * reasons: the model always thinks before it answers, so it needs more room and more time.
+ */
 export const BEDROCK_MODELS = Object.freeze([
   { id: 'anthropic.claude-opus-5-5', label: 'Claude Opus 5.5', fallbackModel: 'anthropic.claude-opus-4-8' },
   { id: 'anthropic.claude-sonnet-5-5', label: 'Claude Sonnet 5.5', fallbackModel: 'anthropic.claude-sonnet-5' },
   { id: 'anthropic.claude-haiku-5-5', label: 'Claude Haiku 5.5' },
   { id: 'anthropic.claude-opus-4-8', label: 'Claude Opus 4.8' },
   { id: 'anthropic.claude-sonnet-5', label: 'Claude Sonnet 5' },
+  { id: 'amazon.ergo-1.0', label: 'Amazon Ergo 1.0', routes: ERGO, jsonOutput: true, reasons: true },
+  { id: 'amazon.nova-2-lite-v1:0', label: 'Amazon Nova 2 Lite', routes: NOVA_2_LITE },
+  { id: 'amazon.nova-pro-v1:0', label: 'Amazon Nova Pro', routes: NOVA_PRO, maxTokens: 10_000 },
+  { id: 'amazon.nova-lite-v1:0', label: 'Amazon Nova Lite', routes: NOVA_LITE, maxTokens: 10_000 },
+  { id: 'amazon.nova-micro-v1:0', label: 'Amazon Nova Micro', routes: NOVA_MICRO, maxTokens: 10_000 },
 ]);
 /*
- * AWS decides which Claude models each account may use, and it differs between accounts, so when a
+ * AWS decides which models each account may use, and it differs between accounts, so when a
  * model is refused LingoLens suggests others to try, in this order, leaving out the one refused.
  */
 const TRY_NEXT = ['anthropic.claude-sonnet-5', 'anthropic.claude-sonnet-5-5', 'anthropic.claude-opus-4-8', 'anthropic.claude-haiku-5-5', 'anthropic.claude-opus-5-5'];
@@ -68,7 +99,7 @@ export const modelsFor = (provider) => (providerOf(provider).id === 'bedrock' ? 
 /** The model with this ID among the provider's models, or the provider's default (the first). */
 export const modelOf = (id, provider = DEFAULT_PROVIDER) => modelsFor(provider).find((m) => m.id === id) || modelsFor(provider)[0];
 
-/* The AWS regions where Claude in Amazon Bedrock takes Messages API requests. */
+/* The AWS regions where Claude in Amazon Bedrock takes Messages API requests. Amazon's own models are in most of them. */
 export const BEDROCK_REGIONS = Object.freeze([
   ['us-east-1', 'US East (N. Virginia)'],
   ['us-east-2', 'US East (Ohio)'],
@@ -101,18 +132,41 @@ export const BEDROCK_REGIONS = Object.freeze([
 export const DEFAULT_REGION = 'us-east-1';
 export const isRegion = (region) => BEDROCK_REGIONS.some((r) => r.id === region);
 
-/* Where requests go. Kept in one place so the tests can point both services at a local stand in. */
+/** Whether the settings use one of Amazon's own models, which take Converse requests. */
+export const usesConverse = ({ provider, model } = {}) => providerOf(provider).id === 'bedrock' && !!modelOf(model, 'bedrock').routes;
+
+/** The ID to call an Amazon model by from a region, with its inference profile, or '' if it is not offered there. */
+export function converseId(model, region) {
+  const info = modelOf(model, 'bedrock');
+  const route = Object.entries(info.routes || {}).find(([, regions]) => regions.includes(region));
+  if (!route) return '';
+  return route[0] ? `${route[0]}.${info.id}` : info.id;
+}
+
+/** What to tell the learner when the chosen model is not offered in the chosen region, or ''. */
+export function regionProblem({ provider, model, region } = {}) {
+  if (!usesConverse({ provider, model }) || converseId(model, region || DEFAULT_REGION)) return '';
+  const place = BEDROCK_REGIONS.find((r) => r.id === region)?.label || region;
+  return `AWS does not offer ${modelOf(model, 'bedrock').label} in ${place}. Please choose another region or another model.`;
+}
+
+/* Where requests go. Kept in one place so the tests can point every service at a local stand in. */
 const ANTHROPIC_API = 'https://api.anthropic.com/v1/';
 const bedrockApi = (region) => `https://bedrock-mantle.${region}.api.aws/anthropic/v1/`;
+const bedrockRuntime = (region) => `https://bedrock-runtime.${region}.amazonaws.com/`;
 
-/** The address for a Messages API path such as 'messages' or 'messages/count_tokens'. */
-export function apiUrl({ provider, region } = {}, path = 'messages') {
+/**
+ * The address for a Messages API path such as 'messages' or 'messages/count_tokens'. An Amazon
+ * model has one address, for its Converse requests.
+ */
+export function apiUrl({ provider, region, model } = {}, path = 'messages') {
+  if (usesConverse({ provider, model })) return `${bedrockRuntime(region || DEFAULT_REGION)}model/${encodeURIComponent(converseId(model, region || DEFAULT_REGION))}/converse`;
   return providerOf(provider).id === 'bedrock' ? `${bedrockApi(region || DEFAULT_REGION)}${path}` : `${ANTHROPIC_API}${path}`;
 }
 
 /** The host permission Chrome must give before LingoLens can reach the service (asked for on Save). */
-export function originFor({ provider, region } = {}) {
-  return `${new URL(apiUrl({ provider, region })).origin}/*`;
+export function originFor({ provider, region, model } = {}) {
+  return `${new URL(apiUrl({ provider, region, model })).origin}/*`;
 }
 
 /**

@@ -98,7 +98,7 @@ describe('Bilingual stories', { skip: skipReason }, () => {
     await page.call('Input.insertText', { text: KEY });
     await page.key('Enter', { text: '\r' });
     await page.waitFor(`document.querySelector('#ai-form-status').classList.contains('done')`);
-    assert.equal(await text('#ai-form-status'), 'Saved. You can ask Claude for a story now.');
+    assert.equal(await text('#ai-form-status'), 'Saved. You can ask for a story now.');
     await page.eval(`document.querySelector('#ai-close').click(), true`);
     assert.equal(await text('#write'), 'Write my story');
     assert.match(await text('#write-note'), /Written by Claude Opus 5\.5, about 5 US cents per story/);

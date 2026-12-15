@@ -1,11 +1,11 @@
 /*
  * The AI settings window, shared by Sentence practice and Bilingual stories: the service that runs
- * Claude (Anthropic, or Amazon Bedrock on the learner's AWS account), the learner's own key for it, the
+ * the AI (Anthropic, or Amazon Bedrock on the learner's AWS account), the learner's own key for it, the
  * model and, for Bedrock, the AWS region. The key goes straight to the background worker (claude.js)
  * and never comes back to the page, which only sees its last four characters.
  */
 import { h, send } from './dom.js';
-import { BEDROCK_REGIONS, DEFAULT_REGION, PROVIDERS, modelsFor, originFor, providerOf } from '../shared/ai-providers.js';
+import { BEDROCK_REGIONS, DEFAULT_REGION, PROVIDERS, modelsFor, originFor, providerOf, regionProblem } from '../shared/ai-providers.js';
 
 /**
  * title, intro: what the AI does on this page. toggle: a label for an on and off switch (the AI check
@@ -65,7 +65,7 @@ export function createAiSettings({ title, intro, toggle = '', costKey = 'cost', 
     const [before, linkText, after] = service.keyHelp;
     keyLabel.textContent = service.keyLabel;
     keyHelp.replaceChildren(before, h('a', { href: service.keyLink, target: '_blank', rel: 'noopener' }, linkText), after);
-    billing.textContent = `It uses your own ${service.keyLabel}, the same one for every AI feature in LingoLens. What you ask Claude to read or write is sent to ${service.name}, and ${service.billedTo} is charged a small amount for each request. Your key stays on this computer and is sent only to ${service.name}.`;
+    billing.textContent = `It uses your own ${service.keyLabel}, the same one for every AI feature in LingoLens. What you ask the AI to read or write is sent to ${service.name}, and ${service.billedTo} is charged a small amount for each request. Your key stays on this computer and is sent only to ${service.name}.`;
     regionField.hidden = service.id !== 'bedrock';
     const models = modelsFor(service.id);
     model.replaceChildren(...models.map((m) => h('option', { value: m.id }, [m.label, m[costKey] || m.cost || m.note].filter(Boolean).join(', '))));
@@ -114,8 +114,13 @@ export function createAiSettings({ title, intro, toggle = '', costKey = 'cost', 
       key.focus();
       return;
     }
-    const settings = { provider: service.id, region: service.id === 'bedrock' ? region.value : undefined };
-    const moved = !savedHere() || (service.id === 'bedrock' && region.value !== status.region);
+    const settings = { provider: service.id, region: service.id === 'bedrock' ? region.value : undefined, model: model.value };
+    if (regionProblem(settings)) {
+      say(regionProblem(settings), 'problem');
+      return;
+    }
+    // In Bedrock, Claude and Amazon's models have their own addresses, so changing between them asks again.
+    const moved = !savedHere() || originFor(settings) !== originFor(status);
     // Chrome asks the learner for this permission only here, right after they chose Save.
     const access = !toggle || on || !!apiKey.trim() || moved;
     if (access && !(await chrome.permissions.request({ origins: [originFor(settings)] }).catch(() => false))) {
@@ -125,7 +130,7 @@ export function createAiSettings({ title, intro, toggle = '', costKey = 'cost', 
     saveButton.disabled = true;
     say(apiKey.trim() || moved || (service.id === 'bedrock' && model.value !== status.model) ? `Checking your key with ${service.name}` : 'Saving');
     try {
-      changed(await send('AI_CHECK_SAVE', { ...settings, apiKey, model: model.value, enabled: on, access }));
+      changed(await send('AI_CHECK_SAVE', { ...settings, apiKey, enabled: on, access }));
       key.value = '';
       key.placeholder = `Your saved key, ending in ${status.keyEnd}`;
       removeButton.hidden = false;

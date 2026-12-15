@@ -255,7 +255,7 @@ async function checkWritten() {
 
 async function askAi(slot) {
   const sentence = writing.checked;
-  slot.replaceChildren(h('p', { class: 'grammar-status' }, h('span', { class: 'clip-spinner', 'aria-hidden': 'true' }), 'Claude is reading your sentence'));
+  slot.replaceChildren(h('p', { class: 'grammar-status' }, h('span', { class: 'clip-spinner', 'aria-hidden': 'true' }), 'The AI is reading your sentence'));
   try {
     const result = await send('AI_GRAMMAR_WRITE', { input: writingInput() });
     if (writing.checked === sentence) showWritingCheck(slot, result);
@@ -394,7 +394,7 @@ function next() {
 
 const aiSettings = createAiSettings({
   title: 'Explain grammar with AI',
-  intro: 'With your own key, Claude explains the grammar of any of your sentences in your language, checks the points LingoLens found by itself and adds new examples. An explanation is asked for only when you choose Explain with AI.',
+  intro: 'With your own key, the AI explains the grammar of any of your sentences in your language, checks the points LingoLens found by itself and adds new examples. An explanation is asked for only when you choose Explain with AI.',
   savedText: () => 'Saved. Choose Explain under any of your sentences, then Explain with AI.',
   onChange: () => {
     forgetAiStatus();

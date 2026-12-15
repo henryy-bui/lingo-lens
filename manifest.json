@@ -58,7 +58,8 @@
     "https://*.coursera.org/*",
     "https://www.netflix.com/*",
     "https://api.anthropic.com/*",
-    "https://*.api.aws/*"
+    "https://*.api.aws/*",
+    "https://*.amazonaws.com/*"
   ],
   "content_scripts": [
     {

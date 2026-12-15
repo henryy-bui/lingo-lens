@@ -19,7 +19,7 @@
     <nav class="lv-nav" aria-label="LingoLens pages"></nav>
     <script src="../ui/nav.js"></script>
     <span class="spacer"></span>
-    <button id="ai-settings" class="ai-switch" type="button" title="Your API key (Anthropic or Amazon Bedrock) and the model Claude uses">AI settings</button>
+    <button id="ai-settings" class="ai-switch" type="button" title="Your API key (Anthropic or Amazon Bedrock) and the model to use">AI settings</button>
   </header>
 
   <main class="stories-main">
@@ -29,7 +29,7 @@
     <div id="library-view" hidden>
       <section id="builder" class="panel builder" aria-labelledby="builder-title">
         <h2 id="builder-title">Write a new story</h2>
-        <p class="muted">Claude writes a story around some of your saved words, mixed with everyday words and a few useful new ones, and translates it sentence by sentence, so you can read English and your language side by side.</p>
+        <p class="muted">The AI writes a story around some of your saved words, mixed with everyday words and a few useful new ones, and translates it sentence by sentence, so you can read English and your language side by side.</p>
 
         <div id="builder-empty" class="builder-empty" hidden></div>
 
@@ -59,7 +59,7 @@
             <button id="write" class="btn primary" type="button">Write my story</button>
             <p id="write-note" class="muted small"></p>
           </div>
-          <p id="writing" class="writing" role="status" hidden><span class="clip-spinner" aria-hidden="true"></span>Claude is writing your story. This usually takes 20 to 60 seconds, and the story is kept even if you close this page.</p>
+          <p id="writing" class="writing" role="status" hidden><span class="clip-spinner" aria-hidden="true"></span>The AI is writing your story. This usually takes 20 to 60 seconds, and the story is kept even if you close this page.</p>
           <div id="write-error" class="error" role="alert" hidden></div>
           <!-- The way without an API key: ask an AI chat the learner already uses (src/ui/claude-paste.js) -->
           <details id="paste-story" class="ai-paste">

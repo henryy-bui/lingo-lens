@@ -23,7 +23,7 @@ export const skipReason = findChrome() ? false : 'Chrome was not found. Set CHRO
  */
 /**
  * A copy of the extension for the tests. With anthropicOrigin, the AI features talk to that local server
- * instead of api.anthropic.com or Amazon Bedrock (under /bedrock/{region}/), so no test ever calls a real API.
+ * instead of api.anthropic.com or Amazon Bedrock (under /bedrock/{region}/, and /bedrock-runtime/{region}/ for Amazon's models), so no test ever calls a real API.
  */
 export function extensionCopy({ anthropicOrigin = '', selfCheckSeconds = 0 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lingolens-ext-'));
@@ -60,8 +60,15 @@ export function extensionCopy({ anthropicOrigin = '', selfCheckSeconds = 0 } = {
     const source = readFileSync(providers, 'utf8');
     const anthropic = "'https://api.anthropic.com/v1/'";
     const bedrock = '`https://bedrock-mantle.${region}.api.aws/anthropic/v1/`';
-    if (!source.includes(anthropic) || !source.includes(bedrock)) throw new Error('The API addresses were not found in ai-providers.js');
-    writeFileSync(providers, source.replace(anthropic, `'${anthropicOrigin}/v1/'`).replace(bedrock, `\`${anthropicOrigin}/bedrock/\${region}/anthropic/v1/\``));
+    const runtime = '`https://bedrock-runtime.${region}.amazonaws.com/`';
+    if (!source.includes(anthropic) || !source.includes(bedrock) || !source.includes(runtime)) throw new Error('The API addresses were not found in ai-providers.js');
+    writeFileSync(
+      providers,
+      source
+        .replace(anthropic, `'${anthropicOrigin}/v1/'`)
+        .replace(bedrock, `\`${anthropicOrigin}/bedrock/\${region}/anthropic/v1/\``)
+        .replace(runtime, `\`${anthropicOrigin}/bedrock-runtime/\${region}/\``)
+    );
   }
   return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
 }

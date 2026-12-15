@@ -27,7 +27,8 @@ test('the package stays within its size budget', (t) => {
   // and Vietnamese, the AI explanation, the Grammar panel and the Grammar page.
   // Raised to 1330 KB on 2026-12-10 for Netflix: its two scripts and the TTML subtitle reader.
   // Raised to 1350 KB on 2026-12-15 for sharing progress between computers and for recording your own voice.
-  assert.ok(parts.src < 1350 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised to 1360 KB on 2026-12-15 for Amazon's own models in Amazon Bedrock: their regions and their own request format.
+  assert.ok(parts.src < 1360 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {

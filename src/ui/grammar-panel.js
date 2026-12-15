@@ -119,7 +119,7 @@ export function createGrammarPanel({ sentence, word = null, lang = 'en', openSet
   }
 
   async function explain() {
-    ai.replaceChildren(h('p', { class: 'grammar-status' }, h('span', { class: 'clip-spinner', 'aria-hidden': 'true' }), 'Claude is reading the sentence'));
+    ai.replaceChildren(h('p', { class: 'grammar-status' }, h('span', { class: 'clip-spinner', 'aria-hidden': 'true' }), 'The AI is reading the sentence'));
     try {
       showNote(await send('AI_GRAMMAR', { input }), true);
     } catch (err) {
@@ -146,7 +146,7 @@ export function createGrammarPanel({ sentence, word = null, lang = 'en', openSet
         'details',
         { class: 'ai-paste' },
         h('summary', null, 'Get a full explanation from your own AI chat, such as Claude, ChatGPT or Gemini'),
-        h('div', { class: 'ai-paste-body' }, h('p', { class: 'muted small' }, 'To skip these steps, ', settingsLink('add an API key'), ' and Claude explains a sentence with one click.'), paste.el)
+        h('div', { class: 'ai-paste-body' }, h('p', { class: 'muted small' }, 'To skip these steps, ', settingsLink('add an API key'), ' and the AI explains a sentence with one click.'), paste.el)
       )
     );
   }
@@ -154,7 +154,7 @@ export function createGrammarPanel({ sentence, word = null, lang = 'en', openSet
   (async () => {
     const [note, state] = await Promise.all([keptNote(sentence, lang), aiStatus()]);
     if (note) showNote(note, state.canUse);
-    else if (state.canUse) ai.replaceChildren(h('div', { class: 'grammar-actions' }, h('button', { class: 'btn small primary', type: 'button', onclick: explain }, 'Explain with AI'), h('span', { class: 'muted small' }, 'Claude explains each point in your language, with new examples.')));
+    else if (state.canUse) ai.replaceChildren(h('div', { class: 'grammar-actions' }, h('button', { class: 'btn small primary', type: 'button', onclick: explain }, 'Explain with AI'), h('span', { class: 'muted small' }, 'The AI explains each point in your language, with new examples.')));
     else offerPaste();
   })();
 

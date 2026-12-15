@@ -33,7 +33,7 @@ Everything needed to fill in the Chrome Web Store developer dashboard for LingoL
 > • Spaced repetition flashcards with your own example sentences.
 > • Practise saying each word, and replay the moment in the video where you found it.
 > • Dictation and shadowing: type or say each line of a video and see which words you got right.
-> • Sentence practice: translate your saved sentences into your language and back into English with the saved word, with an optional AI check by Claude using your own Anthropic or Amazon Bedrock key, or by copy and paste in your own AI chat, such as Claude, ChatGPT or Gemini.
+> • Sentence practice: translate your saved sentences into your language and back into English with the saved word, with an optional AI check by Claude or an Amazon model using your own Anthropic or Amazon Bedrock key, or by copy and paste in your own AI chat, such as Claude, ChatGPT or Gemini.
 > • Bilingual stories (optional, with your own Anthropic or Amazon Bedrock key, or by copy and paste in your own AI chat): short stories and conversations written around your saved words, in English and Vietnamese side by side.
 > • A progress page with your streak, words per week, reviews per day and what is coming up.
 >
@@ -86,7 +86,8 @@ A screenshot of the YouTube subtitle bar must be taken by hand, on a real video 
 | Host: www.thesaurus.com | Popular synonyms and antonyms of the word the user picked, shown in the save form. Only the word is sent. |
 | Optional host: all websites | Asked for only when the user turns on the Save button on websites, highlighting of saved words on websites, or opening PDF links in the reader. Also used by the reader to download a PDF from the website it is on. |
 | Optional host: api.anthropic.com | Asked for only when the user adds their own Anthropic API key for the optional AI features. Used to send the answers the user checks in Sentence practice to Claude for feedback, and the saved words the user chooses for a bilingual story so Claude can write it. |
-| Optional host: *.api.aws | Asked for only when the user chooses Amazon Bedrock and adds their own Amazon Bedrock API key for the optional AI features. Chrome is asked for one address only, bedrock-mantle in the AWS region the user chose. Used for the same requests as api.anthropic.com, so Claude runs on the user's AWS account. |
+| Optional host: *.amazonaws.com | Asked for only when the user chooses Amazon Bedrock with one of Amazon's own models (Ergo or Nova) and adds their own Amazon Bedrock API key for the optional AI features. Chrome is asked for one address only, bedrock-runtime in the AWS region the user chose. Used for the same purposes as api.anthropic.com, with Amazon's models on the user's AWS account. |
+| Optional host: *.api.aws | Asked for only when the user chooses Amazon Bedrock with a Claude model and adds their own Amazon Bedrock API key for the optional AI features. Chrome is asked for one address only, bedrock-mantle in the AWS region the user chose. Used for the same requests as api.anthropic.com, so Claude runs on the user's AWS account. |
 | Optional host: udemy.com | Asked for only when the user turns on the subtitle bar for Udemy lectures. Used to read the lecture's subtitles, including the ones in the user's language for the translation under each line. |
 | Optional host: coursera.org | Asked for only when the user turns on the subtitle bar for Coursera lectures. Used to read the lecture's subtitles, including the ones in the user's language for the translation under each line. |
 

@@ -73,9 +73,9 @@ async function savePrefs() {
 
 const aiSettings = createAiSettings({
   title: 'Write stories with AI',
-  intro: 'Claude writes each story around your saved words and translates it sentence by sentence. A story is written only when you ask for one.',
+  intro: 'The AI writes each story around your saved words and translates it sentence by sentence. A story is written only when you ask for one.',
   costKey: 'storyCost',
-  savedText: () => 'Saved. You can ask Claude for a story now.',
+  savedText: () => 'Saved. You can ask for a story now.',
   onChange: (status) => {
     ai = status;
     showWriteNote();
@@ -88,7 +88,7 @@ function showWriteNote() {
   const model = (ai.models || []).find((m) => m.id === ai.model);
   if (!ai.saved || !ai.canUse) {
     $('write').textContent = 'Set up AI to write stories';
-    note.textContent = 'Stories are written by Claude with your own API key, from Anthropic or Amazon Bedrock. Nothing is sent until you add a key and ask for a story. Without a key, you can ask your own AI chat, such as Claude, ChatGPT or Gemini, below.';
+    note.textContent = 'Stories are written by AI with your own API key, from Anthropic or Amazon Bedrock. Nothing is sent until you add a key and ask for a story. Without a key, you can ask your own AI chat, such as Claude, ChatGPT or Gemini, below.';
   } else {
     $('write').textContent = 'Write my story';
     const cost = model?.storyCost ? `, ${model.storyCost},` : ` in ${ai.service},`;

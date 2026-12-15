@@ -28,7 +28,7 @@
         <option value="to-english">My language to English</option>
       </select>
     </label>
-    <button id="ai-settings" class="ai-switch" type="button" title="Let Claude check your answers, with your own key from Anthropic or Amazon Bedrock">AI check: Off</button>
+    <button id="ai-settings" class="ai-switch" type="button" title="Let AI check your answers, with your own key from Anthropic or Amazon Bedrock">AI check: Off</button>
   </header>
 
   <main>
@@ -75,7 +75,7 @@
             <span class="compare-label">AI review</span>
             <span id="ai-verdict" class="ai-verdict"></span>
           </div>
-          <p id="ai-status" class="ai-status"><span class="clip-spinner" aria-hidden="true"></span>Claude is reading your answer</p>
+          <p id="ai-status" class="ai-status"><span class="clip-spinner" aria-hidden="true"></span>The AI is reading your answer</p>
           <p id="ai-feedback" class="ai-feedback" hidden></p>
           <ul id="ai-mistakes" class="ai-mistakes" hidden></ul>
           <div id="ai-better-box" hidden>
@@ -95,7 +95,7 @@
         <details id="ai-paste" class="ai-paste" hidden>
           <summary>Ask for a second opinion in your own AI chat, such as Claude, ChatGPT or Gemini</summary>
           <div class="ai-paste-body">
-            <p class="muted small">Sentences can be translated in many good ways, and an AI chat accepts any good wording. To skip these steps, <button id="ai-nudge-open" class="link" type="button">add an API key</button> and Claude checks every answer by itself.</p>
+            <p class="muted small">Sentences can be translated in many good ways, and an AI chat accepts any good wording. To skip these steps, <button id="ai-nudge-open" class="link" type="button">add an API key</button> and the AI checks every answer by itself.</p>
             <div id="ai-paste-slot"></div>
           </div>
         </details>

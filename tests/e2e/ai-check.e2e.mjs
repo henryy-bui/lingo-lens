@@ -43,15 +43,18 @@ function startFakeAnthropic() {
       const body = JSON.parse(raw || '{}');
       requests.push({ path: req.url, headers: req.headers, body });
       const send = (status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
-      const authorized = req.url.startsWith('/bedrock/') ? req.headers.authorization === `Bearer ${BEDROCK_KEY}` : req.headers['x-api-key'] === GOOD_KEY;
+      const authorized = req.url.startsWith('/bedrock') ? req.headers.authorization === `Bearer ${BEDROCK_KEY}` : req.headers['x-api-key'] === GOOD_KEY;
       if (!authorized) return send(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
       if (req.url === '/v1/messages/count_tokens') return send(200, { input_tokens: 420 });
       if (state.busyOnce) {
         state.busyOnce = false;
         return send(529, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } });
       }
-      const answer = body.messages?.[0]?.content.match(/<answer>(.*)<\/answer>/)?.[1] || '';
+      const nova = req.url.startsWith('/bedrock-runtime/');
+      const asked = nova ? body.messages[0].content[0].text : body.messages?.[0]?.content || '';
+      const answer = asked.match(/<answer>(.*)<\/answer>/)?.[1] || '';
       const reply = ANSWERS[answer] || { verdict: 'missed', word_use: 'missing', feedback: 'Thử lại nhé.', mistakes: [], better: '' };
+      if (nova) return send(200, { output: { message: { role: 'assistant', content: body.toolConfig ? [{ toolUse: { toolUseId: 't1', name: 'give_answer', input: reply } }] : [{ text: 'OK' }] } }, stopReason: body.toolConfig ? 'tool_use' : 'end_turn' });
       send(200, { id: 'msg_test', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }] });
     });
   });
@@ -162,7 +165,7 @@ describe('AI check in Sentence practice', { skip: skipReason }, () => {
     await typeInto('#ai-key', GOOD_KEY);
     await page.key('Enter', { text: '\r' });
     await page.waitFor(`document.querySelector('#ai-form-status').classList.contains('done')`);
-    assert.equal(await text('#ai-form-status'), 'Saved. Claude will check your next answer.');
+    assert.equal(await text('#ai-form-status'), 'Saved. The AI will check your next answer.');
     assert.equal(await text('#ai-settings'), 'AI check: On');
     const tried = api.requests.slice(before);
     assert.deepEqual(tried.map((r) => r.path), ['/v1/messages/count_tokens']);
@@ -249,6 +252,11 @@ describe('AI check in Sentence practice', { skip: skipReason }, () => {
       'Claude Haiku 5.5',
       'Claude Opus 4.8',
       'Claude Sonnet 5',
+      'Amazon Ergo 1.0',
+      'Amazon Nova 2 Lite',
+      'Amazon Nova Pro',
+      'Amazon Nova Lite',
+      'Amazon Nova Micro',
     ]);
     await page.eval(`(() => { const s = document.querySelector('#ai-region'); s.value = 'ap-southeast-1'; return true; })()`);
     const before = api.requests.length;
@@ -275,6 +283,35 @@ describe('AI check in Sentence practice', { skip: skipReason }, () => {
     assert.equal(sent[0].body.model, 'anthropic.claude-opus-5-5');
     assert.equal(sent[0].body.fallbacks, undefined);
     assert.equal(sent[0].body.output_config.format.type, 'json_schema');
+  });
+
+  test('Amazon Nova runs the check with the same Bedrock key, and a region without it is explained', async () => {
+    const choose = (id, value) => page.eval(`(() => { const s = document.querySelector('${id}'); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change')); return true; })()`);
+    await page.eval(`document.querySelector('#ai-settings').click(), true`);
+    await page.waitFor(`document.querySelector('#ai-dialog').open`);
+    await choose('#ai-model', 'amazon.nova-micro-v1:0');
+    const before = api.requests.length;
+    await page.eval(`document.querySelector('#ai-save').click(), true`);
+    await page.waitFor(`document.querySelector('#ai-form-status').classList.contains('problem')`);
+    assert.match(await text('#ai-form-status'), /AWS does not offer Amazon Nova Micro in Asia Pacific \(Singapore\)/);
+    assert.equal(api.requests.length, before, 'nothing is sent');
+
+    await choose('#ai-model', 'amazon.nova-2-lite-v1:0');
+    await page.eval(`document.querySelector('#ai-save').click(), true`);
+    await page.waitFor(`document.querySelector('#ai-form-status').classList.contains('done')`);
+    const path = '/bedrock-runtime/ap-southeast-1/model/global.amazon.nova-2-lite-v1%3A0/converse';
+    assert.deepEqual(api.requests.slice(before).map((r) => r.path), [path]);
+    await page.eval(`document.querySelector('#ai-close').click(), true`);
+
+    await choose('#direction', 'to-mine');
+    await page.waitFor(visible('#card'));
+    const sentBefore = api.requests.length;
+    await answerWith('Một câu trả lời khác');
+    await page.waitFor(`document.querySelector('#ai-note').textContent.includes('Nova')`);
+    assert.match(await text('#ai-note'), /^Checked by Amazon Nova 2 Lite\./);
+    const sent = api.requests.slice(sentBefore);
+    assert.deepEqual(sent.map((r) => r.path), [path]);
+    assert.equal(sent[0].headers.authorization, `Bearer ${BEDROCK_KEY}`);
   });
 
   test('no errors were logged', async () => {

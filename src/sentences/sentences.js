@@ -432,7 +432,7 @@ async function reviewWithAi(item, answer, target) {
   box.hidden = false;
   $('ai-verdict').className = 'ai-verdict';
   $('ai-verdict').textContent = '';
-  $('ai-status').replaceChildren(h('span', { class: 'clip-spinner', 'aria-hidden': 'true' }), 'Claude is reading your answer');
+  $('ai-status').replaceChildren(h('span', { class: 'clip-spinner', 'aria-hidden': 'true' }), 'The AI is reading your answer');
   $('ai-status').hidden = false;
   for (const id of ['ai-feedback', 'ai-mistakes', 'ai-better-box', 'ai-note']) $(id).hidden = true;
 
@@ -481,7 +481,7 @@ function showAiReview(item, answer, target, result) {
   $('ai-note').textContent = `Checked by ${result.model}. AI can make mistakes too, so trust your own sense as well.`;
   $('ai-note').hidden = false;
 
-  // Claude's judgement replaces the word count as the suggestion, unless the learner already moved on.
+  // The AI's judgement replaces the word count as the suggestion, unless the learner already moved on.
   if (round.checked && current() === item) {
     const focused = document.activeElement?.classList?.contains('rate') || document.activeElement === document.body;
     round.checked.suggested = result.verdict;
@@ -498,9 +498,9 @@ function showAiSwitch() {
 
 const aiSettings = createAiSettings({
   title: 'Check your answers with AI',
-  intro: 'A sentence can be translated in many good ways. With the AI check on, Claude reads each answer you check, tells you whether it means the same as the sentence, points out real mistakes and suggests a more natural version. The free checks still run as well.',
+  intro: 'A sentence can be translated in many good ways. With the AI check on, the AI reads each answer you check, tells you whether it means the same as the sentence, points out real mistakes and suggests a more natural version. The free checks still run as well.',
   toggle: 'Check my answers with AI',
-  savedText: (status) => (status.ready ? 'Saved. Claude will check your next answer.' : 'Saved. The AI check is off, and your key is kept for later.'),
+  savedText: (status) => (status.ready ? 'Saved. The AI will check your next answer.' : 'Saved. The AI check is off, and your key is kept for later.'),
   onChange: (status) => {
     ai = status;
     forgetAiStatus();

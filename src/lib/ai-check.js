@@ -1,6 +1,6 @@
 /*
- * The optional AI check for Sentence practice, written by Claude with the learner's own key (from
- * Anthropic or Amazon Bedrock).
+ * The optional AI check for Sentence practice, written by Claude or an Amazon model with the
+ * learner's own key (from Anthropic or Amazon Bedrock).
  *
  * A sentence can be translated in many good ways, so a single machine translation is a weak answer key.
  * When the learner turns this on, each answer they check is sent to Claude together with the sentence,
@@ -124,8 +124,8 @@ function verdictFrom(raw, answer, { code, message }) {
 
 /** Reads Claude's answer from the API into { verdict, wordUse, feedback, mistakes, better }. */
 export function readVerdict(data, answer = '') {
-  const raw = readJson(data, { refused: 'Claude could not check this answer. The free check below still applies.' });
-  return verdictFrom(raw, answer, { code: 'AI_FORMAT', message: 'Claude returned an answer LingoLens could not read. Please try again.' });
+  const raw = readJson(data, { refused: 'The AI could not check this answer. The free check below still applies.' });
+  return verdictFrom(raw, answer, { code: 'AI_FORMAT', message: 'The AI returned an answer LingoLens could not read. Please try again.' });
 }
 
 /** The input from the page, tidied: the answer is required. */
