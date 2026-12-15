@@ -8,11 +8,11 @@ import { getAccount, signOut } from '../../lib/auth.js';
 import { VocabError, getConfig, importEntries, readAllEntries } from '../../lib/vocabulary.js';
 import { readOutbox, withStorageLock } from '../../lib/outbox.js';
 import { clearLookupCaches } from '../../lib/lookup-cache.js';
-import { pruneHistory } from '../../shared/progress.js';
-import { buildBackup, mergeHistory, parseBackup, restorableSettings } from '../../shared/backup.js';
+import { restoreHistory } from '../../lib/progress-sync.js';
+import { buildBackup, parseBackup, restorableSettings } from '../../shared/backup.js';
 import { logError } from '../log.js';
 import { ALL_SITES, COURSERA_MATCHES, NETFLIX_MATCHES, UDEMY_MATCHES } from '../pages.js';
-import { updateBadge } from '../sync.js';
+import { syncProgressSoon, updateBadge } from '../sync.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
@@ -101,8 +101,8 @@ export const dataHandlers = {
       result.settings = Object.keys(restored).length > 0;
     }
     if (parts.history) {
-      const { reviewHistory } = await chrome.storage.local.get('reviewHistory');
-      await chrome.storage.local.set({ reviewHistory: pruneHistory(mergeHistory(reviewHistory, backup.reviewHistory)) });
+      await restoreHistory(backup.reviewHistory);
+      syncProgressSoon();
       result.historyDays = Object.keys(backup.reviewHistory).length;
     }
     return result;

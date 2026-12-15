@@ -1,7 +1,8 @@
 /*
  * The progress page: streak, words saved per week, reviews per day, the reviews coming up, words
  * by CEFR level and where the words came from. Everything is read from the copy of the sheet and
- * the review history that LingoLens keeps in this browser, so the page works offline.
+ * the review history that LingoLens keeps in this browser, so the page works offline. The history
+ * also holds the answers given on the learner's other computers (src/lib/progress-sync.js).
  */
 import '../ui/report-errors.js';
 import '../shared/common.js';
@@ -105,7 +106,7 @@ const REVIEWS = { one: 'review', many: 'reviews' };
 /* ---------- the page ---------- */
 
 async function render() {
-  const [vocab, { reviewHistory = {}, reviewLog }, { settings }] = await Promise.all([globalThis.LVVocab.read(), chrome.storage.local.get(['reviewHistory', 'reviewLog']), chrome.storage.sync.get('settings')]);
+  const [vocab, { reviewHistory = {}, reviewLog, progressSync }, { settings }] = await Promise.all([globalThis.LVVocab.read(), chrome.storage.local.get(['reviewHistory', 'reviewLog', 'progressSync']), chrome.storage.sync.get('settings')]);
   const entries = vocab?.entries || [];
   const today = todayStr();
 
@@ -158,6 +159,9 @@ async function render() {
     tableView(['Day', 'Reviews', 'New words started'], days.map((d) => [weekdayDate(d.day), d.reviewed.toLocaleString(), d.fresh.toLocaleString()]))
   );
 
+  const syncedAt = current.syncProgress && progressSync?.syncedAt ? new Date(progressSync.syncedAt) : null;
+  $('sync-note').textContent = syncedAt ? `They include your other computers, as of ${syncedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${todayStr(syncedAt) === today ? '' : ` on ${shortDate(todayStr(syncedAt))}`}.` : '';
+
   // Coming up
   $('chart-forecast').replaceChildren(
     columnChart(
@@ -182,6 +186,8 @@ async function render() {
 
 $('start-review').addEventListener('click', () => send('OPEN_REVIEW').catch(() => {}));
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (globalThis.LVVocab.touches(changes, area) || (area === 'local' && changes.reviewHistory) || (area === 'sync' && changes.settings)) render();
+  if (globalThis.LVVocab.touches(changes, area) || (area === 'local' && (changes.reviewHistory || changes.progressSync)) || (area === 'sync' && changes.settings)) render();
 });
 render();
+// Answers given on other computers come from the sheet. The page is drawn again when they change the history.
+send('SYNC_PROGRESS', { maxAgeMs: 60_000 }).catch(() => {});

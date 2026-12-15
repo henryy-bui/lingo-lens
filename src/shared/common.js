@@ -330,6 +330,8 @@
     checkKnown: true,
     // Now and then, a quick question on a review card about the grammar of its example. It never changes the review.
     grammarQuestions: true,
+    // The streak, the daily goal and the review history are shared between computers through a tab of the sheet.
+    syncProgress: true,
     // A reminder at this time of day ('HH:MM') when words are waiting, or '' for no reminder.
     reviewReminder: '',
     // Harder words the learner has not saved get a coloured underline: '' (off), or 'B1', 'B2', 'C1', 'C2' and harder.

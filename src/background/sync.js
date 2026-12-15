@@ -4,11 +4,12 @@
  */
 import '../shared/common.js';
 import '../shared/vocab-cache.js';
-import { getConfig, queueIpaUpdates, syncOutbox } from '../lib/vocabulary.js';
+import { getConfig, isTemporaryFailure, queueIpaUpdates, syncOutbox } from '../lib/vocabulary.js';
+import { countProgress, syncProgress } from '../lib/progress-sync.js';
 import { readOutbox } from '../lib/outbox.js';
 import { ipaRepairs } from '../lib/dictionary.js';
 import { countToday, queueOptions, todayStr } from '../shared/srs.js';
-import { activeDays, addToHistory, nextReminderAt, pruneHistory, reminderMessage, streaks } from '../shared/progress.js';
+import { activeDays, nextReminderAt, reminderMessage, streaks } from '../shared/progress.js';
 import { logError } from './log.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
@@ -32,16 +33,8 @@ export async function getReviewLog() {
  * due: due words reviewed today, for the daily limit of reviews.
  */
 export async function bumpReviewLog({ fresh = 0, reviewed = 0, practised = 0, checked = 0, due = 0, tested = 0, forgot = 0 }) {
-  const log = await getReviewLog();
-  log.fresh = Math.max(0, log.fresh + fresh);
-  log.reviewed = Math.max(0, log.reviewed + reviewed);
-  log.practised = Math.max(0, log.practised + practised);
-  log.checked = Math.max(0, log.checked + checked);
-  log.due = Math.max(0, log.due + due);
-  // The progress page shows reviews per day and the streak from this history.
-  const { reviewHistory } = await chrome.storage.local.get('reviewHistory');
-  const history = pruneHistory(addToHistory(reviewHistory, log.date, { fresh, reviewed, practised, tested, forgot }), log.date);
-  await chrome.storage.local.set({ reviewLog: log, reviewHistory: history });
+  await countProgress({ fresh, reviewed, practised, checked, due, tested, forgot });
+  syncProgressSoon();
 }
 
 export async function updateBadge() {
@@ -135,6 +128,16 @@ let syncTimer = 0;
 export function syncSoon(delayMs = 4000) {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => syncOutbox().catch(() => {}), delayMs);
+}
+
+/*
+ * The counts go to the sheet a few seconds after the last answer. A sync that fails is tried again
+ * within the hour, and no answer is lost meanwhile. Being offline or signed out is not a problem to report.
+ */
+let progressTimer = 0;
+export function syncProgressSoon(delayMs = 5000, options) {
+  clearTimeout(progressTimer);
+  progressTimer = setTimeout(() => syncProgress(options).catch((err) => !isTemporaryFailure(err) && logError('progress sync', err)), delayMs);
 }
 
 /*

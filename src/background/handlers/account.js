@@ -15,7 +15,8 @@ import {
   syncOutbox,
 } from '../../lib/vocabulary.js';
 import { discardOutbox } from '../../lib/outbox.js';
-import { updateSyncAlarm } from '../sync.js';
+import { syncProgress } from '../../lib/progress-sync.js';
+import { syncProgressSoon, updateSyncAlarm } from '../sync.js';
 
 export const accountHandlers = {
   async GET_STATE() {
@@ -33,6 +34,7 @@ export const accountHandlers = {
       syncOutbox()
         .then(() => refreshVocabulary())
         .catch(() => {});
+      syncProgressSoon();
     }
     return { profile, reset };
   },
@@ -57,7 +59,13 @@ export const accountHandlers = {
   },
   CREATE_SHEET: () => createVocabularySheet(),
   DISCONNECT_SHEET: () => disconnectSheet(),
-  REFRESH_VOCAB: ({ maxAgeMs }) => refreshVocabulary({ maxAgeMs: Number(maxAgeMs) || 0 }),
+  REFRESH_VOCAB({ maxAgeMs }) {
+    const age = { maxAgeMs: Number(maxAgeMs) || 0 };
+    syncProgressSoon(0, age);
+    return refreshVocabulary(age);
+  },
+  /* The progress page asks for the answers given on other computers. */
+  SYNC_PROGRESS: ({ maxAgeMs }) => syncProgress({ maxAgeMs: Number(maxAgeMs) || 0 }),
 
   async SYNC_NOW() {
     const result = await syncOutbox();

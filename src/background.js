@@ -16,7 +16,7 @@ import { AiError } from './lib/ai-check.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { logError } from './background/log.js';
 import { canRunOn, openFormInPage, openSidePanel, readerUrl, setupContextMenus, syncClipRule, syncPdfRule, syncLectureScripts, syncWebScript } from './background/pages.js';
-import { DAILY_ALARM, REMINDER_ALARM, REMINDER_NOTE, SYNC_ALARM, remindToReview, repairSavedIpaSoon, syncSoon, updateBadge, updateBadgeSoon, updateReminderAlarm, updateSyncAlarm } from './background/sync.js';
+import { DAILY_ALARM, REMINDER_ALARM, REMINDER_NOTE, SYNC_ALARM, remindToReview, repairSavedIpaSoon, syncProgressSoon, syncSoon, updateBadge, updateBadgeSoon, updateReminderAlarm, updateSyncAlarm } from './background/sync.js';
 import { accountHandlers } from './background/handlers/account.js';
 import { wordHandlers } from './background/handlers/words.js';
 import { reviewHandlers } from './background/handlers/review.js';
@@ -40,6 +40,7 @@ async function startup() {
   await updateSyncAlarm();
   await updateBadge();
   syncSoon(1000);
+  syncProgressSoon(2000);
 }
 
 chrome.runtime.onInstalled.addListener(async (details) => {
@@ -68,8 +69,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
     syncLectureScripts();
     updateBadgeSoon();
     updateReminderAlarm();
+    if (changes.settings.newValue?.syncProgress && changes.settings.oldValue?.syncProgress === false) syncProgressSoon();
   }
-  if (area === 'sync' && changes.sheetConfig) updateSyncAlarm();
+  if (area === 'sync' && changes.sheetConfig) {
+    updateSyncAlarm();
+    if (changes.sheetConfig.newValue) syncProgressSoon();
+  }
   if (globalThis.LVVocab.touches(changes, area) || (area === 'local' && changes.reviewLog)) updateBadgeSoon();
   // The words were loaded from the sheet again: correct any old pronunciation in them.
   if (globalThis.LVVocab.reloaded(changes, area)) repairSavedIpaSoon();
@@ -77,7 +82,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === SYNC_ALARM) syncOutbox().catch(() => {});
-  if (alarm.name === DAILY_ALARM) updateBadge();
+  if (alarm.name === DAILY_ALARM) {
+    updateBadge();
+    syncProgressSoon(0);
+  }
   if (alarm.name === REMINDER_ALARM) remindToReview();
 });
 // A click on the daily reminder opens the review page.
@@ -87,7 +95,10 @@ chrome.notifications.onClicked.addListener((id) => {
   chrome.tabs.create({ url: chrome.runtime.getURL('src/review/review.html') }).catch((err) => logError('reminder', err));
 });
 // Try again as soon as the connection comes back.
-self.addEventListener('online', () => syncSoon(500));
+self.addEventListener('online', () => {
+  syncSoon(500);
+  syncProgressSoon(1500);
+});
 
 chrome.commands.onCommand.addListener((command, tab) => {
   if (command !== 'save-selection' || tab?.id == null) return;

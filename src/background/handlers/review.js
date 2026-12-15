@@ -3,10 +3,15 @@
  */
 import { REVIEW_FIELDS, queueReviewUpdate } from '../../lib/vocabulary.js';
 import { countsAsReview, isKnown, isLearned, isNew, knownFields, schedule, todayStr } from '../../shared/srs.js';
+import { syncProgress } from '../../lib/progress-sync.js';
 import { bumpReviewLog, getReviewLog, syncSoon } from '../sync.js';
 import { findCachedEntry } from './words.js';
 
 const pickReviewFields = (entry) => Object.fromEntries(REVIEW_FIELDS.map((field) => [field, entry[field] ?? (field === 'interval' || field === 'ease' ? null : '')]));
+
+/* How long the first review card waits for the answers given on other computers. */
+const PROGRESS_WAIT_MS = 1200;
+const PROGRESS_FRESH_MS = 5 * 60_000;
 
 export const reviewHandlers = {
   async REVIEW_ENTRY({ key, rating }) {
@@ -54,7 +59,9 @@ export const reviewHandlers = {
     return {};
   },
 
-  async GET_REVIEW_LOG() {
+  /** Today's counts. With latest, the answers given on other computers are asked for first, so the daily limits hold across them. */
+  async GET_REVIEW_LOG({ latest = false } = {}) {
+    if (latest) await Promise.race([syncProgress({ maxAgeMs: PROGRESS_FRESH_MS }).catch(() => {}), new Promise((resolve) => setTimeout(resolve, PROGRESS_WAIT_MS))]);
     return getReviewLog();
   },
 };

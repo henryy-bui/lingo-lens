@@ -195,7 +195,7 @@ describe('Review page', { skip: skipReason }, () => {
     await setup.waitFor('document.readyState === "complete"');
     const due = (key, row, day) => ({ key, word: key, type: 'noun', meaning: `meaning of ${key}`, status: 'learning', due: day, interval: 3, row, added: '2026-11-20', sources: [], examples: 0 });
     await seedWords(setup, [due('later', 2, '2000-01-03'), due('first', 3, '2000-01-01'), due('second', 4, '2000-01-02')]);
-    await setup.eval(`chrome.storage.local.remove('reviewLog').then(() => true)`);
+    await setup.eval(`chrome.storage.local.remove(['reviewLog', 'reviewHistory', 'progressSync']).then(() => true)`);
     await setSettings(setup, { reviewsPerDay: 1, reviewCards: 'flashcards' });
     await setup.close();
     const page = await session.page('src/review/review.html');

@@ -117,7 +117,7 @@ function isWebLink(url) {
 
 async function buildSession({ moreNew = 0, moreDue = 0 } = {}) {
   session.started = true;
-  const log = await send('GET_REVIEW_LOG').catch(() => ({ fresh: 0 }));
+  const log = await send('GET_REVIEW_LOG', { latest: true }).catch(() => ({ fresh: 0 }));
   const entries = [...store.byKey.values()].filter((entry) => !focus || focus.keys.has(entry.key));
   session.extraNew += moreNew;
   session.extraDue += moreDue;

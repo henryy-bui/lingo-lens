@@ -26,7 +26,8 @@ test('the package stays within its size budget', (t) => {
   // Raised from 1200 KB on 2026-12-10 for grammar from saved examples: 28 grammar points with explanations in English
   // and Vietnamese, the AI explanation, the Grammar panel and the Grammar page.
   // Raised to 1330 KB on 2026-12-10 for Netflix: its two scripts and the TTML subtitle reader.
-  assert.ok(parts.src < 1330 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised to 1350 KB on 2026-12-15 for sharing progress between computers and for recording your own voice.
+  assert.ok(parts.src < 1350 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {

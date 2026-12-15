@@ -10,6 +10,7 @@ import '../shared/vocab-cache.js';
 import { ApiError, AuthError, getAccount } from './auth.js';
 import * as api from './sheets.js';
 import { STATUS_LABELS, normalizeDate, normalizeEase, normalizeLapses, normalizeInterval, normalizeStatus } from '../shared/srs.js';
+import { PROGRESS_TAB } from '../shared/progress-merge.js';
 import { addToOutbox, overlayOutbox, readOutbox, removeFromOutbox, setOutboxError, withStorageLock } from './outbox.js';
 
 const { normalizeTerm, normalizeSentence, formatIpa } = globalThis.LV;
@@ -156,7 +157,11 @@ export async function disconnectSheet() {
 /* ---------- which Google account the stored data belongs to ---------- */
 
 const OWNER_KEY = 'dataOwner'; // chrome.storage.local: email of the account the sheet link and words belong to
-const ACCOUNT_DATA = { sync: ['sheetConfig'], local: [...cache.ALL_KEYS, 'outbox', 'reviewLog'] };
+const ACCOUNT_DATA = { sync: ['sheetConfig'], local: [...cache.ALL_KEYS, 'outbox'] };
+
+/* The progress of an account that is not signed in now, by email. It comes back when that account signs in again. */
+const PARKED_KEY = 'parkedProgress';
+const PROGRESS_DATA = ['reviewLog', 'reviewHistory', 'progressSync'];
 
 const sameEmail = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
 
@@ -164,7 +169,8 @@ const sameEmail = (a, b) => String(a || '').toLowerCase() === String(b || '').to
  * Called after every sign in. The sheet link, the cached words, changes still waiting to be sent
  * and today's review count belong to one Google account. When a different account signs in they
  * are removed from this browser, so the new account starts fresh and never writes to the previous
- * account's sheet. The words themselves stay safe in that account's Google Sheet.
+ * account's sheet. The words themselves stay safe in that account's Google Sheet. Its streak and review
+ * history may not be in a sheet, so they are set aside for when that account signs in again.
  *
  * The owner is recorded in this browser and also inside the sheet link, which Chrome syncs to the
  * learner's other computers. When neither says who the data belongs to (for example it was left by
@@ -181,8 +187,12 @@ export function claimDataFor(email) {
     const owner = localOwner || sheetConfig?.owner || '';
     const reset = owner ? !sameEmail(owner, me) : await hasAccountData();
     if (reset) {
+      const { [PARKED_KEY]: parked = {}, ...progress } = await chrome.storage.local.get([PARKED_KEY, ...PROGRESS_DATA]);
       await chrome.storage.sync.remove(ACCOUNT_DATA.sync);
-      await chrome.storage.local.remove(ACCOUNT_DATA.local);
+      await chrome.storage.local.remove([...ACCOUNT_DATA.local, ...PROGRESS_DATA]);
+      if (Object.keys(progress).length) parked[String(owner).toLowerCase() || 'unknown'] = progress;
+      const { [me]: mine, ...rest } = parked;
+      if (mine || Object.keys(rest).length) await chrome.storage.local.set({ ...mine, [PARKED_KEY]: rest });
     } else if (sheetConfig && !sheetConfig.owner) {
       await saveConfig({ ...sheetConfig, owner: me });
     }
@@ -352,7 +362,7 @@ export async function connectSheet(input) {
     throw isAccessError(err) ? needAccess(parsed.spreadsheetId) : err;
   }
   const tabs = (meta.sheets || []).map((s) => s.properties).sort((a, b) => a.index - b.index);
-  const tab = (parsed.gid != null && tabs.find((t) => t.sheetId === parsed.gid)) || tabs[0];
+  const tab = (parsed.gid != null && tabs.find((t) => t.sheetId === parsed.gid)) || tabs.find((t) => t.title !== PROGRESS_TAB) || tabs[0];
   if (!tab) throw new VocabError('NO_TAB', 'This spreadsheet has no tabs.');
 
   const config = {

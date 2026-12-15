@@ -104,14 +104,24 @@ export function createFakeSheets({ id = 'sheet123', title = 'My Vocab', tabs = {
         return json(200, { spreadsheetId: id, properties: { title }, sheets: sheets.map(({ sheetId, title: t, index }) => ({ properties: { sheetId, title: t, index } })) });
       }
       if (pathname === `${prefix}:batchUpdate` && method === 'POST') {
+        const replies = [];
         for (const request of body.requests) {
+          if (request.addSheet) {
+            const { title: added } = request.addSheet.properties;
+            if (sheets.some((sheet) => sheet.title === added)) throw Object.assign(new Error('A sheet with this name already exists'), { status: 400 });
+            const tab = { sheetId: 1000 + sheets.length, title: added, index: sheets.length, grid: [] };
+            sheets.push(tab);
+            replies.push({ addSheet: { properties: { sheetId: tab.sheetId, title: added, index: tab.index } } });
+            continue;
+          }
           const range = request.deleteDimension?.range;
           if (!range || range.dimension !== 'ROWS') throw Object.assign(new Error('Only deleting rows is supported by the fake'), { status: 400 });
           const tab = sheets.find((sheet) => sheet.sheetId === range.sheetId);
           if (!tab) throw Object.assign(new Error('No such tab'), { status: 400 });
           tab.grid.splice(range.startIndex, range.endIndex - range.startIndex);
+          replies.push({});
         }
-        return json(200, {});
+        return json(200, { replies });
       }
       if (pathname === `${prefix}/values:batchUpdate` && method === 'POST') {
         for (const item of body.data) {

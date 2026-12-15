@@ -50,6 +50,13 @@ describe('Progress page', { skip: skipReason }, () => {
     assert.match(tip, /^6 reviews\n/);
   });
 
+  test('the page says when the answers of other computers were last read', async () => {
+    assert.equal(await page.eval(`document.querySelector('#sync-note').textContent`), '', 'nothing before the first sync');
+    await page.eval(`chrome.storage.local.set({ progressSync: { computer: 'Linux test', sheet: 'test-sheet', tab: null, own: {}, others: {}, earlier: {}, changedAt: 0, syncedAt: Date.now() } }).then(() => true)`);
+    const note = await page.waitFor(`document.querySelector('#sync-note').textContent`);
+    assert.match(note, /^They include your other computers, as of .+\.$/);
+  });
+
   test('no errors were logged', async () => {
     if (process.env.LINGOLENS_SHOTS) {
       await page.eval(`window.scrollTo(0, 0), true`);

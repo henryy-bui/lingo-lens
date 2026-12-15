@@ -80,6 +80,15 @@ export function deleteRows(spreadsheetId, sheetId, rowIndexes) {
   return googleFetch(`${API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`, { method: 'POST', body: { requests } });
 }
 
+/** Adds an empty tab at the end of the spreadsheet, with a fixed first row. Returns its sheetId. */
+export async function addTab(spreadsheetId, title, columnCount) {
+  const data = await googleFetch(`${API}/${encodeURIComponent(spreadsheetId)}:batchUpdate`, {
+    method: 'POST',
+    body: { requests: [{ addSheet: { properties: { title, gridProperties: { rowCount: 1000, columnCount, frozenRowCount: 1 } } } }] },
+  });
+  return data?.replies?.[0]?.addSheet?.properties?.sheetId ?? null;
+}
+
 export function createSpreadsheet({ title, tabTitle, headers, columnWidths = [] }) {
   return googleFetch(API, {
     method: 'POST',
