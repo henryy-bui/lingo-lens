@@ -1,7 +1,7 @@
 /*
  * Messages that open something: LingoLens's own pages, the PDF reader and Chrome's PDF viewer.
  */
-import { openExtensionPage, openInChromeViewer, readerUrl } from '../pages.js';
+import { openExtensionPage, openInChromeViewer, openPassageInPanel, readerUrl } from '../pages.js';
 
 export const pageHandlers = {
   OPEN_REVIEW: () => openExtensionPage('review'),
@@ -10,6 +10,12 @@ export const pageHandlers = {
 
   /** Opens one of LingoLens's own pages, or brings it to the front when it is already open. */
   OPEN_PAGE: ({ page }) => openExtensionPage(page),
+
+  /** "Translate with AI" in the save form of a website or a video page. */
+  TRANSLATE_IN_PANEL({ text, term, source, context }, sender) {
+    if (sender?.tab?.id == null) throw new Error('The side panel cannot be opened from here.');
+    return openPassageInPanel(sender.tab, { text, term, source, context });
+  },
 
   async OPEN_READER({ file, tabId }) {
     if (tabId != null) await chrome.tabs.update(tabId, { url: readerUrl(file) });

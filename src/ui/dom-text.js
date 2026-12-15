@@ -2,7 +2,7 @@
  * Turns part of a web page (or a PDF.js text layer) into plain text with character offsets,
  * so a DOM selection can be mapped to a position in the text and its sentence found.
  */
-import { BLOCK_BREAK, layoutSeparators } from '../shared/text-tools.js';
+import { BLOCK_BREAK, CONTEXT_CHARS, contextOf, layoutSeparators } from '../shared/text-tools.js';
 
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'OBJECT', 'SVG', 'CANVAS', 'TEXTAREA', 'INPUT', 'SELECT', 'OPTION', 'VOCABTUBE-ROOT']);
 const BLOCK_TAGS = new Set([
@@ -78,4 +78,13 @@ export function blockAround(range) {
     el = el.parentElement;
   }
   return document.body || document.documentElement;
+}
+
+/** The text before and after a selection on a web page: { before, after }. Short paragraphs take in their neighbours. */
+export function textAround(range) {
+  let root = blockAround(range);
+  const enough = range.toString().length + CONTEXT_CHARS * 2;
+  while (root !== document.body && root.parentElement && root.textContent.length < enough) root = root.parentElement;
+  const { text, offsetOf } = textWithOffsets(root);
+  return contextOf(text, offsetOf(range.startContainer, range.startOffset), offsetOf(range.endContainer, range.endOffset));
 }

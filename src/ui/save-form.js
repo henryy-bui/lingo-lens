@@ -3,13 +3,19 @@
  *
  * The example sentence is shown as clickable words: click a word, drag across several
  * words, or Shift+click to change what is saved. "Edit" switches the example to a text box.
+ *
+ * A form opened without a word holds a longer passage: it is translated straight away, and the
+ * learner can still pick a word from it. Google translates each sentence by itself, so "Translate
+ * with AI" offers a translation that fits the text around the passage, with the learner's own key.
+ * Only LingoLens's own pages may use that key, so on a website the passage moves to the side panel.
  */
 import '../shared/common.js';
 import { h, icon, ICONS, send } from './dom.js';
-import { tidyTerm, tokenizeSentence } from '../shared/text-tools.js';
+import { isPassage, tidyTerm, tokenizeSentence } from '../shared/text-tools.js';
 import { speak } from './speak.js';
 
-const { normalizeTerm, formatIpa, WORD_TYPES } = globalThis.LV;
+const { normalizeTerm, formatIpa, DEFAULT_SETTINGS, WORD_TYPES } = globalThis.LV;
+const OWN_PAGE = location.protocol === 'chrome-extension:';
 const SIMPLE_POS = new Set(['noun', 'verb', 'adjective', 'adverb', 'pronoun', 'preposition', 'conjunction', 'interjection']);
 
 export function resultMessage(result, fallbackWord) {
@@ -65,6 +71,9 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     lookupTimer: null,
     lookupSeq: 0,
     relatedSeq: 0,
+    translateSeq: 0,
+    context: null, // the text before and after the example, for the AI translation
+    askFirst: false, // never start the AI translation without a click in this form
     saving: false,
     pick: null,
     unlocked: false, // the learner chose Edit to change a saved meaning
@@ -86,7 +95,15 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
   const editToggle = h('button', { class: 'sf-link', type: 'button', title: 'Edit the example sentence' }, 'Edit');
   const listenExample = h('button', { class: 'sf-link', type: 'button', title: 'Read the example aloud' }, 'Listen');
   const translateLink = h('button', { class: 'sf-link', type: 'button', title: 'Translate the example into your language' }, 'Translate');
-  const exampleTranslation = h('div', { class: 'sf-translation', hidden: true });
+  const translationText = h('div', { class: 'sf-translation-text', role: 'status' });
+  const translationNote = h('div', { class: 'sf-muted', role: 'status', hidden: true });
+  const aiLink = h('button', { class: 'sf-link sf-ai', type: 'button' }, 'Translate with AI');
+  aiLink.title = OWN_PAGE
+    ? 'Translate this again to fit the text around it, with your own AI key'
+    : 'Open this in the LingoLens side panel, where your own AI key can translate it to fit the text around it';
+  const aiAlways = h('input', { type: 'checkbox' });
+  const aiAlwaysLabel = h('label', { class: 'sf-always', title: 'In the PDF reader, the text reader and the side panel. Each translation is one request with your own AI key, which your account pays for', hidden: true }, aiAlways, 'Do this for every long selection');
+  const exampleTranslation = h('div', { class: 'sf-translation', hidden: true }, translationText, translationNote, h('div', { class: 'sf-translation-tools' }, aiLink, aiAlwaysLabel));
   const speakWord = h('button', { class: 'sf-icon-btn sf-speak', type: 'button', title: 'Listen to the word' }, icon(SPEAKER_ICON, 16));
   const editMeaning = h('button', { class: 'sf-link', type: 'button', hidden: true, title: 'Change the meaning and type saved in your sheet' }, 'Edit');
   const error = h('div', { class: 'sf-error', role: 'alert', hidden: true });
@@ -161,7 +178,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     exampleEdit.hidden = !s.editing;
     editToggle.textContent = s.editing ? 'Done' : 'Edit';
     editToggle.hidden = !s.editing && !s.example;
-    exampleTranslation.hidden = true;
+    hideTranslation();
     refreshExampleTools();
     if (s.editing) return;
     s.tokens = tokenizeSentence(s.example);
@@ -240,18 +257,94 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     listenExample.hidden = !currentExample();
   }
 
-  translateLink.addEventListener('click', async () => {
+  function hideTranslation() {
+    s.translateSeq += 1;
+    exampleTranslation.hidden = true;
+  }
+
+  function showNote(text) {
+    translationNote.textContent = text;
+    translationNote.hidden = !text;
+  }
+
+  function showAlways() {
+    aiAlways.checked = !!store.settings.aiTranslate;
+    aiAlwaysLabel.hidden = false;
+  }
+
+  /** The free translation of the example. It has its own counter, so it never stops a word lookup. */
+  async function translateExample() {
     const text = currentExample();
     if (!text) return;
-    const seq = ++s.lookupSeq;
+    const seq = ++s.translateSeq;
     exampleTranslation.hidden = false;
-    exampleTranslation.textContent = 'Translating';
+    translationText.textContent = 'Translating';
+    showNote('');
+    aiLink.hidden = true;
+    aiAlwaysLabel.hidden = true;
+    let shown;
     try {
       const [translated] = await send('TRANSLATE', { texts: [text], lang: store.settings.meaningLang });
-      if (seq === s.lookupSeq) exampleTranslation.textContent = translated || 'No translation was returned.';
+      shown = translated || 'No translation was returned.';
     } catch (err) {
-      if (seq === s.lookupSeq) exampleTranslation.textContent = err.message;
+      shown = err.message;
     }
+    if (seq !== s.translateSeq || !s.open) return;
+    translationText.textContent = shown;
+    aiLink.hidden = false;
+    aiLink.disabled = false;
+  }
+
+  /** Replaces the free translation with one that fits the context. The free one stays when the AI cannot answer. */
+  async function translateWithAi() {
+    const text = currentExample();
+    if (!text) return;
+    const seq = ++s.translateSeq;
+    aiLink.disabled = true;
+    showNote(OWN_PAGE ? 'Translating with AI' : '');
+    try {
+      if (!OWN_PAGE) {
+        await send('TRANSLATE_IN_PANEL', { text, term: word.value.trim(), source: s.source, context: s.context });
+        if (seq === s.translateSeq) showNote('This text is now in the LingoLens side panel.');
+        return;
+      }
+      const { translation, model } = await send('AI_TRANSLATE', { input: { text, context: s.context, lang: store.settings.meaningLang } });
+      if (seq !== s.translateSeq || !s.open) return;
+      translationText.textContent = translation;
+      showNote(`Translated by ${model} to fit the context.`);
+      aiLink.hidden = true;
+      showAlways();
+    } catch (err) {
+      if (seq !== s.translateSeq) return;
+      showNote(err.message);
+      // A key that stopped working must not take away the way to switch this off.
+      if (OWN_PAGE && store.settings.aiTranslate) showAlways();
+    } finally {
+      if (seq === s.translateSeq) aiLink.disabled = false;
+    }
+  }
+
+  /** A passage was selected, not a word: its translation is what the learner wants first. */
+  async function translatePassage() {
+    if ((store.settings.meaningLang || 'en') === 'en') {
+      exampleTranslation.hidden = false;
+      translationText.textContent = 'To see a translation here, choose your language in the LingoLens popup.';
+      showNote('');
+      aiLink.hidden = true;
+      aiAlwaysLabel.hidden = true;
+      return;
+    }
+    const translated = translateExample();
+    const seq = s.translateSeq;
+    await translated;
+    if (seq === s.translateSeq && s.open && OWN_PAGE && store.settings.aiTranslate && !s.askFirst) translateWithAi();
+  }
+
+  translateLink.addEventListener('click', translateExample);
+  aiLink.addEventListener('click', translateWithAi);
+  aiAlways.addEventListener('change', async () => {
+    const { settings } = await chrome.storage.sync.get('settings');
+    await chrome.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...(settings || {}), aiTranslate: aiAlways.checked } });
   });
 
   /* ---------- existence check, lookups ---------- */
@@ -364,9 +457,11 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
       const seq = ++s.lookupSeq;
       clearRelated();
       suggest.replaceChildren(h('span', { class: 'sf-muted' }, 'Looking up'));
-      showRelatedLoading();
+      const passage = isPassage(term);
+      if (!passage) showRelatedLoading();
       try {
-        const data = await send('LOOKUP', { term, lang: store.settings.meaningLang, sentence, formId });
+        // The translation of a passage depends on its full stops, which the plain term has lost.
+        const data = await send('LOOKUP', { term: passage ? word.value.trim() : term, lang: store.settings.meaningLang, sentence, formId });
         if (seq !== s.lookupSeq || !s.open) return;
         if (data.unavailable) showLookupProblem('The dictionary could not be reached. Please check your internet connection.');
         else renderSuggestions(data, term);
@@ -398,7 +493,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
   function renderSuggestions(data, term) {
     s.ipa = { term, text: formatIpa(data.phonetic) };
     showIpa();
-    loadRelated(term, data.pos || data.definitions?.[0]?.pos || '', data.definitions?.[0]?.text || '');
+    if (!data.passage) loadRelated(term, data.pos || data.definitions?.[0]?.pos || '', data.definitions?.[0]?.text || '');
     const inSentence = data.fromContext ? 'Meaning in this sentence' : 'Most likely meaning';
     const options = [];
     const add = (value, pos, title, label = value) => {
@@ -409,7 +504,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     add(data.translation, data.pos || best?.pos, `Translation that fits this sentence: ${data.translation}`);
     if (best) add(best.text, best.pos, `${inSentence}: ${best.text}`, best.pos ? `${best.pos}: ${best.text}` : best.text);
     for (const def of rest) add(def.text, def.pos, `Another sense: ${def.text}`, def.pos ? `${def.pos}: ${def.text}` : def.text);
-    add(data.plainTranslation, '', `Usual translation of the word on its own: ${data.plainTranslation}`);
+    add(data.plainTranslation, '', `${data.passage ? 'Translation' : 'Usual translation of the word on its own'}: ${data.plainTranslation}`);
 
     s.suggestionChips = options.map((o, i) =>
       h('button', { class: `sf-chip${i === 0 ? ' primary' : ''}`, type: 'button', 'data-value': o.value, 'data-pos': o.pos || '', title: o.title }, o.label)
@@ -532,11 +627,15 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
 
   /* ---------- public API ---------- */
 
-  function open({ term = '', example = '', source = '' } = {}) {
+  /**
+   * context: the text before and after the example. translate: show the translation of the example
+   * at once, as for a form without a word. askFirst: see s.askFirst.
+   */
+  function open({ term = '', example = '', source = '', context = null, translate = false, askFirst = false } = {}) {
     applyTheme();
     clearTimeout(s.lookupTimer);
     s.lookupSeq += 1;
-    Object.assign(s, { open: true, source, example: example.replace(/\s+/g, ' ').trim(), editing: false, meaningTouched: false, typeTouched: false, draft: null, existing: null, lookedUp: null, pick: null, unlocked: false });
+    Object.assign(s, { open: true, source, context, askFirst, example: example.replace(/\s+/g, ' ').trim(), editing: false, meaningTouched: false, typeTouched: false, draft: null, existing: null, lookedUp: null, pick: null, unlocked: false });
     s.editing = !s.example;
     exampleEdit.value = s.example;
 
@@ -557,6 +656,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     updateExistence();
     restoreDraft();
     scheduleLookup(0);
+    if (s.example && (translate || !word.value)) translatePassage();
     (word.value ? (s.existing ? saveButton : meaning) : word).focus({ preventScroll: true });
   }
 
@@ -586,6 +686,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     clearTimeout(s.lookupTimer);
     s.lookupSeq += 1;
     s.relatedSeq += 1;
+    s.translateSeq += 1;
     send('CANCEL_LOOKUPS', { formId }).catch(() => {});
     s.open = false;
     el.hidden = true;

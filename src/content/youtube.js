@@ -937,7 +937,7 @@
       closeForm();
       return;
     }
-    api.form.open({ term, example: exampleFor(line, sel, api.textTools), source: sourceUrl(line.time) });
+    api.form.open({ term, example: exampleFor(line, sel, api.textTools), context: Video.contextAround(state.cues, cueIndexOf(line)), source: sourceUrl(line.time) });
   }
 
   let suppressResume = false;

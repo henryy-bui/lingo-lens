@@ -160,8 +160,8 @@ const QUIET_CODES = new Set(['CANCELLED', 'EMPTY', 'DELETE_OFFLINE', 'SHEET_OFFL
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = handlers[message?.type];
   if (!handler) return false;
-  Promise.resolve()
-    .then(() => handler(message, sender))
+  // The handler starts at once, not in a later step: Chrome opens the side panel only while it still sees the learner's click.
+  new Promise((resolve) => resolve(handler(message, sender)))
     .then(
       (data) => sendResponse({ ok: true, data }),
       (err) => {

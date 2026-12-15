@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BLOCK_BREAK,
+  capPassage,
+  contextOf,
+  isPassage,
   textFragmentUrl,
   buildVocabIndex,
   cleanPdfText,
@@ -174,4 +177,23 @@ test('in a PDF, a heading or a paragraph above is not part of the example', () =
   const separators = layoutSeparators(runs);
   const text = runs.map((r, i) => separators[i] + r.text + (i + 1 < runs.length && !separators[i + 1] ? '\n' : '')).join('');
   assert.equal(around(text, 'stories'), 'Students read short stories every week with their teachers');
+});
+
+test('a long selection is a passage, cut after a whole word when it is too long', () => {
+  assert.equal(isPassage('one two three four five six seven eight'), false);
+  assert.equal(isPassage('one two three four five six seven eight nine'), true);
+  assert.equal(capPassage('short enough'), 'short enough');
+  const cut = capPassage('word '.repeat(400).trim());
+  assert.ok(cut.length <= 1000 && cut.endsWith('word …'), cut.slice(-20));
+  // The mark of the cut is not on the page, so it is not part of the link to the passage.
+  assert.equal(textFragmentUrl('https://example.com/a', 'one two three four five six seven eight nine …'), 'https://example.com/a#:~:text=one%20two%20three%20four,six%20seven%20eight%20nine');
+});
+
+test('contextOf gives the text around a passage, without words cut in half', () => {
+  const text = 'The actor forgot his lines. The house was silent. The critics left early.';
+  const start = text.indexOf('The house');
+  const end = start + 'The house was silent.'.length;
+  assert.deepEqual(contextOf(text, start, end), { before: 'The actor forgot his lines.', after: 'The critics left early.' });
+  assert.deepEqual(contextOf(text, start, end, 14), { before: 'his lines.', after: 'The critics' });
+  assert.deepEqual(contextOf(text, 0, text.length), { before: '', after: '' });
 });

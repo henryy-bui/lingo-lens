@@ -38,6 +38,32 @@ export function cleanPdfText(text, { joinSpacedHyphens = false } = {}) {
   return out.replace(/\s+/g, ' ').trim();
 }
 
+/** A selection of more words than this is a passage to translate and pick words from, not a term to save. */
+export const MAX_TERM_WORDS = 8;
+/** The most characters of a selected passage that are kept as the example and translated. */
+export const MAX_PASSAGE_CHARS = 1000;
+/** How many characters before and after a passage help the AI translation to fit its context. */
+export const CONTEXT_CHARS = 700;
+
+export const isPassage = (text) => String(text ?? '').split(/\s+/).filter(Boolean).length > MAX_TERM_WORDS;
+
+/** A passage that is too long is cut after a whole word, and ends with "…" so the learner sees the cut. */
+export function capPassage(text, max = MAX_PASSAGE_CHARS) {
+  if (text.length <= max) return text;
+  const space = text.lastIndexOf(' ', max - 2);
+  return `${text.slice(0, space > 0 ? space : max - 2)} …`;
+}
+
+/** The text just before and after text[start, end): { before, after }. */
+export function contextOf(text, start, end, max = CONTEXT_CHARS) {
+  const from = Math.max(0, start - max);
+  const to = Math.min(text.length, end + max);
+  // A word cut in half at the outer edge is left out.
+  const before = text.slice(from, start).replace(from > 0 ? /^\S*\s/ : '', '');
+  const after = text.slice(end, to).replace(to < text.length ? /\s\S*$/ : '', '');
+  return { before: cleanPdfText(before), after: cleanPdfText(after) };
+}
+
 /** Marks the edge between two blocks (paragraphs, list items, headings). A sentence never crosses it. */
 export const BLOCK_BREAK = ' ';
 
@@ -220,7 +246,7 @@ export function textFragmentUrl(pageUrl, example) {
   const url = String(pageUrl ?? '');
   const base = url.split('#')[0];
   if (!/^https?:\/\//i.test(base)) return url;
-  const words = String(example ?? '').split(/\s+/).filter(Boolean);
+  const words = String(example ?? '').split(/\s+/).filter((word) => word && word !== '…'); // "…" marks a cut, and is not on the page
   if (!words.length) return base;
   const encode = (text) => encodeURIComponent(text).replace(/-/g, '%2D');
   if (words.length <= 8) return `${base}#:~:text=${encode(words.join(' '))}`;

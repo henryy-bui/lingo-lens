@@ -21,7 +21,7 @@ import { createVocabStore } from '../ui/vocab-store.js';
 import { createSaveForm } from '../ui/save-form.js';
 import { LEARN_CSS, createLearnList } from '../ui/learn-list.js';
 import { suggestFrom, wordsToLearn } from '../shared/suggest.js';
-import { buildVocabIndex, extractSentence, findKnownTerms, textFragmentUrl, tidyTerm } from '../shared/text-tools.js';
+import { buildVocabIndex, capPassage, contextOf, extractSentence, findKnownTerms, isPassage, textFragmentUrl, tidyTerm } from '../shared/text-tools.js';
 import { EpubError } from '../shared/epub.js';
 import { ZipError } from '../shared/zip.js';
 import { addBook, listBooks, openBook, removeBook, setBookChapter } from './books.js';
@@ -262,16 +262,23 @@ function place(el, rect, gap = 10) {
 }
 
 let formAnchor = null;
-function openSaveForm(term, example, rect) {
+function openSaveForm(term, example, rect, context) {
   $('save-bubble').hidden = true;
   formAnchor = rect;
-  form.open({ term, example, source: sourceNow(example) });
+  form.open({ term, example, context, source: sourceNow(example) });
   place(form.el, rect);
 }
 new ResizeObserver(() => form.isOpen() && formAnchor && place(form.el, formAnchor)).observe(form.el);
 
 /** The sentence around the characters `start` to `end` of a paragraph. */
 const sentenceAt = (paragraph, start, end) => extractSentence(reading.paragraphs[Number(paragraph.dataset.i)] || paragraph.textContent, start, end) || paragraph.textContent.trim();
+
+/** The text before and after the characters `start` to `end` of a paragraph, with the paragraphs next to it. */
+function contextAt(paragraph, start, end) {
+  const before = paragraph.previousElementSibling?.textContent || '';
+  const text = `${before}\n${paragraph.textContent}\n${paragraph.nextElementSibling?.textContent || ''}`;
+  return contextOf(text, before.length + 1 + start, before.length + 1 + end);
+}
 
 /** Where a range sits inside its paragraph, as character offsets. */
 function offsetsIn(paragraph, range) {
@@ -282,7 +289,7 @@ function offsetsIn(paragraph, range) {
   return { start, end: start + range.toString().length };
 }
 
-/** The words selected inside one paragraph, with their sentence, or null. */
+/** The words selected inside one paragraph, with their sentence, or null. A longer passage comes without a word, to translate. */
 function selectedWords() {
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
@@ -290,9 +297,11 @@ function selectedWords() {
   const node = range.commonAncestorContainer;
   const paragraph = (node.nodeType === 1 ? node : node.parentElement)?.closest?.('.text-body p');
   const text = tidyTerm(selection.toString());
-  if (!paragraph || !text || text.split(' ').length > 6) return null;
+  if (!paragraph || !text) return null;
   const { start, end } = offsetsIn(paragraph, range);
-  return { text, sentence: sentenceAt(paragraph, start, end), rect: range.getBoundingClientRect(), lines: [...range.getClientRects()] };
+  const passage = isPassage(text);
+  const sentence = passage ? capPassage(selection.toString().replace(/\s+/g, ' ').trim()) : sentenceAt(paragraph, start, end);
+  return { text: passage ? '' : text, sentence, context: contextAt(paragraph, start, end), rect: range.getBoundingClientRect(), lines: [...range.getClientRects()] };
 }
 
 $('save-bubble').append(icon(globalThis.LV.SAVE_ICON, 20));
@@ -310,7 +319,7 @@ document.addEventListener('mouseup', (event) => {
     bubble.hidden = false;
     bubble.onclick = () => {
       window.getSelection()?.removeAllRanges();
-      openSaveForm(picked.text, picked.sentence, picked.rect);
+      openSaveForm(picked.text, picked.sentence, picked.rect, picked.context);
     };
     // The round save button, just under the selected line and next to where the mouse was released.
     const spot = globalThis.LV.placeSaveButton({ lines: picked.lines.length ? picked.lines : [picked.rect], point, width: innerWidth, height: innerHeight, minTop: 64 });
@@ -322,9 +331,9 @@ document.addEventListener('mouseup', (event) => {
 // A double click selects one word: the form opens straight away, without the round button.
 $('text-body').addEventListener('dblclick', () => {
   const picked = selectedWords();
-  if (!picked || picked.text.includes(' ')) return;
+  if (!picked?.text || picked.text.includes(' ')) return;
   window.getSelection()?.removeAllRanges();
-  openSaveForm(picked.text, picked.sentence, picked.rect);
+  openSaveForm(picked.text, picked.sentence, picked.rect, picked.context);
 });
 
 // A click on a saved word opens it in the form, to see its meaning or mark it as known.

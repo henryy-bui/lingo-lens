@@ -97,6 +97,12 @@
     return cleanExample(textTools.extractSentence(joined, offset + startInLine, offset + endInLine, 220)) || cleanExample(line.text);
   }
 
+  /** The subtitle lines before and after the line at `index`, so an AI translation can fit the context. */
+  function contextAround(cues, index) {
+    const text = (from, to) => cleanExample(cues.slice(Math.max(0, from), to).map((cue) => cue.text).join(' '));
+    return index < 0 ? null : { before: text(index - 8, index).slice(-700), after: text(index + 1, index + 9).slice(0, 700) };
+  }
+
   /**
    * Wraps a loader so it runs once: later calls get the same promise, and a failed load can be
    * tried again. `reloadHint` is the message when the extension is gone, and `onGone` runs then.
@@ -434,5 +440,5 @@
     }
   }
 
-  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, loadLevels, barLook, keyListener, settingToast, isEditable, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, themeFollower, toaster, nextChunk, translateNearFirst };
+  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, loadLevels, barLook, keyListener, settingToast, isEditable, isSavedWord, cleanExample, sentenceAround, contextAround, once, loadSaveForm, loadLearnList, loadPracticePanel, themeFollower, toaster, nextChunk, translateNearFirst };
 })();

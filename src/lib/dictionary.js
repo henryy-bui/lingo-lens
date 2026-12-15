@@ -278,7 +278,8 @@ async function lookupHeadwordIpa(clean, pos = '', signal) {
  */
 export async function lookupIpa(term, { pos = '', signal } = {}) {
   const clean = tidyTerm(term);
-  if (!clean) return '';
+  // No dictionary lists a whole passage, so it is not sent to them.
+  if (!clean || clean.split(' ').length > MAX_PHRASE_WORDS) return '';
   const whole = await lookupHeadwordIpa(clean, pos, signal);
   if (whole || !clean.includes(' ')) return whole;
 
@@ -286,7 +287,7 @@ export async function lookupIpa(term, { pos = '', signal } = {}) {
     .split(' ')
     .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
     .filter(Boolean);
-  if (words.length < 2 || words.length > MAX_PHRASE_WORDS) return '';
+  if (words.length < 2) return '';
   const parts = await Promise.all(words.map((word) => lookupHeadwordIpa(word, '', signal)));
   return parts.every(Boolean) ? parts.join(' ') : '';
 }

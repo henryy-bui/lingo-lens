@@ -964,7 +964,7 @@
       const to = Math.max(sel.start, sel.end);
       const term = api.textTools.tidyTerm(line.tokens.slice(from, to + 1).map((t) => t.raw).join(' '));
       if (!term) return closeForm();
-      api.form.open({ term, example: exampleFor(line, sel, api.textTools), source: sourceUrl(line.start) });
+      api.form.open({ term, example: exampleFor(line, sel, api.textTools), context: Video.contextAround(state.cues, line.index), source: sourceUrl(line.start) });
     }
 
     function closeForm() {

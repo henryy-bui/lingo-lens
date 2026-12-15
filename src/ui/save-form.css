@@ -203,6 +203,12 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
 .sf-tok:hover { background: var(--sf-accent-soft-2); }
 .sf-tok.sel { background: #4f46e5; color: #ffffff; }
 .sf-translation { margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: var(--sf-note); color: var(--sf-text); font-size: 12.5px; }
+.sf-translation-text { max-height: 12em; overflow: auto; }
+.sf-translation .sf-muted { margin-top: 4px; }
+.sf-translation-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+.sf-translation-tools:not(:has(> :not([hidden]))) { display: none; }
+.sf-always { display: flex; align-items: center; gap: 5px; color: var(--sf-muted); font-size: 12px; cursor: pointer; }
+.sf-always[hidden] { display: none; }
 
 .sf-tools { display: flex; justify-content: flex-end; gap: 12px; margin: 4px 0 8px; }
 .sf-tools:not(:has(> :not([hidden]))) { display: none; }

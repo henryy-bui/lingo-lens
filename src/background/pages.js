@@ -193,6 +193,28 @@ export function openSidePanel(tab, selectionText, pageUrl) {
   chrome.storage.session.set({ pendingSelection: { text: selectionText || '', pageUrl: pageUrl || '', at: Date.now() } });
 }
 
+/**
+ * Moves a passage from the save form on a website or a video page to the side panel, where the learner can have it
+ * translated with their own AI key. The side panel waits for a click there, so a website can never use the key.
+ */
+export async function openPassageInPanel(tab, { text, term, source, context }) {
+  // As above: the panel opens first, while Chrome still treats this as the learner's click.
+  const opened = chrome.sidePanel.open({ tabId: tab.id });
+  const short = (value, max) => String(value ?? '').slice(0, max);
+  await chrome.storage.session.set({
+    pendingSelection: {
+      passage: true,
+      text: short(text, 2000),
+      term: short(term, 1000),
+      source: short(source, 4000),
+      context: { before: short(context?.before, 2000), after: short(context?.after, 2000) },
+      at: Date.now(),
+    },
+  });
+  await opened;
+  return {};
+}
+
 const EXTENSION_PAGES = { review: 'src/review/review.html', sentences: 'src/sentences/sentences.html', grammar: 'src/grammar/grammar.html', stories: 'src/stories/stories.html', words: 'src/words/words.html', text: 'src/text/text.html', progress: 'src/progress/progress.html', help: 'src/help/help.html', welcome: 'src/welcome/welcome.html' };
 
 export async function openExtensionPage(page) {

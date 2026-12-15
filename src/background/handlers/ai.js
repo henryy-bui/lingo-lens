@@ -1,9 +1,10 @@
 /*
- * Messages for the AI features: the AI check in Sentence practice, Bilingual stories and the
- * grammar of a saved example.
+ * Messages for the AI features: the AI check in Sentence practice, Bilingual stories, the
+ * grammar of a saved example and the translation of a passage that fits its context.
  */
 import { AiError, checkPrompt, checkTranslation, getAiStatus, readPastedCheck, removeAiConfig, saveAiConfig } from '../../lib/ai-check.js';
 import { savePastedStory, storyPrompt, writeStory } from '../../lib/ai-story.js';
+import { translateInContext } from '../../lib/ai-translate.js';
 import { checkWriting, explainGrammar, grammarPrompt, readPastedWriting, savePastedGrammar, writingPrompt } from '../../lib/ai-grammar.js';
 
 /** Runs task only for a message from one of LingoLens's own pages (not a content script in a website). */
@@ -20,6 +21,7 @@ export const aiHandlers = {
   AI_CHECK_REMOVE: (message, sender) => ownPage(sender, () => removeAiConfig()),
   AI_CHECK: ({ input }, sender) => ownPage(sender, () => checkTranslation(input)),
   AI_STORY: ({ input }, sender) => ownPage(sender, () => writeStory(input)),
+  AI_TRANSLATE: ({ input }, sender) => ownPage(sender, () => translateInContext(input)),
   // Without a key: the request to copy into the learner's own AI chat, and the reply pasted back.
   AI_CHECK_PROMPT: ({ input }, sender) => ownPage(sender, () => checkPrompt(input)),
   AI_CHECK_PASTE: ({ input, reply }, sender) => ownPage(sender, () => readPastedCheck(input, reply)),

@@ -296,6 +296,8 @@
     hideNativeCaptions: true,
     pauseOnHover: true,
     meaningLang: 'en',
+    // Translate every long selection again with AI, to fit its context (needs the learner's own key).
+    aiTranslate: false,
     dualSubtitles: true,
     transcriptPanel: true,
     autoPause: false,

@@ -101,3 +101,29 @@ test('a guess from the words before the term is dropped when no dictionary sense
   online = true;
   assert.equal((await lookupInContext({ term: 'meticulous', sentence: 'A meticulous review.' })).unavailable, false);
 });
+
+test('a passage is translated as a whole, every sentence of it, and no dictionary is asked', async (t) => {
+  const { lookupInContext } = await import('../src/lib/context-meaning.js');
+  const { lookupIpa } = await import('../src/lib/dictionary.js');
+  const original = globalThis.fetch;
+  t.after(() => (globalThis.fetch = original));
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const { hostname, searchParams } = new URL(url);
+    asked.push(hostname);
+    // Google answers with one part for each sentence.
+    const parts = searchParams.get('q').match(/[^.]+\.\s*/g).map((s) => [`[${s.trim()}] `, s]);
+    return Response.json([parts]);
+  };
+  const passage = 'She ran into an old friend at the bank. They sat down and talked until dark.';
+  const found = await lookupInContext({ term: passage, sentence: passage, lang: 'vi' });
+  assert.equal(found.plainTranslation, '[She ran into an old friend at the bank.] [They sat down and talked until dark.]');
+  assert.equal(found.passage, true);
+  assert.equal(await lookupIpa(passage), '');
+  assert.deepEqual(asked, ['translate.googleapis.com']);
+
+  globalThis.fetch = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  assert.equal((await lookupInContext({ term: passage, lang: 'vi' })).unavailable, true);
+});

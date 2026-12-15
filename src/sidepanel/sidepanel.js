@@ -7,7 +7,7 @@ import '../shared/common.js';
 import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { createSaveForm } from '../ui/save-form.js';
-import { cleanPdfText, looksLikePdfUrl, textFragmentUrl, tidyTerm } from '../shared/text-tools.js';
+import { capPassage, cleanPdfText, looksLikePdfUrl, textFragmentUrl, tidyTerm } from '../shared/text-tools.js';
 
 const $ = (id) => document.getElementById(id);
 const MAX_TERM_WORDS = 5;
@@ -51,8 +51,7 @@ function interpretSelection(text) {
   const words = clean.split(' ').filter(Boolean);
   const looksLikeSentence = words.length > MAX_TERM_WORDS || /[.!?]\s+\S/.test(clean);
   if (!looksLikeSentence) return { term: tidyTerm(clean), example: '' };
-  const example = clean.length > 600 ? clean.slice(0, clean.lastIndexOf(' ', 600)) : clean;
-  return { term: '', example };
+  return { term: '', example: capPassage(clean) };
 }
 
 async function handlePending(item) {
@@ -61,6 +60,11 @@ async function handlePending(item) {
   await store.ready;
   showMessage('');
   $('empty').hidden = true;
+  if (item.passage) {
+    // From the save form on a website, to translate with AI. The learner starts that here, with a click.
+    form.open({ term: item.term, example: item.text, source: item.source, context: item.context, translate: true, askFirst: true });
+    return;
+  }
   const { term, example } = interpretSelection(item.text);
   const pageUrl = item.pageUrl || '';
   const source = looksLikePdfUrl(pageUrl) ? pageUrl : textFragmentUrl(pageUrl, example || term);

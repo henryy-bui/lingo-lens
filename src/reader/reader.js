@@ -20,7 +20,7 @@ import { h, icon, ICONS, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { createSaveForm } from '../ui/save-form.js';
 import { textWithOffsets } from '../ui/dom-text.js';
-import { cleanPdfText, extractSentence, tidyTerm } from '../shared/text-tools.js';
+import { capPassage, cleanPdfText, contextOf, extractSentence, isPassage, tidyTerm } from '../shared/text-tools.js';
 import { addRecent, listRecent, loadLocalFile, removeRecent, updateRecentPage } from './recent.js';
 import { createThumbnails } from './thumbnails.js';
 import { renderOutline } from './outline.js';
@@ -98,7 +98,6 @@ els.findClose.append(icon(ICONS.close));
 els.wordsToggle.prepend(icon(READER_ICONS.words));
 els.displayToggle.append(icon(READER_ICONS.display));
 
-const MAX_TERM_WORDS = 8;
 const doc = { url: null, name: '', key: '', kind: 'url', pdf: null, task: null };
 let pending = null;
 let toastTimer = null;
@@ -865,15 +864,15 @@ function handleSelection(openDirectly, point = null) {
 
   let term = '';
   let example;
-  if (selected.split(' ').length <= MAX_TERM_WORDS) {
+  if (!isPassage(selected)) {
     term = tidyTerm(selected);
     example = extractSentence(text, start, end);
   } else {
-    // A long selection is treated as the example. The learner then clicks the word inside the form.
-    example = selected.length > 600 ? selected.slice(0, selected.lastIndexOf(' ', 600)) : selected;
+    // A long selection is treated as the example: the form translates it, and the learner can click a word inside it.
+    example = capPassage(selected);
   }
 
-  pending = { term, example, page, rect: selectionRect(range), lines: selectionLines(range), point };
+  pending = { term, example, context: contextOf(text, start, end), page, rect: selectionRect(range), lines: selectionLines(range), point };
   if (openDirectly && term) openForm(pending);
   else showBubble(pending);
 }
@@ -900,7 +899,7 @@ els.bubble.append(icon(globalThis.LV.SAVE_ICON, 20));
 /** The round save button, just under the selected line and next to where the mouse was released. */
 function showBubble({ rect, lines, point, term }) {
   const known = term && (store.find(term) || store.baseOf(term));
-  const label = !term ? 'Pick a word from this text' : known ? 'Add this example to your sheet' : 'Save to LingoLens';
+  const label = !term ? 'Translate this text, or pick a word from it' : known ? 'Add this example to your sheet' : 'Save to LingoLens';
   els.bubble.title = label;
   els.bubble.setAttribute('aria-label', label);
   const { left, top } = globalThis.LV.placeSaveButton({ lines: lines.length ? lines : [rect], point, width: innerWidth, height: innerHeight, minTop: 60 });
@@ -923,7 +922,7 @@ function openForm(p) {
   hideBubble();
   hideTip();
   formAnchor = p.rect;
-  form.open({ term: p.term, example: p.example, source: sourceFor(p.page) });
+  form.open({ term: p.term, example: p.example, context: p.context, source: sourceFor(p.page) });
   placeForm(p.rect);
 }
 

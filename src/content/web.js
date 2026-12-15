@@ -18,8 +18,7 @@
   globalThis.__vocabTubeWeb = true;
 
   const { DEFAULT_SETTINGS, SAVE_ICON, SAVE_BUTTON_SIZE, placeSaveButton, placeCard } = globalThis.LV;
-  const MAX_TERM_WORDS = 8;
-  const MAX_EXAMPLE_CHARS = 600;
+  const MAX_SELECTION = 3000; // a longer selection is for copying, so the Save button stays away
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const FONT = 'Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   const asset = (path) => chrome.runtime.getURL(path);
@@ -275,23 +274,23 @@
     return text ? { range: range.cloneRange(), text } : null;
   }
 
-  const capExample = (text) => (text.length > MAX_EXAMPLE_CHARS ? text.slice(0, text.lastIndexOf(' ', MAX_EXAMPLE_CHARS)) : text);
-
-  /** Works out the word to save and its example sentence from the selection. */
+  /** Works out the word to save and its example sentence from the selection, with the text around them. */
   function describe(info, m) {
     const selected = m.cleanPdfText(info.text);
-    const isShort = selected.split(' ').length <= MAX_TERM_WORDS;
+    const isShort = !m.isPassage(selected);
     const range = info.range && info.range.startContainer.isConnected ? info.range : null;
+
+    const context = range ? m.textAround(range) : null;
 
     if (range && isShort) {
       const block = m.blockAround(range);
       const { text, offsetOf } = m.textWithOffsets(block);
       const start = offsetOf(range.startContainer, range.startOffset);
       const end = block.contains(range.endContainer) ? offsetOf(range.endContainer, range.endOffset) : start + info.text.length;
-      return { term: m.tidyTerm(selected), example: m.extractSentence(text, start, end) };
+      return { term: m.tidyTerm(selected), example: m.extractSentence(text, start, end), context };
     }
     if (isShort && !/[.!?]\s+\S/.test(selected)) return { term: m.tidyTerm(selected), example: '' };
-    return { term: '', example: capExample(selected) };
+    return { term: '', example: m.capPassage(selected), context };
   }
 
   let formAnchor = null;
@@ -305,11 +304,11 @@
 
   async function openForm(info) {
     const m = await ensureForm();
-    const { term, example } = describe(info, m);
+    const { term, example, context } = describe(info, m);
     const liveRange = info.range?.startContainer.isConnected ? info.range : null;
     const rect = liveRange?.getBoundingClientRect() || { left: innerWidth / 2, width: 0, top: 80, bottom: 80 };
     formAnchor = { left: rect.left, width: rect.width, top: rect.top, bottom: rect.bottom };
-    ui.form.open({ term, example, source: m.textFragmentUrl(location.href, example || term) });
+    ui.form.open({ term, example, context, source: m.textFragmentUrl(location.href, example || term) });
     placeForm(formAnchor);
   }
 
@@ -319,7 +318,7 @@
     const point = { x: event.clientX, y: event.clientY };
     setTimeout(() => {
       const info = currentSelection();
-      if (!info || info.text.length > 80 || info.text.split(' ').length > MAX_TERM_WORDS) return hideBubble();
+      if (!info || info.text.length > MAX_SELECTION) return hideBubble();
       pending = info;
       showBubble(info.range, point);
     }, 10);

@@ -25,7 +25,7 @@ export const skipReason = findChrome() ? false : 'Chrome was not found. Set CHRO
  * A copy of the extension for the tests. With anthropicOrigin, the AI features talk to that local server
  * instead of api.anthropic.com or Amazon Bedrock (under /bedrock/{region}/, and /bedrock-runtime/{region}/ for Amazon's models), so no test ever calls a real API.
  */
-export function extensionCopy({ anthropicOrigin = '', selfCheckSeconds = 0 } = {}) {
+export function extensionCopy({ anthropicOrigin = '', translateOrigin = '', selfCheckSeconds = 0 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lingolens-ext-'));
   for (const part of ['manifest.json', 'icons', 'src', 'vendor']) cpSync(join(ROOT, part), join(dir, part), { recursive: true });
   const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
@@ -54,6 +54,14 @@ export function extensionCopy({ anthropicOrigin = '', selfCheckSeconds = 0 } = {
     const wait = 'const SELF_CHECK_SECONDS = 30;';
     if (!source.includes(wait)) throw new Error('SELF_CHECK_SECONDS was not found in video-bar.js');
     writeFileSync(bar, source.replace(wait, `const SELF_CHECK_SECONDS = ${Number(selfCheckSeconds)};`));
+  }
+  if (translateOrigin) {
+    // The free translations come from this local server instead of Google.
+    const dictionary = join(dir, 'src', 'lib', 'dictionary.js');
+    const source = readFileSync(dictionary, 'utf8');
+    const google = "'https://translate.googleapis.com/translate_a/single'";
+    if (!source.includes(google)) throw new Error('TRANSLATE_URL was not found in dictionary.js');
+    writeFileSync(dictionary, source.replace(google, `'${translateOrigin}/translate_a/single'`));
   }
   if (anthropicOrigin) {
     const providers = join(dir, 'src', 'shared', 'ai-providers.js');
@@ -106,8 +114,8 @@ export async function startServer() {
  * A new install opens the welcome page in a tab of its own. It is closed (unless keepWelcome is
  * set), because it would become the active tab and Chrome pauses drawing in background tabs.
  */
-export async function startBrowser({ keepWelcome = false, anthropicOrigin = '', selfCheckSeconds = 0, ...options } = {}) {
-  const ext = extensionCopy({ anthropicOrigin, selfCheckSeconds });
+export async function startBrowser({ keepWelcome = false, anthropicOrigin = '', translateOrigin = '', selfCheckSeconds = 0, ...options } = {}) {
+  const ext = extensionCopy({ anthropicOrigin, translateOrigin, selfCheckSeconds });
   const browser = await launch({ extensionPath: ext.dir, ...options });
   const started = Date.now();
   let welcome = null;

@@ -9,10 +9,13 @@
  *      this sentence. A one word translation is added only when Google's dictionary clearly links
  *      it back to the chosen sense (its word lists for some languages carry no such links).
  * Only the term and the chosen dictionary definition are sent out, to the same services as before.
+ *
+ * A term of more than eight words is a passage, which no dictionary lists: it is only translated, as a whole.
  */
 import { contentWords, dictionarySenses, googleSenses, rankSenses } from './word-details.js';
 import { fetchDictionaryEntries, fetchGoogleDictionary, pickIpa, translateTexts } from './dictionary.js';
 import { fingerprint, sessionCache } from './lookup-cache.js';
+import { isPassage } from '../shared/text-tools.js';
 
 const tidy = (text) => String(text ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 
@@ -165,6 +168,12 @@ const answers = sessionCache('meaning', 100);
 export async function lookupInContext({ term, sentence = '', lang = 'en', signal }) {
   const clean = tidy(term).toLowerCase();
   if (!clean) return { term: clean, phonetic: '', partsOfSpeech: [], definitions: [], translation: '', senseTranslation: '', plainTranslation: '', pos: '', fromContext: false, unavailable: false };
+  if (isPassage(clean)) {
+    // Its full stops are kept, because the translation depends on them.
+    const plainTranslation = await translateTexts([tidy(term)], lang, { signal }).then(([t]) => tidy(t)).catch(() => null);
+    signal?.throwIfAborted();
+    return { term: clean, phonetic: '', partsOfSpeech: [], definitions: [], translation: '', senseTranslation: '', plainTranslation: plainTranslation || '', pos: '', fromContext: false, unavailable: plainTranslation === null, passage: true };
+  }
   const context = tidy(sentence);
   // The sentence is part of the key only as a fingerprint, so it is not stored.
   const key = `${lang}|${clean}|${fingerprint(context)}`;
