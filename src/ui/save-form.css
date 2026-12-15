@@ -105,10 +105,13 @@
 }
 .sf-card *, .sf-card *::before, .sf-card *::after { box-sizing: border-box; }
 .sf-card [hidden] { display: none !important; }
-.sf-card.sf-embedded { width: auto; max-width: none; box-shadow: none; border: 1px solid var(--sf-line); }
+.sf-card:focus { outline: none; }
+.sf-card.sf-passage { width: 420px; max-height: calc(100vh - 24px); overflow: auto; }
+.sf-card.sf-embedded { width: auto; max-width: none; max-height: none; box-shadow: none; border: 1px solid var(--sf-line); }
 
 /* Header: listen, the word, its pronunciation, close */
 .sf-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.sf-title { flex: 1; font-weight: 700; }
 .sf-icon-btn {
   flex: none;
   display: grid;
@@ -201,8 +204,15 @@ textarea.sf-input { display: block; margin-bottom: 6px; }
 }
 .sf-tok { padding: 1px 2px; border-radius: 4px; cursor: pointer; }
 .sf-tok:hover { background: var(--sf-accent-soft-2); }
+.sf-tok.kept { border-radius: 0; box-shadow: inset 0 -2px var(--sf-accent-line); }
 .sf-tok.sel { background: #4f46e5; color: #ffffff; }
 .sf-translation { margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: var(--sf-note); color: var(--sf-text); font-size: 12.5px; }
+.sf-hint { margin-bottom: 8px; }
+/* A passage to read: more room for the text, and a translation as large as the text itself. */
+.sf-passage .sf-example { max-height: 10.5em; }
+.sf-passage .sf-translation { font-size: 13.5px; }
+.sf-passage .sf-fields { padding-top: 8px; border-top: 1px solid var(--sf-line); }
+.sf-passage .sf-fields .sf-word { margin-bottom: 4px; border-color: var(--sf-line); }
 .sf-translation-text { max-height: 12em; overflow: auto; }
 .sf-translation .sf-muted { margin-top: 4px; }
 .sf-translation-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }

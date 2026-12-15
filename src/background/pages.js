@@ -190,24 +190,25 @@ export function openSidePanel(tab, selectionText, pageUrl) {
   // sidePanel.open must run straight away, while Chrome still treats this as a user action.
   if (tab?.id != null && tab.id >= 0) chrome.sidePanel.open({ tabId: tab.id }).catch(() => {});
   else if (tab?.windowId != null) chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
-  chrome.storage.session.set({ pendingSelection: { text: selectionText || '', pageUrl: pageUrl || '', at: Date.now() } });
+  chrome.storage.session.set({ pendingSelection: { text: selectionText || '', pageUrl: pageUrl || '', title: tab?.title || '', at: Date.now() } });
 }
 
 /**
  * Moves a passage from the save form on a website or a video page to the side panel, where the learner can have it
  * translated with their own AI key. The side panel waits for a click there, so a website can never use the key.
  */
-export async function openPassageInPanel(tab, { text, term, source, context }) {
+export async function openPassageInPanel(tab, { text, term, passage, source, context }) {
   // As above: the panel opens first, while Chrome still treats this as the learner's click.
   const opened = chrome.sidePanel.open({ tabId: tab.id });
   const short = (value, max) => String(value ?? '').slice(0, max);
   await chrome.storage.session.set({
     pendingSelection: {
-      passage: true,
+      fromForm: true,
+      passage: !!passage,
       text: short(text, 2000),
       term: short(term, 1000),
       source: short(source, 4000),
-      context: { before: short(context?.before, 2000), after: short(context?.after, 2000) },
+      context: { title: short(context?.title, 300), heading: short(context?.heading, 300), before: String(context?.before ?? '').slice(-2000), after: short(context?.after, 2000) },
       at: Date.now(),
     },
   });

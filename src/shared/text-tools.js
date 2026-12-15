@@ -227,6 +227,28 @@ export function extractSentence(text, start, end, maxSide = 280, maxWords = MAX_
   return cleanPdfText(shortenExample(source.slice(from, to), start - from, end - from, maxWords));
 }
 
+/**
+ * Where a word or phrase stands among the words of a text (from tokenizeSentence), or -1. at: the place the
+ * learner clicked, which wins over an earlier place with the same words.
+ */
+export function findTerm(tokens, term, at = -1) {
+  const words = tokenizeSentence(term).map((t) => t.norm).filter(Boolean);
+  if (!words.length) return -1;
+  const isAt = (i) => words.every((w, k) => tokens[i + k]?.norm === w);
+  return at >= 0 && isAt(at) ? at : tokens.findIndex((_, i) => isAt(i));
+}
+
+/** The sentence of a passage that holds the term, to save as its example. The whole passage when the term is not in it. */
+export function sentenceWith(passage, term, at = -1) {
+  const tokens = tokenizeSentence(passage);
+  const text = tokens.map((t) => t.raw).join(' ');
+  const from = findTerm(tokens, term, at);
+  if (from < 0) return text;
+  const offset = (i) => tokens.slice(0, i).reduce((n, t) => n + t.raw.length + 1, 0);
+  const last = from + tokenizeSentence(term).filter((t) => t.norm).length;
+  return extractSentence(text, offset(from), offset(last) - 1).replace(/\s(?:…|\.\.\.)$/, ''); // the mark of a cut passage
+}
+
 /** Builds lookup tables from the cached vocabulary entries. */
 /** Saved words and their other forms ("ran" for "run"), for finding them in text. See buildTermIndex in common.js. */
 export function buildVocabIndex(entries) {

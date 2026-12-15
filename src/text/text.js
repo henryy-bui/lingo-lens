@@ -277,7 +277,7 @@ const sentenceAt = (paragraph, start, end) => extractSentence(reading.paragraphs
 function contextAt(paragraph, start, end) {
   const before = paragraph.previousElementSibling?.textContent || '';
   const text = `${before}\n${paragraph.textContent}\n${paragraph.nextElementSibling?.textContent || ''}`;
-  return contextOf(text, before.length + 1 + start, before.length + 1 + end);
+  return { title: reading.item?.title, heading: reading.chapters?.[reading.index]?.title, ...contextOf(text, before.length + 1 + start, before.length + 1 + end) };
 }
 
 /** Where a range sits inside its paragraph, as character offsets. */

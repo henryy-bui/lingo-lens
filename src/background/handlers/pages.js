@@ -12,9 +12,9 @@ export const pageHandlers = {
   OPEN_PAGE: ({ page }) => openExtensionPage(page),
 
   /** "Translate with AI" in the save form of a website or a video page. */
-  TRANSLATE_IN_PANEL({ text, term, source, context }, sender) {
+  TRANSLATE_IN_PANEL({ text, term, passage, source, context }, sender) {
     if (sender?.tab?.id == null) throw new Error('The side panel cannot be opened from here.');
-    return openPassageInPanel(sender.tab, { text, term, source, context });
+    return openPassageInPanel(sender.tab, { text, term, passage, source, context });
   },
 
   async OPEN_READER({ file, tabId }) {

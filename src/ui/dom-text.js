@@ -16,9 +16,10 @@ const BLOCK_DISPLAYS = new Set(['block', 'list-item', 'table-cell', 'table', 'fl
  * Returns { text, offsetOf } for everything inside root. Line breaks become "\n" and the edges
  * between block elements become a block break, which sentence detection never crosses.
  * Pass { blockBreaks: false, layout: true } for PDF.js text layers: their elements are layout only,
- * so paragraph edges are worked out from where each line sits on the page instead.
+ * so paragraph edges are worked out from where each line sits on the page instead. skip(element)
+ * leaves an element and everything in it out.
  */
-export function textWithOffsets(root, { blockBreaks = true, layout = false } = {}) {
+export function textWithOffsets(root, { blockBreaks = true, layout = false, skip = null } = {}) {
   const parts = [];
   const starts = new Map();
   let offset = 0;
@@ -29,7 +30,7 @@ export function textWithOffsets(root, { blockBreaks = true, layout = false } = {
 
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
     acceptNode: (node) =>
-      node.nodeType === Node.ELEMENT_NODE && SKIP_TAGS.has(node.nodeName.toUpperCase()) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+      node.nodeType === Node.ELEMENT_NODE && (SKIP_TAGS.has(node.nodeName.toUpperCase()) || skip?.(node)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   });
   const before = layout ? layoutBreaksFor(root) : new Map();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -80,11 +81,30 @@ export function blockAround(range) {
   return document.body || document.documentElement;
 }
 
-/** The text before and after a selection on a web page: { before, after }. Short paragraphs take in their neighbours. */
+/* Parts of a page that say nothing about what the learner reads, such as menus. */
+const ASIDE = 'nav, aside, footer, menu, button, form, [role="navigation"], [role="complementary"], [role="banner"], [role="menu"], [aria-hidden="true"]';
+const CONTENT = 'article, main, [role="main"], [role="article"]';
+
+/** The heading the selection stands under: the last one before it, outside menus and the like. */
+function headingBefore(range) {
+  let found = '';
+  for (const heading of document.querySelectorAll('h1, h2, h3')) {
+    if (range.comparePoint(heading, 0) >= 0) break;
+    const aside = heading.closest(ASIDE);
+    if (!aside || range.intersectsNode(aside)) found = heading.textContent;
+  }
+  return found.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * What surrounds a selection on a web page: { title, heading, before, after }. Short paragraphs take in
+ * their neighbours, up to the article they belong to, and menus are left out.
+ */
 export function textAround(range) {
   let root = blockAround(range);
   const enough = range.toString().length + CONTEXT_CHARS * 2;
-  while (root !== document.body && root.parentElement && root.textContent.length < enough) root = root.parentElement;
-  const { text, offsetOf } = textWithOffsets(root);
-  return contextOf(text, offsetOf(range.startContainer, range.startOffset), offsetOf(range.endContainer, range.endOffset));
+  while (root !== document.body && root.parentElement && !root.matches(CONTENT) && root.textContent.length < enough) root = root.parentElement;
+  const { text, offsetOf } = textWithOffsets(root, { skip: (el) => el.matches(ASIDE) && !range.intersectsNode(el) });
+  const around = contextOf(text, offsetOf(range.startContainer, range.startOffset), offsetOf(range.endContainer, range.endOffset));
+  return { title: document.title, heading: headingBefore(range), ...around };
 }

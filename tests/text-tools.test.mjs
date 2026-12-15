@@ -4,6 +4,9 @@ import {
   BLOCK_BREAK,
   capPassage,
   contextOf,
+  findTerm,
+  sentenceWith,
+  tokenizeSentence,
   isPassage,
   textFragmentUrl,
   buildVocabIndex,
@@ -196,4 +199,18 @@ test('contextOf gives the text around a passage, without words cut in half', () 
   assert.deepEqual(contextOf(text, start, end), { before: 'The actor forgot his lines.', after: 'The critics left early.' });
   assert.deepEqual(contextOf(text, start, end, 14), { before: 'his lines.', after: 'The critics' });
   assert.deepEqual(contextOf(text, 0, text.length), { before: '', after: '' });
+});
+
+test('a word picked in a passage is found where it was clicked, and keeps only its sentence', () => {
+  const passage = 'The house was old. Nobody spoke in the car. The house, they said, was silent all …';
+  const tokens = tokenizeSentence(passage);
+  assert.equal(findTerm(tokens, 'house'), 1);
+  assert.equal(findTerm(tokens, 'house', 10), 10);
+  assert.equal(findTerm(tokens, 'house', 3), 1, 'a place with other words does not count');
+  assert.equal(findTerm(tokens, 'boat'), -1);
+  assert.equal(findTerm(tokens, ''), -1);
+  assert.equal(sentenceWith(passage, 'house'), 'The house was old.');
+  assert.equal(sentenceWith(passage, 'the car'), 'Nobody spoke in the car.');
+  assert.equal(sentenceWith(passage, 'house', 10), 'The house, they said, was silent all');
+  assert.equal(sentenceWith(passage, 'boat'), passage);
 });

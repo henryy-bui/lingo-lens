@@ -20,7 +20,8 @@ import { h, icon, ICONS, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { createSaveForm } from '../ui/save-form.js';
 import { textWithOffsets } from '../ui/dom-text.js';
-import { capPassage, cleanPdfText, contextOf, extractSentence, isPassage, tidyTerm } from '../shared/text-tools.js';
+import { pageTextFromItems } from '../shared/pdf-text.js';
+import { CONTEXT_CHARS, capPassage, cleanPdfText, contextOf, extractSentence, isPassage, tidyTerm } from '../shared/text-tools.js';
 import { addRecent, listRecent, loadLocalFile, removeRecent, updateRecentPage } from './recent.js';
 import { createThumbnails } from './thumbnails.js';
 import { renderOutline } from './outline.js';
@@ -872,9 +873,31 @@ function handleSelection(openDirectly, point = null) {
     example = capPassage(selected);
   }
 
-  pending = { term, example, context: contextOf(text, start, end), page, rect: selectionRect(range), lines: selectionLines(range), point };
+  const around = contextOf(text, start, end);
+  let endPage = page;
+  // A selection that ends on a later page: what follows it is there.
+  const endEl = range.endContainer.nodeType === Node.TEXT_NODE ? range.endContainer.parentElement : range.endContainer;
+  const endLayer = endEl?.closest?.('.textLayer');
+  if (endLayer && endLayer !== layer) {
+    const last = textWithOffsets(endLayer, { blockBreaks: false, layout: true });
+    around.after = contextOf(last.text, 0, last.offsetOf(range.endContainer, range.endOffset)).after;
+    endPage = Number(endLayer.closest('.page')?.dataset.pageNumber) || page;
+  }
+  const { pdf } = doc;
+  pending = { term, example, context: () => withNextPages(pdf, around, page, endPage), page, rect: selectionRect(range), lines: selectionLines(range), point };
   if (openDirectly && term) openForm(pending);
   else showBubble(pending);
+}
+
+/** What surrounds a selection in the PDF, for the AI translation. Near the edge of a page it goes on with the page before or after. */
+async function withNextPages(pdf, { before, after }, first, last) {
+  const textOf = async (n) => {
+    if (n < 1 || n > pdf.numPages) return '';
+    const content = await (await pdf.getPage(n)).getTextContent();
+    return cleanPdfText(pageTextFromItems(content.items));
+  };
+  const [previous, next] = await Promise.all([before.length < CONTEXT_CHARS / 2 ? textOf(first - 1) : '', after.length < CONTEXT_CHARS / 2 ? textOf(last + 1) : '']).catch(() => ['', '']);
+  return { title: els.title.textContent, before: `${previous} ${before}`.trim().slice(-CONTEXT_CHARS), after: `${after} ${next}`.trim().slice(0, CONTEXT_CHARS) };
 }
 
 /**

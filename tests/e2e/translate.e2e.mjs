@@ -14,7 +14,7 @@ const PASSAGE = 'It was a terrible play, and the whole house was silent. Nobody 
 const AFTER = 'The critics left before the end.';
 const ENDING = 'The curtain fell early.'; // another context than above, whose translation is already kept
 const IN_CONTEXT = 'Đó là một vở kịch dở tệ, và cả khán phòng im lặng.';
-const ARTICLE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Theatre</title><body style="font: 18px/1.6 serif; width: 640px; margin: 40px"><p>${BEFORE}</p><p id="passage">${PASSAGE}</p><p>${AFTER}</p></body></html>`;
+const ARTICLE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Theatre</title><body style="font: 18px/1.6 serif; width: 640px; margin: 40px"><nav>Home Tickets Contact</nav><main><h1>A bad night at the theatre</h1><p>${BEFORE}</p><p id="passage">${PASSAGE}</p><p>${AFTER}</p></main><footer>All rights reserved</footer></body></html>`;
 
 function startServices() {
   const google = [];
@@ -84,6 +84,9 @@ describe('Translating a longer passage', { skip: skipReason }, () => {
     assert.equal(services.ai.length, 0, 'the AI is not asked by itself');
     if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/translate-website.png`);
 
+    assert.equal(await page.eval(`${root}.querySelector('.sf-fields').hidden && !${root}.querySelector('.sf-hint').hidden`), true, 'reading comes first, the boxes for a word come later');
+    await popup.eval(`chrome.storage.session.onChanged.addListener((c) => { if (c.pendingSelection?.newValue) window.__handed = c.pendingSelection.newValue; }), true`);
+
     // A website may not use the learner's key: the passage moves to the side panel, which Chrome opens after this click.
     const ai = await page.eval(middle(`${root}.querySelector('.sf-ai')`));
     await page.click(ai[0], ai[1]);
@@ -91,6 +94,10 @@ describe('Translating a longer passage', { skip: skipReason }, () => {
     assert.equal(note, 'This text is now in the LingoLens side panel.');
     await popup.waitFor(`chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] }).then((c) => c.length === 1)`);
     assert.equal(services.ai.length, 0, 'the side panel waits for a click');
+    const handed = await popup.eval('window.__handed');
+    assert.deepEqual(handed.context, { title: 'Theatre', heading: 'A bad night at the theatre', before: `A bad night at the theatre ${BEFORE}`, after: AFTER }, 'the menu and the footer are left out');
+    await page.key('Escape');
+    await page.waitFor(`${root}.querySelector('.sf-card').hidden`);
     assert.deepEqual(page.errors(), []);
   });
 
@@ -126,11 +133,12 @@ describe('Translating a longer passage', { skip: skipReason }, () => {
     const hand = (extra) => popup.eval(`chrome.storage.session.set({ pendingSelection: ${JSON.stringify({ text: PASSAGE, pageUrl: 'https://example.com/a', ...extra })} })`);
     const translation = `document.querySelector('.sf-translation-text')?.textContent`;
     services.ai.length = 0;
-    await hand({ passage: true, term: '', source: 'https://example.com/a', context: { before: BEFORE, after: AFTER }, at: 2 });
+    await hand({ fromForm: true, passage: true, term: '', source: 'https://example.com/a', context: { title: 'Theatre', before: BEFORE, after: AFTER }, at: 2 });
     await page.waitFor(`${translation}?.startsWith('<')`);
     await page.waitFor(`!document.querySelector('.sf-ai').hidden`);
     await page.eval(`document.querySelector('.sf-ai').click(), true`);
     await page.waitFor(`${translation} === ${JSON.stringify(IN_CONTEXT)}`);
+    assert.ok(services.ai[0].includes('<title>Theatre</title>'));
     assert.ok(services.ai.some((c) => c.includes(`<text_before>${BEFORE}</text_before>`) && c.includes(`<passage>${PASSAGE}</passage>`) && c.includes(`<text_after>${AFTER}</text_after>`)), services.ai[0]);
     assert.match(await page.eval(`document.querySelector('.sf-translation .sf-muted').textContent`), /^Translated by .+ to fit the context\.$/);
 
@@ -143,7 +151,7 @@ describe('Translating a longer passage', { skip: skipReason }, () => {
     await page.waitFor(`document.querySelector('.sf-example').textContent.endsWith('over.') && ${translation} === ${JSON.stringify(IN_CONTEXT)}`);
     // A passage that a website handed over still waits for a click.
     const asked = services.ai.length;
-    await hand({ passage: true, text: `${PASSAGE} Really.`, term: '', source: '', context: null, at: 4 });
+    await hand({ fromForm: true, passage: true, text: `${PASSAGE} Really.`, term: '', source: '', context: null, at: 4 });
     await page.waitFor(`document.querySelector('.sf-example').textContent.endsWith('Really.') && ${translation}.endsWith('<Really.>') && !document.querySelector('.sf-ai').hidden`);
     assert.equal(services.ai.length, asked);
     assert.deepEqual(page.errors(), []);
@@ -155,6 +163,40 @@ describe('Translating a longer passage', { skip: skipReason }, () => {
     await page.eval(`document.querySelector('.sf-always input').click(), true`);
     await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.aiTranslate === false)`);
     await popup.eval(`chrome.storage.local.set({ aiCheck: { provider: 'anthropic', apiKey: '${KEY}', enabled: true } })`);
+  });
+
+  test('a word picked in a passage is saved with its own sentence', async () => {
+    const page = await session.page('src/sidepanel/sidepanel.html');
+    await page.waitFor(`document.readyState === 'complete'`);
+    const passage = 'The house was old and cold. Nobody spoke in the car. The house was silent all night.';
+    await popup.eval(`chrome.storage.session.set({ pendingSelection: ${JSON.stringify({ text: passage, pageUrl: 'https://example.com/a', at: 6 })} })`);
+    await page.waitFor(`document.querySelector('.sf-translation-text')?.textContent.startsWith('<')`);
+    await page.eval(`(() => {
+      const send = chrome.runtime.sendMessage.bind(chrome.runtime);
+      window.__sent = [];
+      chrome.runtime.sendMessage = async (m) => {
+        window.__sent.push(m);
+        if (m.type === 'RELATED_WORDS') return { ok: true, data: {} };
+        if (m.type === 'LOOKUP') return { ok: true, data: { term: m.term, definitions: [{ pos: 'noun', text: 'a building to live in' }], pos: 'noun' } };
+        if (m.type === 'SAVE_ENTRY') return { ok: true, data: { word: m.entry.word, status: 'created' } };
+        return send(m);
+      };
+      return true;
+    })()`);
+    // The second "house" is clicked, so the third sentence is the one that counts.
+    const spot = await page.eval(`(() => { const t = [...document.querySelectorAll('.sf-tok')].filter((x) => x.textContent === 'house')[1]; const r = t.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    await page.click(spot[0], spot[1]);
+    await page.waitFor(`!document.querySelector('.sf-fields').hidden && !!document.querySelector('.sf-chip')`);
+    const text = (selector) => page.eval(`[...document.querySelectorAll('${selector}')].map((x) => x.textContent).join(' ')`);
+    assert.equal(await text('.sf-tok.kept'), 'The house was silent all night.');
+    assert.equal(await page.eval(`[...document.querySelectorAll('.sf-tok')].findIndex((x) => x.classList.contains('sel'))`), 12);
+    assert.equal(await page.eval(`document.querySelector('.sf-translation').hidden`), false, 'the translation stays while a word is picked');
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/translate-pick.png`);
+    await page.eval(`document.querySelector('.sf-foot .sf-btn').click(), true`);
+    await page.waitFor(`document.querySelector('.sf-card').hidden`);
+    const sent = await page.eval(`window.__sent.filter((m) => m.type === 'LOOKUP' || m.type === 'SAVE_ENTRY').map((m) => m.sentence || m.entry.example)`);
+    assert.deepEqual([...new Set(sent)], ['The house was silent all night.']);
+    assert.deepEqual(page.errors(), []);
   });
 
   test('a long selection in the PDF reader and in a pasted text is translated in the form', async () => {
@@ -180,6 +222,26 @@ describe('Translating a longer passage', { skip: skipReason }, () => {
     const inPdf = await shown(reader);
     assert.equal(inPdf.word, '');
     assert.equal(services.google.at(-1), inPdf.example);
+    services.ai.length = 0;
+    await reader.waitFor(`!document.querySelector('.sf-ai').hidden`);
+    await reader.eval(`document.querySelector('.sf-ai').click(), true`);
+    await reader.waitFor(`document.querySelector('.sf-translation-text').textContent === ${JSON.stringify(IN_CONTEXT)}`);
+    assert.match(services.ai[0], /<title>Learning Words from Real English<\/title>/);
+
+    // At the end of a page, what follows comes from the next page.
+    await reader.key('Escape');
+    const pageTwo = await reader.eval(`(async () => { document.querySelector('.page[data-page-number="2"]').scrollIntoView({ block: 'center' }); return true; })()`);
+    assert.ok(pageTwo);
+    const nextLine = await reader.waitFor(`document.querySelector('.page[data-page-number="2"] .textLayer span:not(.markedContent)')?.textContent`);
+    await reader.eval(`${lines}.at(-1).scrollIntoView({ block: 'center' }), true`);
+    await sleep(700);
+    services.ai.length = 0;
+    await select(reader, `(() => { const l = ${lines}; const a = l.at(-2).getBoundingClientRect(); const b = l.at(-1).getBoundingClientRect(); return [[a.left + 2, a.top + a.height / 2], [b.right - 2, b.top + b.height / 2]]; })()`, '#bubble');
+    await reader.waitFor(`document.querySelector('.sf-translation-text').textContent.startsWith('<') && !document.querySelector('.sf-ai').hidden`);
+    await reader.eval(`document.querySelector('.sf-ai').click(), true`);
+    await reader.waitFor(`document.querySelector('.sf-translation-text').textContent === ${JSON.stringify(IN_CONTEXT)}`);
+    const following = services.ai[0].split('<text_after>')[1] || '';
+    assert.ok(following.includes(nextLine.trim()), `${nextLine} in ${following}`);
 
     // Opened only now, because Chrome pauses the tab behind it.
     const text = await session.page('src/text/text.html');

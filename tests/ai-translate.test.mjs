@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 
 /* A small stand in for the parts of the chrome API the translation uses. */
 const local = {};
+const session = {};
 globalThis.chrome = {
-  storage: { local: { get: async (key) => (key in local ? { [key]: structuredClone(local[key]) } : {}), set: async (values) => void Object.assign(local, values), remove: async (key) => void delete local[key] } },
+  storage: { local: { get: async (key) => (key in local ? { [key]: structuredClone(local[key]) } : {}), set: async (values) => void Object.assign(local, values), remove: async (key) => void delete local[key] }, session: { get: async (key) => (key in session ? { [key]: structuredClone(session[key]) } : {}), set: async (values) => void Object.assign(session, structuredClone(values)) } },
   permissions: { contains: async () => true, remove: async () => true },
 };
 
@@ -45,10 +46,20 @@ test('the passage is sent with the text around it, and the translation comes bac
   await translateInContext({ ...INPUT, context: { before: 'The family sat down to dinner.' } });
   assert.equal(requests.length, 2, 'another context is another translation');
   assert.doesNotMatch(requests[1].body.messages[0].content, /text_after/);
+  await translateInContext({ ...INPUT, context: { title: 'Theatre review', heading: 'Opening night' } });
+  assert.match(requests[2].body.messages[0].content, /^<title>Theatre review<\/title>\n<heading>Opening night<\/heading>\n<passage>/);
+});
+
+test('a translation outlives the worker, and the text itself is not kept', async () => {
+  const kept = JSON.stringify(session);
+  assert.match(kept, /khán phòng/);
+  assert.doesNotMatch(kept, /terrible play|opening night/);
 });
 
 test('nothing is sent without a key, a text or a language', async () => {
   await assert.rejects(translateInContext(INPUT), { code: 'AI_OFF' });
+  const long = translationRequest({ ...INPUT, context: { before: `far ${'word '.repeat(300)}near`, after: `near ${'word '.repeat(300)}far` } });
+  assert.ok(long.before.endsWith('near') && !long.before.includes('far') && long.after.startsWith('near') && !long.after.includes('far'), 'the text next to the passage is what is kept');
   assert.throws(() => translationRequest({ ...INPUT, text: ' ' }), { code: 'AI_EMPTY' });
   assert.throws(() => translationRequest({ ...INPUT, lang: 'en' }), { code: 'AI_EMPTY' });
   assert.equal(requests.length, 0);

@@ -100,7 +100,7 @@
   /** The subtitle lines before and after the line at `index`, so an AI translation can fit the context. */
   function contextAround(cues, index) {
     const text = (from, to) => cleanExample(cues.slice(Math.max(0, from), to).map((cue) => cue.text).join(' '));
-    return index < 0 ? null : { before: text(index - 8, index).slice(-700), after: text(index + 1, index + 9).slice(0, 700) };
+    return index < 0 ? { title: document.title } : { title: document.title, before: text(index - 8, index).slice(-700), after: text(index + 1, index + 9).slice(0, 700) };
   }
 
   /**

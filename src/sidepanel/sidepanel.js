@@ -60,15 +60,21 @@ async function handlePending(item) {
   await store.ready;
   showMessage('');
   $('empty').hidden = true;
-  if (item.passage) {
+  $('pdf-hint').hidden = true;
+  if (item.fromForm) {
     // From the save form on a website, to translate with AI. The learner starts that here, with a click.
-    form.open({ term: item.term, example: item.text, source: item.source, context: item.context, translate: true, askFirst: true });
+    form.open({ term: item.term, example: item.text, source: item.source, context: item.context, passage: item.passage, translate: true, askFirst: true });
     return;
   }
   const { term, example } = interpretSelection(item.text);
   const pageUrl = item.pageUrl || '';
-  const source = looksLikePdfUrl(pageUrl) ? pageUrl : textFragmentUrl(pageUrl, example || term);
-  form.open({ term, example, source });
+  const isPdf = looksLikePdfUrl(pageUrl);
+  const source = isPdf ? pageUrl : textFragmentUrl(pageUrl, example || term);
+  // Chrome passes on the selected text only, so the title is all that is known about what surrounds it.
+  form.open({ term, example, source, context: { title: item.title } });
+  // In the LingoLens reader the text around the selection is known too.
+  $('pdf-hint').hidden = !(isPdf && example);
+  $('open-this-pdf').onclick = () => send('OPEN_READER', { file: pageUrl }).catch((err) => showMessage(err.message, 'error'));
 }
 
 $('open-reader').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/reader/reader.html') }));

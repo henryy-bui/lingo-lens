@@ -4,14 +4,15 @@
  * The example sentence is shown as clickable words: click a word, drag across several
  * words, or Shift+click to change what is saved. "Edit" switches the example to a text box.
  *
- * A form opened without a word holds a longer passage: it is translated straight away, and the
- * learner can still pick a word from it. Google translates each sentence by itself, so "Translate
+ * A form opened without a word holds a longer passage to read: the passage and its translation come
+ * first, and the boxes for a word appear once the learner picks one. The word is then saved with its
+ * own sentence, not with the whole passage. Google translates each sentence by itself, so "Translate
  * with AI" offers a translation that fits the text around the passage, with the learner's own key.
  * Only LingoLens's own pages may use that key, so on a website the passage moves to the side panel.
  */
 import '../shared/common.js';
 import { h, icon, ICONS, send } from './dom.js';
-import { isPassage, tidyTerm, tokenizeSentence } from '../shared/text-tools.js';
+import { findTerm, isPassage, sentenceWith, tidyTerm, tokenizeSentence } from '../shared/text-tools.js';
 import { speak } from './speak.js';
 
 const { normalizeTerm, formatIpa, DEFAULT_SETTINGS, WORD_TYPES } = globalThis.LV;
@@ -72,7 +73,9 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     lookupSeq: 0,
     relatedSeq: 0,
     translateSeq: 0,
-    context: null, // the text before and after the example, for the AI translation
+    passage: false, // a longer passage to read and translate, laid out for that
+    picking: true, // the boxes for a word are shown (in a passage: once a word is picked)
+    context: null, // what surrounds the example, for the AI translation
     askFirst: false, // never start the AI translation without a click in this form
     saving: false,
     pick: null,
@@ -109,25 +112,25 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
   const error = h('div', { class: 'sf-error', role: 'alert', hidden: true });
   const saveButton = h('button', { class: 'sf-btn primary', type: 'button', title: 'Enter in the word box, or Ctrl+Enter, also saves' }, 'Save word');
 
+  const passageTitle = h('span', { class: 'sf-title' }, 'Selected text');
+  const head = h('header', { class: 'sf-head' }, passageTitle, h('button', { class: 'sf-icon-btn', type: 'button', title: 'Close (Esc)', onclick: () => close() }, icon(ICONS.close, 16)));
+  const reading = h('div', { class: 'sf-reading' }, exampleView, exampleEdit, exampleTranslation, h('div', { class: 'sf-tools' }, listenExample, translateLink, editToggle));
+  const typeWord = h('button', { class: 'sf-link', type: 'button' }, 'type it yourself');
+  const pickHint = h('div', { class: 'sf-muted sf-hint', hidden: true }, 'To save a word, click it in the text, drag across a phrase, or ', typeWord, '.');
+  const savedHint = h('div', { class: 'sf-muted sf-hint', hidden: true }, 'The word is saved with the underlined sentence.');
+  const fields = h('div', { class: 'sf-fields' }, h('div', { class: 'sf-pron' }, speakWord, phonetic, type), status, meaning, suggest, related);
+  const foot = h('footer', { class: 'sf-foot' }, saveButton);
+
   // Compact on purpose: it opens on top of the video, so it shows only what is needed to save a word.
   const el = h(
     'section',
-    { class: `sf-card${embedded ? ' sf-embedded' : ''}`, hidden: true, 'aria-label': 'Save to vocabulary' },
-    h('header', { class: 'sf-head' },
-      word,
-      h('button', { class: 'sf-icon-btn', type: 'button', title: 'Close (Esc)', onclick: () => close() }, icon(ICONS.close, 16))
-    ),
-    h('div', { class: 'sf-pron' }, speakWord, phonetic, type),
-    status,
-    meaning,
-    suggest,
-    related,
-    exampleView,
-    exampleEdit,
-    exampleTranslation,
-    h('div', { class: 'sf-tools' }, listenExample, translateLink, editToggle),
+    { class: `sf-card${embedded ? ' sf-embedded' : ''}`, hidden: true, tabindex: '-1', 'aria-label': 'Save to vocabulary' },
+    head,
+    pickHint,
+    savedHint,
+    fields,
     error,
-    h('footer', { class: 'sf-foot' }, saveButton)
+    foot
   );
 
   /* ---------- helpers ---------- */
@@ -169,7 +172,35 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     error.hidden = !message;
   }
 
+  /** A passage is read first, so it comes before the boxes for a word. With a word, its example comes after them. */
+  function layOut() {
+    el.classList.toggle('sf-passage', s.passage);
+    el.setAttribute('aria-label', s.passage ? 'Translation of the selected text' : 'Save to vocabulary');
+    passageTitle.hidden = !s.passage;
+    if (s.passage) {
+      head.after(reading);
+      fields.prepend(word);
+    } else {
+      head.prepend(word);
+      fields.after(reading);
+    }
+    showPicking(!s.passage || !!word.value);
+  }
+
+  function showPicking(on) {
+    s.picking = on;
+    pickHint.hidden = on;
+    fields.hidden = !on;
+    foot.hidden = !on;
+  }
+
   const currentExample = () => (s.editing ? exampleEdit.value : s.example).replace(/\s+/g, ' ').trim();
+
+  /** The example saved with the word: in a passage, only the sentence that holds it. */
+  function savedExample() {
+    const text = currentExample();
+    return s.passage && word.value.trim() ? sentenceWith(text, word.value, s.pick?.start) : text;
+  }
 
   /* ---------- example as clickable words ---------- */
 
@@ -182,6 +213,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     refreshExampleTools();
     if (s.editing) return;
     s.tokens = tokenizeSentence(s.example);
+    s.pick = null;
     const fragment = document.createDocumentFragment();
     s.tokens.forEach((token, i) => {
       if (i) fragment.append(' ');
@@ -194,21 +226,24 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
   /** Highlights the current word or phrase inside the example. */
   function markTerm() {
     if (s.editing) return;
-    const words = normalizeTerm(word.value).split(' ').filter(Boolean);
-    let from = -1;
-    if (words.length) {
-      for (let i = 0; i + words.length <= s.tokens.length && from < 0; i++) {
-        if (words.every((w, k) => s.tokens[i + k].norm === w)) from = i;
-      }
-    }
+    const from = findTerm(s.tokens, word.value, s.pick?.start);
+    const count = normalizeTerm(word.value).split(' ').filter(Boolean).length;
+    // In a passage, the sentence that will be saved is underlined.
+    const saved = s.passage && from >= 0 ? tokenizeSentence(savedExample()).map((t) => t.raw) : [];
+    const partial = saved.length > 0 && saved.length < s.tokens.length;
+    let first = -1;
+    if (partial) for (let i = Math.max(0, from - saved.length + 1); i <= from && first < 0; i++) if (saved.every((raw, k) => s.tokens[i + k]?.raw === raw)) first = i;
+    savedHint.hidden = first < 0;
     for (const span of exampleView.children) {
       const i = Number(span.dataset.i);
-      span.classList.toggle('sel', from >= 0 && i >= from && i < from + words.length);
+      span.classList.toggle('sel', from >= 0 && i >= from && i < from + count);
+      span.classList.toggle('kept', first >= 0 && i >= first && i < first + saved.length);
     }
   }
 
   function applyPick() {
     const { start, end } = s.pick;
+    if (!s.picking) showPicking(true);
     word.value = tidyTerm(s.tokens.slice(start, end + 1).map((t) => t.raw).join(' '));
     if (!s.typeTouched && !s.existing) setType(word.value.includes(' ') ? 'collocation' : '');
     onWordChanged();
@@ -233,6 +268,11 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
   });
   window.addEventListener('mouseup', () => {
     if (s.pick) s.pick.dragging = false;
+  });
+
+  typeWord.addEventListener('click', () => {
+    showPicking(true);
+    word.focus();
   });
 
   editToggle.addEventListener('click', () => {
@@ -304,11 +344,12 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     showNote(OWN_PAGE ? 'Translating with AI' : '');
     try {
       if (!OWN_PAGE) {
-        await send('TRANSLATE_IN_PANEL', { text, term: word.value.trim(), source: s.source, context: s.context });
+        await send('TRANSLATE_IN_PANEL', { text, term: word.value.trim(), passage: s.passage, source: s.source, context: s.context });
         if (seq === s.translateSeq) showNote('This text is now in the LingoLens side panel.');
         return;
       }
-      const { translation, model } = await send('AI_TRANSLATE', { input: { text, context: s.context, lang: store.settings.meaningLang } });
+      const context = typeof s.context === 'function' ? await s.context() : s.context;
+      const { translation, model } = await send('AI_TRANSLATE', { input: { text, context, lang: store.settings.meaningLang } });
       if (seq !== s.translateSeq || !s.open) return;
       translationText.textContent = translation;
       showNote(`Translated by ${model} to fit the context.`);
@@ -341,7 +382,11 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
   }
 
   translateLink.addEventListener('click', translateExample);
-  aiLink.addEventListener('click', translateWithAi);
+  aiLink.addEventListener('click', () => {
+    // The link is disabled while the AI answers, and would take the focus with it: Esc must still reach the form.
+    el.focus({ preventScroll: true });
+    translateWithAi();
+  });
   aiAlways.addEventListener('change', async () => {
     const { settings } = await chrome.storage.sync.get('settings');
     await chrome.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...(settings || {}), aiTranslate: aiAlways.checked } });
@@ -448,7 +493,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
       return;
     }
     // The meaning depends on the sentence, so a new example means a new lookup.
-    const sentence = currentExample();
+    const sentence = savedExample();
     const key = `${term}|${sentence}`;
     if (key === s.lookedUp) return;
     s.lookupTimer = setTimeout(async () => {
@@ -628,10 +673,11 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
   /* ---------- public API ---------- */
 
   /**
-   * context: the text before and after the example. translate: show the translation of the example
-   * at once, as for a form without a word. askFirst: see s.askFirst.
+   * context: { title, heading, before, after } around the example, or a function that finds it when it
+   * is needed. passage: the example is a longer passage to read, which is always so without a word.
+   * translate: show the translation of the example at once. askFirst: see s.askFirst.
    */
-  function open({ term = '', example = '', source = '', context = null, translate = false, askFirst = false } = {}) {
+  function open({ term = '', example = '', source = '', context = null, passage = false, translate = false, askFirst = false } = {}) {
     applyTheme();
     clearTimeout(s.lookupTimer);
     s.lookupSeq += 1;
@@ -640,6 +686,8 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     exampleEdit.value = s.example;
 
     word.value = tidyTerm(term);
+    s.passage = !!s.example && (passage || !word.value);
+    layOut();
     meaning.value = '';
     meaning.disabled = false;
     type.disabled = false;
@@ -656,8 +704,9 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
     updateExistence();
     restoreDraft();
     scheduleLookup(0);
-    if (s.example && (translate || !word.value)) translatePassage();
-    (word.value ? (s.existing ? saveButton : meaning) : word).focus({ preventScroll: true });
+    if (s.example && (translate || s.passage)) translatePassage();
+    // A passage is for reading, so no box takes the focus. The card does, so that Esc closes it.
+    (s.passage ? el : word.value ? (s.existing ? saveButton : meaning) : word).focus({ preventScroll: true });
   }
 
   /** Keeps a meaning the learner typed but did not save, so a click outside the form does not lose it. */
@@ -700,7 +749,7 @@ export function createSaveForm({ store, embedded = false, dismissOutside = false
       ipa: lookedUpIpa(),
       meaning: meaning.value.trim(),
       type: type.value,
-      example: currentExample(),
+      example: savedExample(),
       source: s.source,
       overwrite: !!(s.existing && s.unlocked),
     };
