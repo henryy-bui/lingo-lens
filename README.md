@@ -34,6 +34,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Cards that ask for the word.** Words you have seen before also come as cards where you type the word from its meaning, fill the gap in your own saved sentence, or type what you hear.
 * **Hear the word where you met it.** For words saved from YouTube, the review card can play the ten seconds of the video where you found the word, with subtitles on.
 * **Practise saying each word.** On a review card, press **S** or the microphone button and say the word. LingoLens tells you whether it came through clearly, was close, or sounded like another word.
+* **Record and compare your voice.** Press **R** on a review card, or **Record** in shadowing practice, and hear the original followed by your own voice. It works in every browser LingoLens runs in, Brave included.
 * **Mark words as known.** Words you already know leave your reviews and get a softer highlight, so the subtitles point you to the words you are still learning.
 * **Sentence practice.** Translate the sentences you saved into your own language, and write them back in English using the saved word. Each sentence comes from a video, PDF or page where you met the word, so you practise each word many times, in real context. An optional AI check (Claude, with your own key from Anthropic or Amazon Bedrock, or by copy and paste in your own AI chat, such as Claude, ChatGPT or Gemini) accepts any good wording, points out mistakes and suggests a more natural version.
 * **Grammar from your sentences.** Choose **Grammar** next to a saved example to see the grammar it uses, such as the present perfect, the passive or a conditional, each explained in your language. LingoLens finds 28 common grammar points by itself, for free. For a fuller explanation with new examples, ask Claude with your own key, or your own AI chat by copy and paste. The Grammar page groups all your sentences by grammar point and lets you practise each one.
@@ -43,6 +44,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Your words highlighted on any website (optional).** Saved words get a soft highlight on every page you read, and pointing at one shows its meaning.
 * **Harder words marked by level (optional).** Words you have not saved yet get a coloured underline by their CEFR level (B1, B2, C1 or C2 and harder), on YouTube, Udemy, in PDFs and on websites, so you can spot the ones worth learning.
 * **PDF links open in the reader (optional).** Links that end in .pdf open straight in the LingoLens Reader. The reader menu still opens any PDF in Chrome's own viewer.
+* **The same progress on every computer.** Your streak, daily goal, daily limits and review history are added up across your computers through a tab in your own sheet.
 * **Progress page.** Your daily streak, words saved per week, reviews per day, the reviews coming up this week, your words by CEFR level and where your words come from.
 * **Light and dark colours.** Every LingoLens page and panel follows your computer's light or dark theme, or the one you choose under **Appearance** in the popup. On YouTube, **Match my computer** follows YouTube's own theme, so the transcript panel always fits the page around it.
 * **My words.** One page with every saved word: search it, filter it by status or level, change a meaning, mark a word as known or delete it from your sheet.
@@ -85,12 +87,15 @@ Press **P** while a video plays, or click **Practise** in the tab above the subt
 
 **Shadowing.** The line is shown in the panel (or hidden, if you choose **Hide the line**). Listen, press **Say the line** (or **M**) and repeat it in the same rhythm. LingoLens marks the words it heard in the same colours and shows what it heard. This uses the speech recognition built into Chrome and Edge, which needs an internet connection. The first time, the browser asks to use the microphone on that site (youtube.com or udemy.com).
 
+Press **Record** (or **R**) to hear yourself instead: say the line, press it again, and LingoLens plays the line of the video and then your recording. **Play both** and **Only mine** play them again. A recording stops by itself after 30 seconds. It needs no speech recognition, so it also works in Brave.
+
 | Key | Action |
 |---|---|
 | Enter | Check what you typed, then go on to the next line |
 | Up arrow (while typing), or S | Play the line again |
 | A and D | Previous and next line |
 | M | Say the line (shadowing) |
+| R | Record yourself, then hear the line and your recording (shadowing) |
 | Esc or P | Close the panel |
 
 **Slower** plays the line at three quarters of the speed, **Show a hint** gives the first letter of each word, and **Show the line** shows the answer. The panel keeps a score for the session (the lines you tried and your average). Dictation or shadowing, and Slower, are remembered for next time. When you close the panel, the video keeps its own speed again and stays paused where you stopped.
@@ -190,6 +195,8 @@ For gaps of five days or more, LingoLens moves the date by a few days, earlier o
 Press **K** (or **I already know this word**) to stop reviewing a word, and **Z** to undo your last answer. **L** reads the word aloud.
 
 **Saying the word.** The word's IPA sits under it so you can practise the pronunciation. Press **S** (or the microphone button) and say the word. LingoLens shows **Well said** when it hears the word, **Close** when it hears something very similar, and otherwise the word it heard, so you can listen with **L** and try again. The first time, the browser asks for permission to use the microphone. This uses the speech recognition built into Chrome and Edge, which needs an internet connection. Brave does not offer it. Speaking practice does not change when a word comes back; that still depends only on your answer.
+
+**Recording yourself.** Press **R** (or the record button), say the word, and press **R** again. LingoLens reads the word aloud and then plays your recording, so you can hear the difference. **Play both** and **Only mine** play them again, and **R** records once more. This needs a microphone but no speech recognition, so it works in Brave too. A recording stops by itself after 10 seconds. Only the last one is kept, in memory: it is never saved or sent anywhere, and it is gone when you move to the next card.
 
 **Mixed cards.** With **Cards: Mixed** at the top of the review page (the default), words you have seen before also come as cards that ask for the word itself:
 
@@ -376,6 +383,21 @@ The first time you review a word or mark one as known, LingoLens adds four more 
 * **Lapses** counts how many times you forgot a word after you had learned it: **Again** on a word that was due after a day or more, or on the check of a known word. **Again** on a new word does not count. A word forgotten four times or more is marked **Hard for me**. You can change the number yourself, or clear it to start again.
 * Review answers are matched to rows by the word, not the row number, so you can sort or filter the sheet freely.
 
+### Progress tab
+
+LingoLens keeps your daily counts in a second tab called **LingoLens Progress**, so your streak, daily goal, daily limits and review history are the same on all your computers. It is added at the end of the spreadsheet with your first answer, or at once when you already have a review history.
+
+| Day | Computer | Answers | New words | Practice | Learned words tested | Forgotten | Due words answered | Known words checked |
+|-----|----------|---------|-----------|----------|----------------------|-----------|--------------------|---------------------|
+| 2026-12-15 | Windows k3f9a2 | 12 | 3 | 2 | 8 | 1 | 9 | 1 |
+
+* Each computer has a random name and writes only its own rows, so two computers never overwrite each other. The pages show the total of all of them.
+* **Before sync** holds the days from before LingoLens shared your progress. When two computers have counts for the same day, the larger one is kept, so a backup restored on both is not counted twice.
+* LingoLens reads and writes the tab when the browser starts, a few seconds after you answer or practise, and when you open the review or progress page. Without a connection your answers stay on the computer and are sent later.
+* Please do not change the order of its columns. To stop using it, switch off **Share my streak and progress between my computers** in the popup. You can then delete the tab.
+* Two people who use the same spreadsheet also share its progress, as they already share its review columns. For separate progress, each person needs a spreadsheet of their own.
+* Grammar results, stories, texts and PDFs stay on the computer where you made or opened them.
+
 ## Setup
 
 Chrome only lets an extension sign in with Google after you register it in Google Cloud. This takes about ten minutes and only needs to be done once.
@@ -460,6 +482,7 @@ src/lib/auth.js             chrome.identity tokens and an authenticated fetch fo
 src/lib/sheets.js           Thin Google Sheets API v4 client and A1 helpers
 src/lib/vocabulary.js       Vocabulary rules: header detection, add or update a row, local cache, syncing
 src/lib/outbox.js           Saves and review answers waiting to reach the sheet (kept in chrome.storage)
+src/lib/progress-sync.js    Shares the daily counts between computers through the LingoLens Progress tab
 src/lib/dictionary.js       Dictionary and translation requests
 src/lib/context-meaning.js  Meaning suggestions chosen for the sentence the word came from
 src/lib/speech.js           Online pronunciation links for browsers without a voice of their own
@@ -488,6 +511,7 @@ src/reader/                 LingoLens Reader for PDFs (PDF.js viewer, word picki
 src/sidepanel/              Side panel opened by the "Save to LingoLens" right click menu
 src/ui/save-form.js         Save form shared by websites, YouTube, Udemy, the reader, stories and the side panel
 src/ui/speak.js             Reads a word or a sentence aloud
+src/ui/voice-recorder.js    Records your own voice, to hear it after the original (review cards and shadowing)
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
 src/ui/theme.js             Light or dark colours for every LingoLens page, from Appearance in the popup
 src/ui/base.css             The shared look of every LingoLens page: colours for light and dark, top bar, buttons, panels
@@ -524,6 +548,7 @@ src/shared/pasted-text.js   Text reader: paragraphs, titles, marks and the list 
 src/shared/zip.js           Reads the files of a ZIP archive, which is what an EPUB book is
 src/shared/epub.js          Reads an EPUB book into chapters of plain paragraphs
 src/shared/progress.js      Streak, weekly and daily counts and the review forecast for the progress page
+src/shared/progress-merge.js  Adding up the counts of several computers, and the rows of the Progress tab
 src/shared/backup.js        The backup file: building, reading, the restore preview and merging
 src/shared/diagnostics.js   Error log entries, redaction of personal details and the diagnostics text
 vendor/pdfjs/               PDF.js 6.5.438 (Apache License 2.0), unmodified, without the toolbar images the reader never shows
@@ -568,7 +593,7 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 * **Subtitles come from YouTube's player.** If a video has no subtitles, there are no words to pick. Auto generated subtitles work, although they have little punctuation, so you may want to tidy the example before saving.
 * **Meaning suggestions are hints.** English definitions come from Google's dictionary data and the free [Dictionary API](https://dictionaryapi.dev/). LingoLens ranks them for your sentence with simple rules: the words just before the term show whether it is a verb or a noun ("to run", "your address"), and senses that share words with the sentence move up. This picks the right sense most of the time, but not always, so the other senses stay one click away under **more**. The meaning in your language is a machine translation of the chosen definition. Google's translate endpoint is unofficial and may stop working. You can always type your own meaning.
 * **Synonyms and antonyms are read from Thesaurus.com.** The save form shows the top five synonyms and the top five antonyms for the sense it chose, strongest matches first. Thesaurus.com has no public API, so LingoLens reads the word's page, which may stop working if the site changes its layout or its terms. [Datamuse](https://www.datamuse.com/api/) answers when the page cannot be read. They are shown to help you learn the word and are not saved to your sheet.
-* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions, and the dictionary definition it chose, to translate it into your language. The sentence is used only inside your browser to choose that definition. When you choose Translate, the example goes to the translation service. When you choose to listen in a browser without a voice with the accent you chose, the word or example goes to Google's speech service. When you practise saying a word on a review card, or say a subtitle line in shadowing practice, Chrome sends that short recording to Google's speech recognition to turn it into text. What you type in dictation practice stays in your browser. Sentence practice sends the saved sentences of a round to the translation service once, to show them in your language, and keeps the translations on your computer. What you write there is checked in your browser and never sent, unless you turn on the optional AI check: then each answer you check is sent with its sentence and the saved word, using your own key, to the service you chose: Anthropic (api.anthropic.com) or Amazon Bedrock (bedrock-mantle.<region>.api.aws). Bilingual stories send the saved words you chose for a story (with their type and meaning), your choices and the topic to that service when you ask for a story, and keep the stories on your computer. When you ask Claude in your own chat instead, LingoLens only copies the request to your clipboard and reads the reply you paste back: you move the text yourself. LingoLens never records anything until you press the microphone button, and it keeps no recording. A video clip on a review card is loaded from YouTube's privacy enhanced player (youtube-nocookie.com), with the video's picture (i.ytimg.com) while it loads, and only when you press **Watch the clip**.
+* **Privacy:** your words go only to your own Google Sheet. The extension also sends the picked word (never the sentence) to the dictionary and translation services to fetch suggestions, and the dictionary definition it chose, to translate it into your language. The sentence is used only inside your browser to choose that definition. When you choose Translate, the example goes to the translation service. When you choose to listen in a browser without a voice with the accent you chose, the word or example goes to Google's speech service. When you practise saying a word on a review card, or say a subtitle line in shadowing practice, Chrome sends that short recording to Google's speech recognition to turn it into text. What you type in dictation practice stays in your browser. Sentence practice sends the saved sentences of a round to the translation service once, to show them in your language, and keeps the translations on your computer. What you write there is checked in your browser and never sent, unless you turn on the optional AI check: then each answer you check is sent with its sentence and the saved word, using your own key, to the service you chose: Anthropic (api.anthropic.com) or Amazon Bedrock (bedrock-mantle.<region>.api.aws). Bilingual stories send the saved words you chose for a story (with their type and meaning), your choices and the topic to that service when you ask for a story, and keep the stories on your computer. When you ask Claude in your own chat instead, LingoLens only copies the request to your clipboard and reads the reply you paste back: you move the text yourself. LingoLens never records anything until you press the microphone or the record button. A recording made with Record stays in memory on your computer until you move on, and is never saved or sent. A video clip on a review card is loaded from YouTube's privacy enhanced player (youtube-nocookie.com), with the video's picture (i.ytimg.com) while it loads, and only when you press **Watch the clip**.
 * **Pronunciation in Brave and other browsers without voices.** Chrome includes Google's voices, so pronunciation works offline. Brave on Linux has no voice unless it is started with `--enable-speech-dispatcher`, so LingoLens plays online audio from Google's public speech endpoint instead, which is unofficial and may stop working. To use the voices on your computer, start Brave with `brave-browser --enable-speech-dispatcher` (or add the flag to the `Exec=` line of its launcher).
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
 * **Phrases split across two lines** are saved and highlighted correctly. A single word broken with a hyphen at the end of a line ("vocabu-" and "lary") is saved correctly, but it is not highlighted on the page.
@@ -581,5 +606,5 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 ## Ideas for next steps
 
 * Support more video sites (edX, Khan Academy) by adding a short description of each player, as for Udemy, Coursera and Netflix (see `src/content/video-bar.js`).
-* Sync the review history through the sheet, so the streak and the progress page are the same on every computer.
+* Check what you say and record it with one button, once both are known to work together with real microphones.
 * A word frequency list next to the CEFR levels, for words the CEFR lists do not cover.
