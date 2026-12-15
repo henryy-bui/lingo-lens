@@ -254,6 +254,58 @@
     return { place, bindGrip, stepTextSize, isMoving: () => !!moving };
   }
 
+  /* ---------- the LingoLens keys on a video page ---------- */
+
+  const SETTING_LABELS = { autoPause: 'Auto pause', dualSubtitles: 'Translated subtitles', blurSubtitles: 'Blurred subtitles' };
+
+  const isEditable = (target) => !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+  /**
+   * The keydown listener for the LingoLens keys: A, S and D play the line before, the line again
+   * and the next line (or move through the practice panel while it is open), P opens practice,
+   * Q switches auto pause on or off, H the translation, and + and - change the text size.
+   * A key stays with the site when it comes with Ctrl, Alt or Cmd, while the learner types, or
+   * when the site uses it itself (`skip`, such as S for Skip intro on Netflix).
+   *   enabled()          whether the keys work on this page now
+   *   practice()         the practice panel, or null before it was first opened
+   *   stepLine(dir), togglePractice(), toggleSetting(key), stepTextSize(dir)
+   *   onGone()           LingoLens was updated or removed while the page was open
+   */
+  function keyListener({ enabled, skip = [], practice, stepLine, togglePractice, toggleSetting, stepTextSize, onGone }) {
+    const practising = () => !!practice()?.isOpen();
+    const actions = {
+      a: () => (practising() ? practice().step(-1) : stepLine(-1)),
+      s: () => (practising() ? practice().replay() : stepLine(0)),
+      d: () => (practising() ? practice().step(1) : stepLine(1)),
+      p: () => togglePractice(),
+      q: () => toggleSetting('autoPause'),
+      h: () => toggleSetting('dualSubtitles'),
+      '+': () => stepTextSize(1),
+      '=': () => stepTextSize(1),
+      '-': () => stepTextSize(-1),
+      _: () => stepTextSize(-1),
+    };
+    return (event) => {
+      if (!isAlive()) return onGone?.();
+      if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !enabled()) return;
+      const key = String(event.key).toLowerCase();
+      if (key === 'p' && event.shiftKey) return; // Shift+P is the previous video on YouTube
+      const action = actions[key];
+      if (!action || skip.includes(key) || isEditable(event.composedPath()[0])) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      action();
+    };
+  }
+
+  /** A message for a setting switched by its key ("Auto pause on"), and a hint when a translation needs a language. */
+  function settingToast(key, settings, toast) {
+    if (SETTING_LABELS[key]) toast(`${SETTING_LABELS[key]} ${settings[key] ? 'on' : 'off'}`, 'info');
+    if (key === 'dualSubtitles' && settings.dualSubtitles && (settings.meaningLang || 'en') === 'en') {
+      toast('Choose your language in the LingoLens popup to see translated subtitles.', 'info');
+    }
+  }
+
   /** The shared save form: `{ form, textTools, css }`. */
   async function loadSaveForm({ exampleLabel, onClose, onSaved }) {
     const [formModule, storeModule, textTools, css] = await Promise.all([
@@ -382,5 +434,5 @@
     }
   }
 
-  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, loadLevels, barLook, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, themeFollower, toaster, nextChunk, translateNearFirst };
+  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, loadLevels, barLook, keyListener, settingToast, isEditable, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, themeFollower, toaster, nextChunk, translateNearFirst };
 })();

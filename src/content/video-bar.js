@@ -27,6 +27,7 @@
  *                    and bar.setCaptionList([{ url, locale, label }])
  *   seek(video, sec) optional: moves the video, for players that must not have currentTime set by a script
  *   fetchText(url)   optional: downloads a subtitle file the site listed, when a plain fetch cannot reach it
+ *   keepKeys         optional: keys the site uses itself, which the LingoLens keys leave alone
  */
 (() => {
   'use strict';
@@ -891,6 +892,29 @@
       state.lineKey = '';
       updateLine();
     }
+
+    /*
+     * The LingoLens keys, as on YouTube (keyListener in video-shared.js), when "lectureKeys" is on.
+     * It is off at first, so the site's own keys stay as they are until the learner chooses otherwise.
+     */
+    async function toggleSetting(key) {
+      const next = { ...settings, [key]: !settings[key] };
+      Video.settingToast(key, next, toast);
+      await saveSettings(next);
+    }
+    window.addEventListener(
+      'keydown',
+      Video.keyListener({
+        enabled: () => !!settings.lectureKeys && !!settings[site.setting] && !!state.video && !!ui.host?.isConnected,
+        skip: site.keepKeys || [],
+        practice: () => practice,
+        stepLine,
+        togglePractice,
+        toggleSetting,
+        stepTextSize,
+      }),
+      true
+    );
 
     /* While the learner types in the form, the site's own keys (space to play, arrows to seek) must not react. */
     function guardKeys(event) {

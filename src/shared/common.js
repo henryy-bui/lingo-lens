@@ -314,6 +314,9 @@
     coursera: false,
     // The same bar on Netflix (needs access to netflix.com, asked for in the popup).
     netflix: false,
+    // The LingoLens keys (A, S, D, Q, H, P, + and -) on Udemy, Coursera and Netflix. Off at first,
+    // so the keys of those players stay as they are until the learner chooses otherwise.
+    lectureKeys: false,
     disabledSites: [],
     newPerDay: 15,
     // The most due words to review in one day, the longest overdue first. 0 means no limit.

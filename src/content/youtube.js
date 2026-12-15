@@ -26,8 +26,6 @@
   const HISTORY_LIMIT = 150;
   const TICK_MS = 250;
   const TRANSLATE_CHUNK = 40;
-  const SETTING_LABELS = { autoPause: 'Auto pause', dualSubtitles: 'Translated subtitles', blurSubtitles: 'Blurred subtitles' };
-
   const state = {
     settings: { ...DEFAULT_SETTINGS },
     phraseIndex: new Map(),
@@ -129,10 +127,6 @@
     return `https://www.youtube.com/watch?v=${state.videoId}&t=${Math.max(0, Math.floor(time || 0) - 1)}s`;
   }
 
-  function isEditableTarget(target) {
-    return !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-  }
-
   /* ---------- settings and vocabulary ---------- */
 
   function applySettings(settings) {
@@ -183,10 +177,7 @@
     const settings = { ...state.settings, [key]: !state.settings[key] };
     applySettings(settings);
     if (key === 'enabled' && !settings.enabled) closeForm();
-    if (SETTING_LABELS[key]) toast(`${SETTING_LABELS[key]} ${settings[key] ? 'on' : 'off'}`, 'info');
-    if (key === 'dualSubtitles' && settings.dualSubtitles && (settings.meaningLang || 'en') === 'en') {
-      toast('Choose your language in the LingoLens popup to see translated subtitles.', 'info');
-    }
+    Video.settingToast(key, settings, toast);
     await saveSettings(settings);
   }
 
@@ -207,30 +198,16 @@
   }
   for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, guardKeys, true);
 
-  const SHORTCUTS = {
-    a: () => (practising() ? practice.step(-1) : stepLine(-1)),
-    s: () => (practising() ? practice.replay() : stepLine(0)),
-    d: () => (practising() ? practice.step(1) : stepLine(1)),
-    p: () => togglePractice(),
-    q: () => toggleSetting('autoPause'),
-    h: () => toggleSetting('dualSubtitles'),
-    '+': () => stepTextSize(1),
-    '=': () => stepTextSize(1),
-    '-': () => stepTextSize(-1),
-    _: () => stepTextSize(-1),
-  };
-
-  function onShortcutKey(event) {
-    if (!isAlive()) return teardown();
-    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !state.settings.enabled || !isSupportedPage()) return;
-    const key = String(event.key).toLowerCase();
-    if (key === 'p' && event.shiftKey) return; // Shift+P is YouTube's previous video
-    const action = SHORTCUTS[key];
-    if (!action || isEditableTarget(event.composedPath()[0])) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    action();
-  }
+  // The keys are shared with the lecture sites (keyListener in video-shared.js).
+  const onShortcutKey = Video.keyListener({
+    enabled: () => state.settings.enabled && isSupportedPage(),
+    practice: () => practice,
+    stepLine,
+    togglePractice,
+    toggleSetting,
+    stepTextSize: (direction) => stepTextSize(direction),
+    onGone: () => teardown(),
+  });
 
   function onDragEnd() {
     if (!state.dragging) return;

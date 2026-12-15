@@ -55,6 +55,7 @@
     id: 'netflix',
     name: 'Netflix',
     setting: 'netflix',
+    keepKeys: ['s'], // Skip intro
     player: '.watch-video--player-view, [data-uia="player"], .watch-video',
     nativeCaptions: '.player-timedtext',
     nativeLine: () => [...document.querySelectorAll(NATIVE_TEXT)].map((el) => el.textContent).join(' '),

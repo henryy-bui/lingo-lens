@@ -111,6 +111,32 @@ describe('Lecture subtitle bar controls', { skip: skipReason }, () => {
     await setSettings(popup, { autoPause: false });
   });
 
+  test('the LingoLens keys work only once they are turned on, as on YouTube', async () => {
+    const press = (key) => page.key(key, { code: `Key${key.toUpperCase()}`, text: key });
+    await page.eval(`(() => { const v = document.querySelector('video'); v.pause(); v.currentTime = 0.6; return true; })()`);
+    await sleep(600);
+    const first = await line();
+    assert.ok(first, 'a line is shown');
+    await press('d');
+    await sleep(500);
+    assert.equal(await line(), first, 'off at first, so the player keeps its own keys');
+
+    await setSettings(popup, { lectureKeys: true });
+    await sleep(300);
+    await press('d');
+    await page.waitFor(`(${inBar(`root.querySelector('.bar:not(.empty) .line')?.textContent`)} || ${JSON.stringify(first)}) !== ${JSON.stringify(first)}`);
+    await page.eval(`document.querySelector('video').pause(), true`);
+    await press('q');
+    await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.autoPause === true)`);
+    await press('q');
+    await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.autoPause === false)`);
+    await page.key('+', { code: 'Equal', text: '+' });
+    await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.subtitleSize === 115)`);
+    await page.key('-', { code: 'Minus', text: '-' });
+    await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.subtitleSize === 100)`);
+    await setSettings(popup, { lectureKeys: false });
+  });
+
   test('no errors were logged', async () => {
     await sleep(200);
     assert.deepEqual(page.errors(), []);
