@@ -29,6 +29,8 @@ import { listBooks, openBook, setBookPlace } from './books.js';
 import { safeSheet } from './book-style.js';
 import { buildChapter, parsePage, rangeIn, stylesOf, withoutNoteBrackets } from './chapter.js';
 import { createMarks } from './marks.js';
+import { createBookmarks } from './bookmarks.js';
+import { createSearch } from './search-panel.js';
 
 const $ = (id) => document.getElementById(id);
 const View = globalThis.LVBookView;
@@ -196,12 +198,12 @@ function minutesLeft() {
   return (now.letters * (1 - readOfPart()) + later * Math.min(1, perByte)) / LETTERS_PER_MINUTE;
 }
 
-/** The entry of the contents a block of the text belongs to, or undefined before the first one. */
-function sectionAt(block) {
+/** The entry of the contents a block of a part belongs to, or undefined before the first one. */
+function sectionAt(block, { part, sections } = now) {
   let section = null;
-  for (const one of now.sections) if (one.block <= block && (!section || one.block >= section.block)) section = one;
+  for (const one of sections) if (one.block <= block && (!section || one.block >= section.block)) section = one;
   // A part without a place in the contents goes on with the section before it.
-  return (section || now.sections[0])?.entry || book.contents.findLast((entry) => entry.part >= 0 && entry.part < now.part);
+  return (section || sections[0])?.entry || book.contents.findLast((entry) => entry.part >= 0 && entry.part < part);
 }
 
 /**
@@ -234,6 +236,7 @@ window.addEventListener('resize', () => {
 function updatePlace() {
   if (!now) return;
   settled = placeNow();
+  bookmarks.update();
   const percent = Math.round(progressNow() * 100);
   const minutes = minutesLeft();
   $('progress-bar').style.transform = `scaleX(${percent / 100})`;
@@ -251,9 +254,11 @@ function updatePlace() {
   markSection();
 }
 
+let landed = 0; // where the page stood after the last move
 let frame = 0;
 window.addEventListener('scroll', () => {
   hideNote();
+  if (Math.abs(scrollY - landed) > innerHeight * 1.5) $('go-back').hidden = true; // the learner reads on from here
   tip.hide();
   frame ||= requestAnimationFrame(() => {
     frame = 0;
@@ -297,11 +302,14 @@ async function show(part, where = {}) {
   if (where.word) showWord(where.word);
   else if (target) window.scrollTo(0, scrollY + target.getBoundingClientRect().top - TOP - 8);
   else showPlace(where);
+  landed = scrollY;
   sectionNow = null; // so that the bar is filled again
   showEnds();
   updatePlace();
   if (learnFor !== chapterNow.first) showLearn(); // the list stays as it is inside a chapter, with its focus
   marks.show(now.blocks, blockOnTop());
+  bookmarks.show();
+  markFound();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(keepPlace, 400);
   const idle = globalThis.requestIdleCallback || setTimeout;
@@ -422,7 +430,7 @@ text.addEventListener('click', (event) => {
   picker.openWord(store.byKey.get(hit.key)?.word || hit.range.toString(), hit.range);
 });
 
-/* ---------- the sidebar: contents and words to learn ---------- */
+/* ---------- the sidebar: contents, words to learn, search and bookmarks ---------- */
 
 const rows = new Map(); // an entry of the contents -> { button, fold, list, parent }
 
@@ -483,6 +491,7 @@ function showSidebar(open) {
   if (place) showPlace(place);
   if (open) markSection();
   showLearn();
+  markFound();
 }
 $('sidebar-toggle').append(icon('M4 6h16M4 12h16M4 18h10'));
 $('sidebar-toggle').addEventListener('click', () => {
@@ -491,14 +500,19 @@ $('sidebar-toggle').addEventListener('click', () => {
 });
 
 const tabs = [...document.querySelectorAll('.tab')];
+function openTab(name) {
+  for (const tab of tabs) {
+    tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
+    $(`panel-${tab.dataset.tab}`).hidden = tab.dataset.tab !== name;
+  }
+  markSection();
+  showLearn();
+  markFound();
+}
 for (const tab of tabs) {
   tab.addEventListener('click', () => {
-    for (const other of tabs) {
-      other.setAttribute('aria-selected', String(other === tab));
-      $(`panel-${other.dataset.tab}`).hidden = other !== tab;
-    }
-    markSection();
-    showLearn();
+    openTab(tab.dataset.tab);
+    if (tab.dataset.tab === 'find') search.focus();
   });
 }
 
@@ -533,11 +547,13 @@ function showWord({ block: i, start, end }) {
   marks.flash(block, start, end);
 }
 
-const partLines = new Map(); // part -> its text as lines for wordsToLearn. Text is small, so it is kept for the whole visit
+/** The text of a part in lines, for the words to learn and the search: [{ text, code, at: { part, block }, section }]. */
+const partLines = new Map(); // text is small, so it is kept for the whole visit
 async function linesOf(part) {
   if (!partLines.has(part)) {
-    const { blocks } = part === now.part ? now : buildChapter(parsePage(await book.markup(part)), book.parts[part].path);
-    partLines.set(part, blocks.map((block, i) => ({ text: block.el.closest('pre') ? '' : block.text, at: { part, block: i } })));
+    const built = part === now.part ? now : { ...buildChapter(parsePage(await book.markup(part)), book.parts[part].path), part };
+    built.sections ||= sectionsOf(built);
+    partLines.set(part, built.blocks.map((block, i) => ({ text: block.text, code: !!block.el.closest('pre'), at: { part, block: i }, section: sectionAt(i, built)?.label || '' })));
   }
   return partLines.get(part);
 }
@@ -560,12 +576,67 @@ async function showLearn() {
   $('learn-chapter').textContent = label;
   for (let part = first; part <= last; part++) {
     if (!partLines.has(part) && part > first) await new Promise((resolve) => setTimeout(resolve)); // the page stays quick
-    lines.push(...(await linesOf(part).catch(() => [])));
+    lines.push(...(await linesOf(part).catch(() => [])).filter((line) => !line.code)); // program code is not for learning words
     if (mine !== learnRun) return;
   }
   const words = wordsToLearn(lines, { from, isSaved, exampleOf: (text, start, end) => withoutNoteBrackets(extractSentence(text, start, end)), limit: Infinity });
   learnList.setWords(words.slice(0, MOST_WORDS), { from, total: words.length, empty: `There are no words at ${from} or harder in this chapter that you have not saved yet.` });
 }
+
+const chapterNames = new Map(); // part -> the name of its chapter
+const search = createSearch({
+  el: $('panel-find'),
+  parts: () => book.parts.length,
+  linesOf,
+  chapterName(part) {
+    if (!chapterNames.has(part)) chapterNames.set(part, chapterOf(book, part).label);
+    return chapterNames.get(part);
+  },
+  onGo({ at, start, end }) {
+    if (innerWidth < WIDE) showSidebar(false);
+    go(at.part, { word: { block: at.block, start, end } }, { link: true, steps: true });
+  },
+  onChange: () => markFound(),
+});
+/** Marks what is searched for in the text, as long as the search is open. */
+function markFound() {
+  marks.find($('sidebar').hidden || $('panel-find').hidden ? null : search.pattern());
+}
+$('find-open').append(icon('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4.5 4.5'));
+$('find-open').addEventListener('click', () => {
+  showSidebar(true);
+  openTab('find');
+  search.focus();
+});
+
+const bookmarks = createBookmarks({
+  id: bookId,
+  button: $('bookmark'),
+  el: $('panel-marks'),
+  here() {
+    let place = placeNow();
+    const next = now.blocks[place.block + 1];
+    // When only the end of a paragraph is left at the top, the learner means the next one.
+    if (place.block >= 0 && place.at > 0.5 && next && next.el.getBoundingClientRect().top < innerHeight / 2) place = { part: now.part, block: place.block + 1, at: 0, gap: 0 };
+    if (place.block < 0 && now.blocks[0]?.el.getBoundingClientRect().top < innerHeight) place = { part: now.part, block: 0, at: 0, gap: 0 };
+    const words = withoutNoteBrackets(now.blocks[place.block]?.text || '').replace(/\s+/g, ' ').trim();
+    return { ...place, section: sectionAt(place.block)?.label || book.title, text: words.length > 120 ? `${words.slice(0, 120).replace(/\s\S*$/, '')}\u2026` : words, progress: progressNow() };
+  },
+  onScreen() {
+    if (!now) return { part: -1, first: 0, last: 0 };
+    const first = blockOnTop();
+    if (first === 0 && blockTop(0) >= innerHeight) return { part: now.part, first: -1, last: 0 }; // only a picture is on screen
+    let last = first;
+    while (first >= 0 && last + 1 < now.blocks.length && blockTop(last + 1) < innerHeight) last++;
+    return { part: now.part, first, last };
+  },
+  blockOf: ({ part, block }) => (part === now?.part ? now.blocks[block]?.el : undefined),
+  onGo(one) {
+    if (innerWidth < WIDE) showSidebar(false);
+    go(one.part, { block: one.block, at: one.at, gap: one.gap || 16 }, { link: true, steps: true });
+  },
+  onFull: (message) => toast(message, 'problem'),
+});
 
 /* ---------- text size and colours ---------- */
 
@@ -635,5 +706,7 @@ async function start() {
   history.replaceState({ ...history.state, place: { ...place, part } }, '');
   $('go-back').hidden = !history.state.link;
   await show(part, place);
+  for (const id of ['find-open', 'tab-find', 'bookmark']) $(id).disabled = false;
+  await bookmarks.load();
 }
 start().catch(() => ($('message').textContent = 'This book could not be opened. The file may be damaged.'));

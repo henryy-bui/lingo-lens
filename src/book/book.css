@@ -29,6 +29,7 @@
   --known-bg: rgba(250, 204, 21, 0.45);
   --mastered-line: rgba(202, 138, 4, 0.9);
   --flash: rgba(79, 70, 229, 0.38);
+  --find: rgba(251, 146, 60, 0.5);
   --again: #b91c1c;
   --level-b1: #16a34a;
   --level-b2: #2563eb;
@@ -64,6 +65,7 @@
   --soft: #20232b;
   --known-bg: rgba(250, 204, 21, 0.3);
   --flash: rgba(129, 140, 248, 0.55);
+  --find: rgba(234, 88, 12, 0.6);
   --again: #f87171;
   --level-b1: #4ade80;
   --level-b2: #60a5fa;
@@ -120,7 +122,7 @@ button { color: inherit; font: inherit; }
 
 .sidebar { position: fixed; top: var(--bar-h); bottom: 0; left: 0; z-index: 15; display: flex; flex-direction: column; width: min(var(--side-w), 88vw); border-right: 1px solid var(--line); background: var(--panel); }
 .tabs { display: flex; gap: 4px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); }
-.tab { flex: 1; padding: 8px 6px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
+.tab { flex: 1 1 auto; padding: 8px 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
 .tab:hover { color: var(--text); }
 .tab[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
 .side-panel { flex: 1; min-height: 0; padding: 10px; overflow: hidden auto; }
@@ -138,6 +140,26 @@ button { color: inherit; font: inherit; }
 
 .learn-chapter { margin: 0 0 6px; font-weight: 700; }
 .learn { --ll-text: var(--text); --ll-muted: var(--muted); --ll-line: var(--line); --ll-bg: var(--panel); --ll-hover: var(--hover); --ll-accent: var(--link); --ll-soft: var(--accent-soft); --ll-soft-text: var(--accent-text); --ll-mark: var(--known-bg); --ll-problem: var(--again); }
+
+
+.find-top { position: sticky; top: -10px; z-index: 1; margin: -10px -10px 0; padding: 10px 10px 4px; background: var(--panel); }
+.find-box { width: 100%; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+.find-status, .mark-empty { margin: 8px 0; color: var(--muted); font-size: 13px; }
+.find-list .find-chapter { margin: 12px 0 2px; font-weight: 700; }
+.find-list .find-section { margin: 6px 0 2px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.find-go { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; font-size: 13px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.find-go:hover, .mark-row:hover { background: var(--hover); }
+.find-go[aria-current] { background: var(--accent-soft); color: var(--accent-text); }
+.find-go mark { border-radius: 3px; background: var(--find); color: var(--text); font-weight: 600; }
+
+.mark-row { display: flex; align-items: flex-start; border-radius: 8px; }
+.mark-go { flex: 1; min-width: 0; padding: 8px; border: 0; background: transparent; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.mark-go span { display: block; margin: 2px 0; font-size: 13px; }
+.mark-go small { color: var(--muted); font-size: 12px; }
+.mark-remove { display: grid; flex: none; place-items: center; width: 28px; height: 28px; margin: 4px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.mark-remove:hover { background: var(--line); color: var(--text); }
+#bookmark[aria-pressed="true"] { color: var(--link); }
+#bookmark[aria-pressed="true"] path { fill: currentColor; }
 
 /* ---------- the text ---------- */
 
@@ -185,6 +207,10 @@ button { color: inherit; font: inherit; }
 .book-text img.waiting:not([width]) { min-height: 1em; }
 .book-text img.lost { display: none; }
 
+/* A line next to a paragraph with a bookmark, drawn as shadows so that the text does not move. */
+.book-text .bookmarked { box-shadow: -11px 0 0 var(--bg), -14px 0 0 var(--accent); }
+
+::highlight(lv-find) { background-color: var(--find); }
 ::highlight(lv-flash) { background-color: var(--flash); }
 ::highlight(lv-known) { background-color: var(--known-bg); }
 ::highlight(lv-mastered) { text-decoration: underline dotted var(--mastered-line); }

@@ -12,7 +12,7 @@
 <body>
   <header class="bar">
     <div class="bar-start">
-      <button id="sidebar-toggle" class="tool" type="button" title="Contents and words to learn" aria-label="Contents and words to learn" aria-controls="sidebar" aria-expanded="false"></button>
+      <button id="sidebar-toggle" class="tool" type="button" title="Contents, words to learn and bookmarks" aria-label="Contents, words to learn and bookmarks" aria-controls="sidebar" aria-expanded="false"></button>
       <a class="library" href="../text/text.html" title="All texts and books">Library</a>
       <span id="book-title" class="book-title"></span>
     </div>
@@ -23,6 +23,8 @@
     </div>
     <div class="bar-end">
       <span id="place" class="place"></span>
+      <button id="find-open" class="tool" type="button" title="Find in this book" aria-label="Find in this book" disabled></button>
+      <button id="bookmark" class="tool" type="button" title="Bookmark this place" aria-label="Bookmark this place" aria-pressed="false" disabled></button>
       <div class="menu-wrap">
         <button id="view-toggle" class="tool view-tool" type="button" title="Text size and colours" aria-label="Text size and colours" aria-haspopup="true" aria-expanded="false">Aa</button>
         <div id="view-menu" class="menu" role="group" aria-label="Text size and colours" hidden>
@@ -61,13 +63,17 @@
     <div class="progress" aria-hidden="true"><div id="progress-bar"></div></div>
   </header>
 
-  <aside id="sidebar" class="sidebar" aria-label="Contents and words to learn" hidden>
+  <aside id="sidebar" class="sidebar" aria-label="Contents, words to learn, search and bookmarks" hidden>
     <div class="tabs" role="tablist">
       <button class="tab" type="button" role="tab" id="tab-contents" data-tab="contents" aria-controls="panel-contents" aria-selected="true">Contents</button>
-      <button class="tab" type="button" role="tab" id="tab-learn" data-tab="learn" aria-controls="panel-learn" aria-selected="false">Words to learn</button>
+      <button class="tab" type="button" role="tab" id="tab-learn" data-tab="learn" aria-controls="panel-learn" aria-selected="false" title="Words to learn in this chapter">Words</button>
+      <button class="tab" type="button" role="tab" id="tab-find" data-tab="find" disabled aria-controls="panel-find" aria-selected="false" title="Find in this book">Find</button>
+      <button class="tab" type="button" role="tab" id="tab-marks" data-tab="marks" aria-controls="panel-marks" aria-selected="false">Bookmarks</button>
     </div>
     <nav id="panel-contents" class="side-panel" role="tabpanel" aria-labelledby="tab-contents"></nav>
     <div id="panel-learn" class="side-panel learn" role="tabpanel" aria-labelledby="tab-learn" hidden></div>
+    <div id="panel-find" class="side-panel" role="tabpanel" aria-labelledby="tab-find" hidden></div>
+    <div id="panel-marks" class="side-panel" role="tabpanel" aria-labelledby="tab-marks" hidden></div>
   </aside>
 
   <main class="page">

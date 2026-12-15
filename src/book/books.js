@@ -40,6 +40,14 @@ export async function listBooks() {
 }
 const saveList = (list) => chrome.storage.local.set({ [LIST_KEY]: list });
 
+/* Each book has its bookmarks (see bookmarks.js) under a key of its own, so saving one never meets saving the place. */
+export const bookmarksKey = (id) => `bookmarks-${id}`;
+export async function listBookmarks(id) {
+  const { [bookmarksKey(id)]: list } = await chrome.storage.local.get(bookmarksKey(id));
+  return Array.isArray(list) ? list : [];
+}
+export const saveBookmarks = (id, list) => (list.length ? chrome.storage.local.set({ [bookmarksKey(id)]: list }) : chrome.storage.local.remove(bookmarksKey(id)));
+
 const open = async (file, name = '') => openEpub(await readZip(file), { fallbackTitle: name.replace(/\.epub$/i, '') || 'Untitled book' });
 
 /**
@@ -60,9 +68,11 @@ export async function addBook(file) {
   const entry = { id, title: book.title, author: book.author, parts: book.parts.length, place: older?.place || null, progress: older?.progress || 0, at: new Date().toISOString() };
   if (older?.chapter && !older.place) entry.chapter = older.chapter;
   const all = [entry, ...list.filter((old) => !same(old))];
+  if (older) await saveBookmarks(id, await listBookmarks(older.id));
   const kept = all.slice(0, MAX_BOOKS);
   await saveList(kept);
   const gone = list.filter((old) => !kept.some((item) => item.id === old.id));
+  if (gone.length) await chrome.storage.local.remove(gone.map((old) => bookmarksKey(old.id)));
   await withStore('readwrite', (store) => {
     for (const old of gone) store.delete(old.id);
   }).catch(() => {});
@@ -77,6 +87,7 @@ export async function openBook(id) {
 
 export async function removeBook(id) {
   await saveList((await listBooks()).filter((book) => book.id !== id));
+  await chrome.storage.local.remove(bookmarksKey(id));
   await withStore('readwrite', (store) => store.delete(id)).catch(() => {});
 }
 

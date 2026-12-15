@@ -175,7 +175,7 @@ Your newest twelve texts are kept on this computer only, so you can come back to
 
 Choose **Open an EPUB book** to read an e-book in the EPUB format from your computer. The book opens on a page of its own and looks like the book: headings, pictures, tables, program code, lists, quotes and links. Your saved words are marked and harder words are underlined, and you save or translate a word, a phrase or a passage in the same ways as in a pasted text, also when the passage goes over several paragraphs. The AI translation is told the title of the book and the headings the passage stands under, so it fits the subject. Point at a marked word to see its meaning. The source saved with a word is the title of the book and its chapter, and the Progress page counts those words under the title of the book.
 
-The button at the left of the bar opens **Contents**, with every chapter and section of the book and the one on screen highlighted, and **Words to learn** with the harder words of the whole chapter. **Show** goes to a word in the text, and pressing it again goes to the next place where it is used. The bar also shows how much of the book you have read and about how long the rest of the chapter takes. A note number opens its note in a small box, and after you follow a link in the text, **Back to where you were** returns to your place. Choose **Aa** to change the text size, the font, the space between the lines, the page width and the colours (light, sepia or dark). The book opens again at the paragraph where you stopped.
+The button at the left of the bar opens **Contents**, with every chapter and section of the book and the one on screen highlighted, and **Words** with the harder words of the whole chapter that you have not saved yet. **Show** goes to a word in the text, and pressing it again goes to the next place where it is used. The bar also shows how much of the book you have read and about how long the rest of the chapter takes. A note number opens its note in a small box, and after you follow a link in the text, **Back to where you were** returns to your place. Choose the magnifying glass to find a word or a phrase in the whole book: the places are listed under their chapter and section, and Enter goes from one to the next. The bookmark button keeps the place you are reading, and **Bookmarks** lists these places and leads back to them. Choose **Aa** to change the text size, the font, the space between the lines, the page width and the colours (light, sepia or dark). The book opens again at the paragraph where you stopped.
 
 Your newest six books are kept on this computer only, as a copy of the file in the browser's storage for LingoLens, and nothing is uploaded. A book can be up to 200 MB. Scripts in a book never run, and nothing in a book is loaded from the internet. Video, sound and the fonts of the book are left out. Books with copy protection, as most shops sell them, cannot be opened, because only the app of the shop can read them. For such a book, you can paste a passage as a text instead.
 
@@ -547,6 +547,8 @@ src/book/                   Book reader: one EPUB book with its contents, pictur
 src/book/chapter.js         Builds a page of a book from safe elements only, and finds its pieces of text
 src/book/book-style.js      Keeps the useful and harmless part of a book's own styles
 src/book/marks.js           Marks saved and harder words in a book without changing its text
+src/book/search-panel.js    Finding words and phrases in a whole book
+src/book/bookmarks.js       The bookmarks of a book: the button, the list and the line next to the text
 src/book/books.js           The books kept on this computer and the place in each
 src/ui/word-picker.js       Saving a word or translating a passage from a text, shared by the Text reader and the book reader
 src/ui/word-tip.js          The box that explains a marked word, shared by the PDF reader and the book reader
@@ -573,6 +575,7 @@ src/shared/levels.js        The CEFR level of any word or word form, and level m
 src/shared/words-list.js    Search, filters and sorting for the My words page
 src/shared/pasted-text.js   Text reader: paragraphs, titles, marks and the list of kept texts
 src/shared/zip.js           Reads the files of a ZIP archive, which is what an EPUB book is
+src/shared/find-text.js     Matching what the learner searches for, whatever the case, quotes, dashes and spaces
 src/shared/epub.js          Opens an EPUB book: its title, its parts in reading order and its table of contents
 src/shared/progress.js      Streak, weekly and daily counts and the review forecast for the progress page
 src/shared/progress-merge.js  Adding up the counts of several computers, and the rows of the Progress tab

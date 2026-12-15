@@ -154,6 +154,13 @@ describe('EPUB books', { skip: skipReason }, () => {
     await page.waitFor(`document.querySelector('#section').textContent === '1. Everything'`);
     assert.deepEqual(await place(), before);
     assert.equal(await page.eval(`document.querySelector('#go-back').hidden`), true);
+
+    await click('#book-text a[data-path]:not([data-note])');
+    await page.waitFor(`document.querySelector('#section').textContent === '2. A long walk' && !document.querySelector('#go-back').hidden`);
+    await page.eval(`(window.scrollBy(0, innerHeight * 2), true)`);
+    await page.waitFor(`document.querySelector('#go-back').hidden`); // it is in the way of a learner who reads on
+    await page.eval(`history.back(), true`);
+    await page.waitFor(`document.querySelector('#section').textContent === '1. Everything'`);
   });
 
   test('the contents show every level and mark the section on screen', async () => {
@@ -245,6 +252,68 @@ describe('EPUB books', { skip: skipReason }, () => {
     await click('#tab-contents');
   });
 
+  test('search finds words and phrases in the whole book, and Enter goes from place to place', async () => {
+    await contents('1. Everything');
+    await page.waitFor(`document.querySelector('#section').textContent === '1. Everything'`);
+    await click('#find-open');
+    assert.equal(await page.eval(`document.activeElement.className`), 'find-box');
+    const find = async (words) => {
+      await page.eval(`(() => { const b = document.querySelector('.find-box'); b.value = ${JSON.stringify(words)}; b.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      await sleep(250);
+      return page.waitFor(`(() => { const t = document.querySelector('.find-status').textContent; return /^Found|is not in/.test(t) && t; })()`);
+    };
+    assert.equal(await find('CONTEXT'), 'Found in 3 places.', 'in the text and in program code');
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.find-list li')].map((li) => li.className || li.textContent.slice(0, 24))`), ['find-chapter', '\u2026They scrutinize every s', 'find-section', "const context = 'code'; ", "const context = 'code'; "]);
+    assert.ok((await marked('lv-find')).every((words) => words === 'context'));
+    await find('resilient');
+    assert.equal(await page.eval(`document.querySelector('.find-go').textContent`), 'Her garden is resilient in dry years.', 'without the brackets of its notes');
+    assert.equal(await find('meticulous'), 'Found in 2 places.');
+    await page.key('Enter');
+    await page.waitFor(`document.querySelector('#section').textContent === '4. Two files' && CSS.highlights.get('lv-find').size === 1`);
+    await page.key('Enter');
+    await page.waitFor(`document.querySelector('#section').textContent === 'The second file'`);
+    assert.equal(await page.eval(`document.querySelector('.find-go[aria-current]').textContent`), 'Her notes are meticulous, and so are her tools.');
+    await shot('book-find');
+    assert.equal(await find('etic'), 'Found in 2 places inside other words.');
+    assert.equal(await find('take the   context'), 'Found in 1 place.', 'a phrase, however the spaces are typed');
+    assert.equal(await find('elephant'), '\u201celephant\u201d is not in this book.');
+    assert.equal(await find('.*'), '\u201c.*\u201d is not in this book.');
+    await click('#go-back');
+    await page.waitFor(`document.querySelector('#section').textContent === '1. Everything'`);
+    await page.eval(`document.querySelector('.find-box').focus(), true`);
+    await page.key('Escape');
+    assert.equal(await page.eval(`document.querySelector('.find-box').value`), '');
+    assert.equal(await page.eval(`CSS.highlights.get('lv-find').size`), 0);
+  });
+
+  test('a bookmark keeps a place, shows next to the text, and leads back to it', async () => {
+    await click('#tab-marks');
+    assert.match(await page.eval(`document.querySelector('#panel-marks').innerText`), /no bookmarks in this book yet/);
+    await contents('2. A long walk');
+    await page.waitFor(`document.querySelector('#section').textContent === '2. A long walk'`);
+    await page.eval(`(document.querySelector('#book-text p:nth-of-type(20)').scrollIntoView(), true)`);
+    await sleep(500);
+    const { id } = await place();
+    const y = await page.eval(`scrollY`);
+    await click('#bookmark');
+    await page.waitFor(`document.querySelector('#bookmark').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.mark-row').length === 1`);
+    assert.equal(await page.eval(`scrollY`), y, 'the text does not move');
+    assert.ok((await page.eval(`document.querySelector('.bookmarked').textContent`)).startsWith(id));
+    assert.match(await page.eval(`document.querySelector('.mark-go').innerText`), /^2\. A long walk\nParagraph \d+ tells a calm story.*\u2026\n\d+%, \w+ \d+, \d{4}$/);
+    await shot('book-bookmarks');
+
+    await contents('1. Everything');
+    await page.waitFor(`document.querySelector('#section').textContent === '1. Everything'`);
+    assert.equal(await page.eval(`document.querySelector('#bookmark').getAttribute('aria-pressed')`), 'false');
+    await page.reload();
+    await bookShown();
+    await page.waitFor(`document.querySelectorAll('.mark-row').length === 1`);
+    await page.eval(`document.querySelector('.mark-go').click(), true`);
+    await page.waitFor(`document.querySelector('#section').textContent === '2. A long walk'`);
+    assert.equal((await place()).id, id);
+    assert.equal(await page.eval(`document.querySelectorAll('.bookmarked').length`), 1);
+  });
+
   test('the library shows how much is read, opens the book at the same place, and removes it', async () => {
     await contents('2. A long walk');
     await page.waitFor(`document.querySelector('#section').textContent === '2. A long walk'`);
@@ -261,6 +330,9 @@ describe('EPUB books', { skip: skipReason }, () => {
     await choose(makeZip(RICH_BOOK), 'rich.epub');
     await bookShown();
     assert.equal((await place()).id, id, 'the same file chosen again goes on at the same place');
+    await page.waitFor(`document.querySelectorAll('.mark-row').length === 1`);
+    const kept = `chrome.storage.local.get(null).then((all) => Object.keys(all).filter((key) => key.startsWith('bookmarks-')).length)`;
+    assert.equal(await page.eval(kept), 1, 'with its bookmarks');
     const files = `new Promise((resolve) => { const open = indexedDB.open('lingolens-books'); open.onsuccess = () => { const keys = open.result.transaction('files').objectStore('files').getAllKeys(); keys.onsuccess = () => { open.result.close(); resolve(keys.result.length); }; }; })`;
     assert.equal(await page.eval(files), 1, 'and its older copy is not left on the computer');
 
@@ -268,6 +340,7 @@ describe('EPUB books', { skip: skipReason }, () => {
     await click('#book-list .danger');
     await page.waitFor(`document.querySelectorAll('#book-list li').length === 0`);
     assert.equal(await page.eval(files), 0);
+    assert.equal(await page.eval(kept), 0);
   });
 
   test('a book kept by an older version opens at the chapter it was at, also from its old address', async () => {

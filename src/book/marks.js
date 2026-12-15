@@ -5,6 +5,7 @@
  *
  * A long chapter holds thousands of words, so the work is done in short steps, the part on screen first.
  */
+import { findAll } from '../shared/find-text.js';
 import { rangeIn } from './chapter.js';
 
 const LEVELS = ['B1', 'B2', 'C1', 'C2'];
@@ -78,6 +79,12 @@ export function createMarks({ store }) {
     },
     /** Marks the chapter again, after a word was saved or a setting changed. */
     refresh: () => draw(0, false),
+    /** Marks what the learner searches for, or nothing without a pattern. */
+    find(pattern) {
+      const mark = new Highlight();
+      if (pattern) for (const block of blocks) for (const { start, end } of findAll(block.text, pattern)) mark.add(new StaticRange(rangeIn(block, start, end)));
+      CSS.highlights.set('lv-find', mark);
+    },
     /** Makes a word stand out for a moment. Its place is counted in the text of the block. */
     flash(block, start, end) {
       const range = rangeIn(block, start, end);
