@@ -125,6 +125,135 @@
    */
   const loadLevels = once(() => Promise.all([import(asset('src/shared/cefr-data.js')), import(asset('src/shared/levels.js'))]));
 
+  /* ---------- the size and the place of the subtitle bar (the same settings on every site) ---------- */
+
+  const TEXT_SIZES = [70, 80, 90, 100, 115, 130, 150, 175];
+  const MARGIN = 8;
+
+  /**
+   * The text size of the bar, and its place on the video. The place is kept as a share of the
+   * player (subtitleLift up from the usual place, subtitleShift right of the centre, or left when
+   * negative), so it fits every player size, and the bar always stays on the video. The learner
+   * moves the bar by dragging its grip (bindGrip), and a double click on the grip puts it back.
+   *   target()                     the element that gets --lv-lift and --lv-shift
+   *   area()                       the player around the video
+   *   bar()                        the bar itself
+   *   settings()                   the current settings; save(next) stores new ones
+   *   liftRoom(height, barHeight)  the highest the bar may be lifted on this site's player
+   *   topGap                       room kept free above the bar while it is dragged
+   *   canMove()                    false while the save form is open
+   *   onMoving(moving)             the bar starts or stops moving
+   *   toast(text, kind)            a short message on the video
+   */
+  function barLook({ target, area, bar, settings, save, liftRoom, topGap = MARGIN, canMove = () => true, onMoving = () => {}, toast }) {
+    let moving = null;
+    const current = (name) => parseFloat(target()?.style.getPropertyValue(name)) || 0;
+
+    function setPosition(lift, shift) {
+      const el = target();
+      if (!el) return;
+      for (const [name, value] of [['--lv-lift', lift], ['--lv-shift', shift]]) {
+        const px = `${Math.round(value)}px`;
+        if (el.style.getPropertyValue(name) !== px) el.style.setProperty(name, px);
+      }
+    }
+
+    /** The saved place in pixels: lifted from the usual place, and moved right (or left when negative) of the centre. */
+    function savedPosition() {
+      const liftShare = Number(settings().subtitleLift) || 0;
+      const shiftShare = Number(settings().subtitleShift) || 0;
+      const player = area();
+      const box = bar();
+      if (!player || !box || (liftShare <= 0 && !shiftShare)) return { lift: 0, shift: 0 };
+      const { clientWidth: width, clientHeight: height } = player;
+      const maxShift = Math.max(0, (width - box.offsetWidth) / 2 - MARGIN);
+      return {
+        lift: Math.max(0, Math.min(liftShare * height, liftRoom(height, box.offsetHeight))),
+        shift: Math.max(-maxShift, Math.min(maxShift, shiftShare * width)),
+      };
+    }
+
+    /** Puts the bar in its saved place, unless the learner is moving it. */
+    function place() {
+      if (moving) return;
+      const { lift, shift } = savedPosition();
+      setPosition(lift, shift);
+    }
+
+    function onDown(event) {
+      const player = area();
+      const box = bar();
+      if (event.button !== 0 || !canMove() || !player || !box) return;
+      event.preventDefault();
+      const around = player.getBoundingClientRect();
+      const rect = box.getBoundingClientRect();
+      const startLift = current('--lv-lift');
+      const startShift = current('--lv-shift');
+      moving = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startLift,
+        startShift,
+        maxLift: startLift + Math.max(0, rect.top - around.top - topGap),
+        minShift: startShift - Math.max(0, rect.left - around.left - MARGIN),
+        maxShift: startShift + Math.max(0, around.right - rect.right - MARGIN),
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+      onMoving(true);
+    }
+
+    function onMove(event) {
+      if (!moving || event.pointerId !== moving.pointerId) return;
+      setPosition(
+        Math.max(0, Math.min(moving.maxLift, moving.startLift + moving.startY - event.clientY)),
+        Math.max(moving.minShift, Math.min(moving.maxShift, moving.startShift + event.clientX - moving.startX))
+      );
+    }
+
+    function onUp(event) {
+      const move = moving;
+      if (!move || event.pointerId !== move.pointerId) return;
+      moving = null;
+      onMoving(false);
+      const lift = current('--lv-lift');
+      const shift = current('--lv-shift');
+      if (Math.abs(lift - move.startLift) < 2 && Math.abs(shift - move.startShift) < 2) return;
+      const player = area();
+      save({
+        ...settings(),
+        subtitleLift: Number((lift / (player?.clientHeight || 1)).toFixed(4)),
+        subtitleShift: Number((shift / (player?.clientWidth || 1)).toFixed(4)),
+      });
+    }
+
+    function reset() {
+      if (!(Number(settings().subtitleLift) > 0) && !Number(settings().subtitleShift)) return;
+      setPosition(0, 0);
+      toast('The subtitles are back in their usual place', 'info');
+      save({ ...settings(), subtitleLift: 0, subtitleShift: 0 });
+    }
+
+    /** Makes the subtitle text one step bigger (+1) or smaller (-1). */
+    function stepTextSize(direction) {
+      const now = Number(settings().subtitleSize) || 100;
+      const size = direction > 0 ? TEXT_SIZES.find((n) => n > now) : [...TEXT_SIZES].reverse().find((n) => n < now);
+      if (!size) return toast(`Subtitle text is already at its ${direction > 0 ? 'largest' : 'smallest'} size`, 'info');
+      toast(`Subtitle text size ${size}%`, 'info');
+      save({ ...settings(), subtitleSize: size });
+    }
+
+    function bindGrip(grip) {
+      grip.addEventListener('pointerdown', onDown);
+      grip.addEventListener('pointermove', onMove);
+      grip.addEventListener('pointerup', onUp);
+      grip.addEventListener('pointercancel', onUp);
+      grip.addEventListener('dblclick', reset);
+    }
+
+    return { place, bindGrip, stepTextSize, isMoving: () => !!moving };
+  }
+
   /** The shared save form: `{ form, textTools, css }`. */
   async function loadSaveForm({ exampleLabel, onClose, onSaved }) {
     const [formModule, storeModule, textTools, css] = await Promise.all([
@@ -253,5 +382,5 @@
     }
   }
 
-  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, loadLevels, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, themeFollower, toaster, nextChunk, translateNearFirst };
+  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, loadLevels, barLook, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, themeFollower, toaster, nextChunk, translateNearFirst };
 })();

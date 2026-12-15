@@ -141,7 +141,6 @@
       translationProblem: '', // shown under the line when translations could not be loaded
       lineTranslations: new Map(), // line text -> translation, for lines without a subtitle file
       autoPausedCue: -1, // the line the video was last paused after, so it is not paused twice
-      moving: null, // while the bar is dragged to another place
     };
     const ui = { host: null, root: null, bar: null, formSlot: null, toast: null, form: null, nativeStyle: null, wrap: null, learnButton: null, learnPanel: null, learnBody: null, practiceButton: null, practiceSlot: null, box: null, grip: null, prev: null, next: null, scriptButton: null, scriptPanel: null, scriptBody: null };
     let shared = null;
@@ -150,7 +149,6 @@
     const toast = Video.toaster(() => ui.toast, 4000);
     const theme = Video.themeFollower({ onChange: () => paintTheme() });
     const paintTheme = () => theme.paint(ui.wrap, ui.learnPanel, ui.scriptPanel);
-    const TEXT_SIZES = [70, 80, 90, 100, 115, 130, 150, 175]; // as on YouTube
     let pauseTimer = 0;
 
     /* ---------- settings and saved words ---------- */
@@ -212,90 +210,27 @@
       }
     }
 
-    /* ---------- the size and the place of the subtitles (the same settings as on YouTube) ---------- */
+    /* ---------- the size and the place of the subtitles (the same settings as on YouTube, see barLook) ---------- */
 
-    const MARGIN = 8;
-
-    /** Where the bar sits, in pixels: lifted from its usual place, and moved right (or left when negative). */
-    function savedPosition() {
-      const liftShare = Number(settings.subtitleLift) || 0;
-      const shiftShare = Number(settings.subtitleShift) || 0;
-      const container = state.container;
-      if (!container || !ui.box || (liftShare <= 0 && !shiftShare)) return { lift: 0, shift: 0 };
-      const { clientWidth: width, clientHeight: height } = container;
-      const maxShift = Math.max(0, (width - ui.box.offsetWidth) / 2 - MARGIN);
-      return {
-        lift: Math.max(0, Math.min(liftShare * height, height * 0.88 - ui.box.offsetHeight - 40)),
-        shift: Math.max(-maxShift, Math.min(maxShift, shiftShare * width)),
-      };
-    }
-
-    function setPosition(lift, shift) {
-      ui.wrap?.style.setProperty('--lv-lift', `${Math.round(lift)}px`);
-      ui.wrap?.style.setProperty('--lv-shift', `${Math.round(shift)}px`);
-    }
+    const look = Video.barLook({
+      target: () => ui.wrap,
+      area: () => state.container,
+      bar: () => ui.box,
+      settings: () => settings,
+      save: saveSettings,
+      liftRoom: (height, barHeight) => height * 0.88 - barHeight - 40,
+      topGap: 38,
+      canMove: () => !state.formOpen,
+      onMoving: (moving) => ui.wrap.classList.toggle('moving', moving),
+      toast: (text, kind) => toast(text, kind),
+    });
+    const stepTextSize = (direction) => look.stepTextSize(direction);
 
     /** The text size and the place from the settings. */
     function applyLook() {
       if (!ui.wrap) return;
       ui.wrap.style.setProperty('--lv-scale', String((Number(settings.subtitleSize) || 100) / 100));
-      if (!state.moving) {
-        const { lift, shift } = savedPosition();
-        setPosition(lift, shift);
-      }
-    }
-
-    function stepTextSize(direction) {
-      const current = Number(settings.subtitleSize) || 100;
-      const size = direction > 0 ? TEXT_SIZES.find((n) => n > current) : [...TEXT_SIZES].reverse().find((n) => n < current);
-      if (!size) return toast(`Subtitle text is already at its ${direction > 0 ? 'largest' : 'smallest'} size`, 'info');
-      toast(`Subtitle text size ${size}%`, 'info');
-      saveSettings({ ...settings, subtitleSize: size });
-    }
-
-    function onGripDown(event) {
-      if (event.button !== 0 || state.formOpen || !state.container) return;
-      event.preventDefault();
-      const around = state.container.getBoundingClientRect();
-      const box = ui.box.getBoundingClientRect();
-      const startLift = parseFloat(ui.wrap.style.getPropertyValue('--lv-lift')) || 0;
-      const startShift = parseFloat(ui.wrap.style.getPropertyValue('--lv-shift')) || 0;
-      state.moving = {
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        startLift,
-        startShift,
-        maxLift: startLift + Math.max(0, box.top - around.top - MARGIN - 30),
-        minShift: startShift - Math.max(0, box.left - around.left - MARGIN),
-        maxShift: startShift + Math.max(0, around.right - box.right - MARGIN),
-      };
-      ui.grip.setPointerCapture(event.pointerId);
-      ui.wrap.classList.add('moving');
-    }
-
-    function onGripMove(event) {
-      const move = state.moving;
-      if (!move || event.pointerId !== move.pointerId) return;
-      setPosition(Math.max(0, Math.min(move.maxLift, move.startLift + move.startY - event.clientY)), Math.max(move.minShift, Math.min(move.maxShift, move.startShift + event.clientX - move.startX)));
-    }
-
-    function onGripUp(event) {
-      const move = state.moving;
-      if (!move || event.pointerId !== move.pointerId) return;
-      state.moving = null;
-      ui.wrap.classList.remove('moving');
-      const lift = parseFloat(ui.wrap.style.getPropertyValue('--lv-lift')) || 0;
-      const shift = parseFloat(ui.wrap.style.getPropertyValue('--lv-shift')) || 0;
-      if (Math.abs(lift - move.startLift) < 2 && Math.abs(shift - move.startShift) < 2) return;
-      // Kept as a share of the player, so the place fits every player size, on YouTube too.
-      saveSettings({ ...settings, subtitleLift: Number((lift / (state.container?.clientHeight || 1)).toFixed(4)), subtitleShift: Number((shift / (state.container?.clientWidth || 1)).toFixed(4)) });
-    }
-
-    function resetPosition() {
-      if (!(Number(settings.subtitleLift) > 0) && !Number(settings.subtitleShift)) return;
-      toast('The subtitles are back in their usual place', 'info');
-      saveSettings({ ...settings, subtitleLift: 0, subtitleShift: 0 });
+      look.place();
     }
 
     /* ---------- moving through the lines, and pausing after each one ---------- */
@@ -646,11 +581,7 @@
       ui.bar.addEventListener('pointerdown', onWordDown);
       ui.bar.addEventListener('pointerover', onWordOver);
       window.addEventListener('pointerup', onWordUp, true);
-      ui.grip.addEventListener('pointerdown', onGripDown);
-      ui.grip.addEventListener('pointermove', onGripMove);
-      ui.grip.addEventListener('pointerup', onGripUp);
-      ui.grip.addEventListener('pointercancel', onGripUp);
-      ui.grip.addEventListener('dblclick', resetPosition);
+      look.bindGrip(ui.grip);
       ui.box.addEventListener('pointerenter', () => {
         if (settings.pauseOnHover && state.video && !state.video.paused) {
           state.video.pause();
@@ -658,7 +589,7 @@
         }
       });
       ui.box.addEventListener('pointerleave', () => {
-        if (state.pausedByHover && !state.formOpen && !state.dragging && !state.moving) {
+        if (state.pausedByHover && !state.formOpen && !state.dragging && !look.isMoving()) {
           state.pausedByHover = false;
           state.video?.play().catch(() => {});
         }

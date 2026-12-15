@@ -73,6 +73,29 @@ describe('YouTube subtitle bar', { skip: skipReason }, () => {
     await page.waitFor(inBar(`root.querySelector('.sf-card').hidden`));
   });
 
+  test('A+ and A- change the text size, and the grip moves the bar and puts it back', async () => {
+    const setting = async (key) => (await popup.eval(`chrome.storage.sync.get('settings')`)).settings[key];
+    await page.eval(inBar(`root.querySelector('.size-btn.big').click()`));
+    await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.subtitleSize === 115)`);
+    await page.eval(inBar(`root.querySelector('.size-btn:not(.big):not(.practise)').click()`));
+    await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.subtitleSize === 100)`);
+
+    // youtube.css (not loaded on this test page) places the bar from these two values on its host.
+    const place = `(() => { const style = document.querySelector('#lv-host').style; return [style.getPropertyValue('--lv-lift'), style.getPropertyValue('--lv-shift')].join(' '); })()`;
+    const grip = await page.eval(inBar(`(() => { const r = root.querySelector('.grip').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
+    await page.drag(grip, [grip[0] + 40, grip[1] - 100]);
+    assert.equal(await page.eval(place), '100px 40px');
+    await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.subtitleLift > 0)`);
+    const lift = await setting('subtitleLift');
+    assert.ok(lift > 0.15 && lift < 0.22, `the place is kept as a share of the player (${lift})`);
+    assert.ok((await setting('subtitleShift')) > 0.03);
+
+    await page.eval(inBar(`root.querySelector('.grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`));
+    await page.waitFor(`${place} === '0px 0px'`);
+    await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.subtitleLift === 0)`);
+    assert.equal(await setting('subtitleShift'), 0);
+  });
+
   test("the panels follow YouTube's own dark theme, and Appearance wins over it", async () => {
     const theme = inBar(`root.querySelector('.wrap').dataset.lvTheme`);
     const card = inBar(`getComputedStyle(root.querySelector('.sf-card')).backgroundColor`);

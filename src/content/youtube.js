@@ -27,7 +27,6 @@
   const TICK_MS = 250;
   const TRANSLATE_CHUNK = 40;
   const SETTING_LABELS = { autoPause: 'Auto pause', dualSubtitles: 'Translated subtitles', blurSubtitles: 'Blurred subtitles' };
-  const TEXT_SIZES = [70, 80, 90, 100, 115, 130, 150, 175];
 
   const state = {
     settings: { ...DEFAULT_SETTINGS },
@@ -73,9 +72,6 @@
     renderedKey: '',
     lastScale: '',
     lastHeight: '',
-    lastLift: '',
-    lastShift: '',
-    moving: null, // start point and limits while the bar is dragged
   };
 
   const ui = {};
@@ -181,16 +177,7 @@
 
   const textSize = () => Number(state.settings.subtitleSize) || 100;
 
-  /** Makes the subtitle text one step bigger (+1) or smaller (-1). */
-  function stepTextSize(direction) {
-    const current = textSize();
-    const size = direction > 0 ? TEXT_SIZES.find((n) => n > current) : [...TEXT_SIZES].reverse().find((n) => n < current);
-    if (!size) return toast(`Subtitle text is already at its ${direction > 0 ? 'largest' : 'smallest'} size`, 'info');
-    const settings = { ...state.settings, subtitleSize: size };
-    applySettings(settings);
-    toast(`Subtitle text size ${size}%`, 'info');
-    saveSettings(settings);
-  }
+  const stepTextSize = (direction) => look.stepTextSize(direction);
 
   async function toggleSetting(key) {
     const settings = { ...state.settings, [key]: !state.settings[key] };
@@ -624,11 +611,7 @@
     ui.practiceBtn.addEventListener('click', () => togglePractice());
     ui.smaller.addEventListener('click', () => stepTextSize(-1));
     ui.bigger.addEventListener('click', () => stepTextSize(1));
-    ui.grip.addEventListener('pointerdown', onGripDown);
-    ui.grip.addEventListener('pointermove', onGripMove);
-    ui.grip.addEventListener('pointerup', onGripUp);
-    ui.grip.addEventListener('pointercancel', onGripUp);
-    ui.grip.addEventListener('dblclick', resetPosition);
+    look.bindGrip(ui.grip);
     ui.prev.addEventListener('click', () => stepLine(-1));
     ui.next.addEventListener('click', () => stepLine(1));
     ui.line.addEventListener('mousedown', onWordDown);
@@ -654,93 +637,28 @@
     state.renderedKey = '';
     state.lastScale = '';
     state.lastHeight = '';
-    state.lastLift = '';
-    state.lastShift = '';
   }
 
-  /* ---------- moving the subtitle bar ----------
-   * The bar can be moved up from its normal place (which already keeps clear of the player
-   * controls) and to the left or right. Both are saved as a share of the player size, so the
-   * position fits every player size, and are always kept small enough for the whole bar to stay on the video. */
+  /* ---------- the size and the place of the subtitle bar (shared with the lecture sites, see barLook) ---------- */
 
-  const MARGIN = 8;
-
-  function setPosition(lift, shift) {
-    const liftValue = `${Math.round(lift)}px`;
-    const shiftValue = `${Math.round(shift)}px`;
-    if (liftValue !== state.lastLift) ui.host.style.setProperty('--lv-lift', (state.lastLift = liftValue));
-    if (shiftValue !== state.lastShift) ui.host.style.setProperty('--lv-shift', (state.lastShift = shiftValue));
-  }
-
-  /** Saved position in pixels: lift up from the usual place, and shift right (or left when negative) from the centre. */
-  function savedPosition() {
-    const liftShare = Number(state.settings.subtitleLift) || 0;
-    const shiftShare = Number(state.settings.subtitleShift) || 0;
-    if (!ui.player || !ui.bar || (liftShare <= 0 && !shiftShare)) return { lift: 0, shift: 0 };
-    const { clientWidth: width, clientHeight: height } = ui.player;
-    const maxShift = Math.max(0, (width - ui.bar.offsetWidth) / 2 - MARGIN);
-    return {
-      lift: Math.max(0, Math.min(liftShare * height, height - ui.bar.offsetHeight - 110)),
-      shift: Math.max(-maxShift, Math.min(maxShift, shiftShare * width)),
-    };
-  }
-
-  function onGripDown(event) {
-    if (event.button !== 0 || state.form) return;
-    event.preventDefault();
-    const player = ui.player.getBoundingClientRect();
-    const bar = ui.bar.getBoundingClientRect();
-    const startLift = parseFloat(state.lastLift) || 0;
-    const startShift = parseFloat(state.lastShift) || 0;
-    state.moving = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startLift,
-      startShift,
-      maxLift: startLift + Math.max(0, bar.top - player.top - MARGIN),
-      minShift: startShift - Math.max(0, bar.left - player.left - MARGIN),
-      maxShift: startShift + Math.max(0, player.right - bar.right - MARGIN),
-    };
-    ui.grip.setPointerCapture(event.pointerId);
-    ui.host.classList.add('lv-moving');
-    hideTip();
-  }
-
-  function onGripMove(event) {
-    const move = state.moving;
-    if (!move || event.pointerId !== move.pointerId) return;
-    setPosition(
-      Math.max(0, Math.min(move.maxLift, move.startLift + move.startY - event.clientY)),
-      Math.max(move.minShift, Math.min(move.maxShift, move.startShift + event.clientX - move.startX))
-    );
-  }
-
-  function onGripUp(event) {
-    const move = state.moving;
-    if (!move || event.pointerId !== move.pointerId) return;
-    state.moving = null;
-    ui.host.classList.remove('lv-moving');
-    const lift = parseFloat(state.lastLift) || 0;
-    const shift = parseFloat(state.lastShift) || 0;
-    if (Math.abs(lift - move.startLift) < 2 && Math.abs(shift - move.startShift) < 2) return;
-    const settings = {
-      ...state.settings,
-      subtitleLift: Number((lift / (ui.player?.clientHeight || 1)).toFixed(4)),
-      subtitleShift: Number((shift / (ui.player?.clientWidth || 1)).toFixed(4)),
-    };
-    applySettings(settings);
-    saveSettings(settings);
-  }
-
-  function resetPosition() {
-    if (!(Number(state.settings.subtitleLift) > 0) && !Number(state.settings.subtitleShift)) return;
-    const settings = { ...state.settings, subtitleLift: 0, subtitleShift: 0 };
-    applySettings(settings);
-    setPosition(0, 0);
-    toast('The subtitles are back in their usual place', 'info');
-    saveSettings(settings);
-  }
+  const look = Video.barLook({
+    target: () => ui.host,
+    area: () => ui.player,
+    bar: () => ui.bar,
+    settings: () => state.settings,
+    save(settings) {
+      applySettings(settings);
+      saveSettings(settings);
+    },
+    // The usual place already keeps clear of the player controls.
+    liftRoom: (height, barHeight) => height - barHeight - 110,
+    canMove: () => !state.form,
+    onMoving(moving) {
+      ui.host.classList.toggle('lv-moving', moving);
+      if (moving) hideTip();
+    },
+    toast: (text, kind) => toast(text, kind),
+  });
 
   function ensureButton(player) {
     const controls = player.querySelector('.ytp-right-controls');
@@ -1238,10 +1156,7 @@
     if (scale !== state.lastScale) ui.host.style.setProperty('--lv-scale', (state.lastScale = scale));
     const height = `${player.clientHeight}px`;
     if (height !== state.lastHeight) ui.host.style.setProperty('--lv-player-h', (state.lastHeight = height));
-    if (!state.moving) {
-      const { lift, shift } = savedPosition();
-      setPosition(lift, shift);
-    }
+    look.place();
 
     maybeAutoCaptions(player);
     if (usingCues()) {

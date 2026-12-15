@@ -169,6 +169,17 @@ export async function launch({ extensionPath = '', width = 1280, height = 800, a
       async hover(x, y) {
         await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
       },
+      /** Presses the left button at one point, moves to the other in a few steps, and lets go. */
+      async drag([x1, y1], [x2, y2], steps = 5) {
+        await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 });
+        await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: x1, y: y1, button: 'left', buttons: 1, clickCount: 1 });
+        for (let i = 1; i <= steps; i++) {
+          const x = x1 + ((x2 - x1) * i) / steps;
+          const y = y1 + ((y2 - y1) * i) / steps;
+          await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'left', buttons: 1 });
+        }
+        await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x2, y: y2, button: 'left', buttons: 0, clickCount: 1 });
+      },
       async close() {
         listeners.delete(onEvent);
         await send('Target.closeTarget', { targetId }).catch(() => {});
