@@ -647,8 +647,11 @@
       if (ui.learnButton) ui.learnButton.hidden = !state.cues.length;
       if (ui.practiceButton) ui.practiceButton.hidden = !state.cues.length;
       if (ui.scriptButton) ui.scriptButton.hidden = !state.cues.length;
-      if (!state.cues.length) toggleScript(false);
-      else renderScript();
+      // Between two lectures there are no lines for a moment: the transcript is hidden, and it opens
+      // again with the new lines if the learner had it open.
+      if (!state.cues.length) showScript(false);
+      else if (scriptWanted) showScript(true);
+      renderScript();
       if (!ui.learnPanel || ui.learnPanel.hidden) return;
       try {
         const { list, suggest } = await loadLearn();
@@ -669,8 +672,14 @@
     let scriptDrawn = null; // what the list was drawn from: the lines, the saved words and the level marks
     let scriptPick = null; // words being picked in the transcript: { row, i, start, end }
     let scriptPicked = false; // the click that ends a pick does not also play the line
+    let scriptWanted = false; // the learner opened the transcript and has not closed it
 
     function toggleScript(open = !!ui.scriptPanel?.hidden) {
+      scriptWanted = open;
+      showScript(open);
+    }
+
+    function showScript(open) {
       if (!ui.scriptPanel || ui.scriptPanel.hidden === !open) return;
       ui.scriptPanel.hidden = !open;
       ui.scriptButton.setAttribute('aria-pressed', String(open));

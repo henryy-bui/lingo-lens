@@ -149,6 +149,30 @@ describe('Lecture subtitle bar controls', { skip: skipReason }, () => {
     await setSettings(popup, { lectureKeys: false });
   });
 
+  test('the transcript stays open when the next lecture starts', async () => {
+    await page.eval(inBar(`root.querySelector('.script-btn').click()`));
+    await page.waitFor(inBar(`!root.querySelector('.script').closest('.learn-panel').hidden && root.querySelectorAll('.script button').length > 2`));
+    // Udemy opens the next lecture without a page reload: the address changes first, and the
+    // lecture's subtitle file arrives a moment later.
+    await page.eval(`history.pushState({}, '', '/course/lecture/2'), true`);
+    await sleep(600);
+    await page.eval(`(() => { const xhr = new XMLHttpRequest(); xhr.open('GET', '/practice-en.vtt?lecture=2'); xhr.send(); return true; })()`);
+    await page.waitFor(inBar(`!root.querySelector('.script-btn').hidden`));
+    await sleep(300);
+    assert.equal(await page.eval(inBar(`root.querySelector('.script-btn').getAttribute('aria-pressed')`)), 'true', 'the panel is still open');
+    assert.ok(await page.eval(inBar(`root.querySelectorAll('.script button').length > 2`)), 'and it lists the lines of the new lecture');
+
+    // Closed by the learner, it stays closed in the lecture after.
+    await page.eval(inBar(`root.querySelector('.script-btn').click()`));
+    await page.eval(`history.pushState({}, '', '/course/lecture/3'), true`);
+    await sleep(600);
+    await page.eval(`(() => { const xhr = new XMLHttpRequest(); xhr.open('GET', '/practice-en.vtt?lecture=3'); xhr.send(); return true; })()`);
+    await page.waitFor(inBar(`!root.querySelector('.script-btn').hidden`));
+    await sleep(300);
+    assert.equal(await page.eval(inBar(`root.querySelector('.script-btn').getAttribute('aria-pressed')`)), 'false');
+    assert.ok(await page.eval(inBar(`root.querySelector('.script').closest('.learn-panel').hidden`)));
+  });
+
   test('no errors were logged', async () => {
     await sleep(200);
     assert.deepEqual(page.errors(), []);
