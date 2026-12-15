@@ -97,7 +97,7 @@ export const wordHandlers = {
     updateBadgeSoon();
     return result;
   },
-  SPEAK: ({ text, lang }) => speakOnline(text, lang),
+  SPEAK: ({ text, lang, whole }) => speakOnline(text, lang, { whole: !!whole }),
 
   TRANSLATE: ({ texts, lang }) => translateTexts(texts, lang),
 };

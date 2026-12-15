@@ -20,12 +20,15 @@ async function ensureOffscreen() {
   await creatingOffscreen;
 }
 
-/** Plays the text with online audio in the chosen accent, for browsers without a voice for it (see src/lib/speech.js). */
-export async function speakOnline(text, lang) {
+/**
+ * Plays the text with online audio in the chosen accent, for browsers without a voice for it (see src/lib/speech.js).
+ * Resolves when it starts, or with whole when it has been read to its end.
+ */
+export async function speakOnline(text, lang, { whole = false } = {}) {
   const urls = speechUrls(text, lang);
   if (!urls.length) return {};
   await ensureOffscreen();
-  const res = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'OFFSCREEN_PLAY', urls }).catch(() => null);
+  const res = await chrome.runtime.sendMessage({ target: 'offscreen', type: 'OFFSCREEN_PLAY', urls, whole }).catch(() => null);
   if (!res?.ok) throw new Error('LingoLens could not play the pronunciation. Please check your internet connection and try again.');
   return {};
 }

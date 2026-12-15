@@ -68,7 +68,7 @@ const SPEAK_PROBLEMS = {
 export function speechProblem(error, { what = 'word', permission = '', microphones = null, brave = false } = {}) {
   if (error === 'no-speech') return `I did not hear anything. Please try again and say the ${what} clearly.`;
   // Brave has the speech recognition object but no service behind it, so a microphone would not help.
-  if (brave) return 'Speaking practice is not available in Brave, because it has no speech recognition. Please use Chrome or Edge for it.';
+  if (brave) return 'Checking what you say is not available in Brave, because it has no speech recognition. Press Record to compare your voice with the original, or use Chrome or Edge.';
   if (error === 'not-allowed' || error === 'service-not-allowed') {
     if (permission === 'denied') return 'The microphone is blocked. In your browser settings, open Privacy and security, Site settings, Microphone, allow it for this page and try again.';
     if (microphones === 0) return SPEAK_PROBLEMS['audio-capture'];

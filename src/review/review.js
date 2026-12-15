@@ -16,6 +16,7 @@ import { explainSpeechError, speak, speechLang } from '../ui/speak.js';
 import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
 import { KNOWN_CHECKS_PER_DAY, buildQueue, queueOptions, describeInterval, isKnown, isLeech, isNew, knownChecks, previewIntervals, todayStr } from '../shared/srs.js';
 import { judgeAttempt, speechProblem } from '../shared/speaking.js';
+import { canRecord, createVoiceRecorder } from '../ui/voice-recorder.js';
 import { latestClip } from '../shared/clip.js';
 import { createClipPlayer } from '../ui/clip-player.js';
 import { createGrammarPanel } from '../ui/grammar-panel.js';
@@ -143,6 +144,7 @@ function remaining() {
 
 function next() {
   stopSpeaking();
+  forgetTake();
   showClip(null);
   session.current = null;
   // Skip words that were deleted from the sheet or marked as known elsewhere during the session.
@@ -184,13 +186,18 @@ function renderCard() {
   $('card-word').textContent = entry.word;
   $('card-word').hidden = asks;
   stopSpeaking();
-  showSpeakResult('', '');
+  // The card is also drawn again when its word changes in the sheet. A recording of the same word stays.
+  if (takeKey !== entry.key) {
+    forgetTake();
+    showSpeakResult('', '');
+  }
   showIpa(asks ? '' : entry.ipa);
   if (!entry.ipa) fillIpa(entry.key);
   $('card-prompt').textContent = PROMPTS[session.kind];
   $('card-prompt').hidden = false;
   $('listen-word').hidden = asks;
   $('speak-word').hidden = asks || !Recognition;
+  $('record-word').hidden = asks || !canRecord();
   renderQuestion(entry);
 
   const meaning = $('card-meaning');
@@ -470,6 +477,7 @@ function practiseSpeaking() {
     showSpeakResult('', '');
     return;
   }
+  forgetTake();
   const rec = new Recognition();
   rec.lang = speechLang();
   rec.interimResults = false;
@@ -513,6 +521,62 @@ function practiseSpeaking() {
   showSpeakResult('listening', `Listening. Say "${entry.word}".`);
 }
 
+/* ---------- recording the word ---------- */
+
+const RECORD_SECONDS = 10;
+let comparison = 0; // a newer comparison, or another card, ends the one that plays
+let takeKey = ''; // the word that is being recorded, or was
+
+const recorder = createVoiceRecorder({
+  maxSeconds: RECORD_SECONDS,
+  onChange() {
+    const recording = recorder.state() === 'recording';
+    $('record-word').classList.toggle('listening', recording);
+    $('record-word').setAttribute('aria-label', recording ? 'Stop recording' : 'Record yourself');
+    if (recording) showSpeakResult('listening', `Recording. Say "${store.byKey.get(session.current)?.word}", then press R or the button to stop.`);
+  },
+  onTake() {
+    $('take').hidden = false;
+    compareTake();
+  },
+  onProblem: (text) => showSpeakResult('problem', text),
+});
+
+function forgetTake() {
+  comparison += 1;
+  takeKey = '';
+  recorder.clear();
+  $('take').hidden = true;
+}
+
+/** Records the learner saying the word. Pressing again stops, and plays the word and then the recording. */
+function recordWord() {
+  if (!session.current || !canRecord()) return;
+  if (['idle', 'playing'].includes(recorder.state())) {
+    stopSpeaking();
+    globalThis.speechSynthesis?.cancel(); // so that the word being read aloud is not recorded
+    forgetTake();
+    showSpeakResult('', '');
+    takeKey = session.current;
+  }
+  recorder.toggle();
+}
+
+async function compareTake({ both = true } = {}) {
+  const entry = session.current && store.byKey.get(session.current);
+  if (!entry || !recorder.hasTake()) return;
+  const mine = ++comparison;
+  recorder.stopPlaying();
+  if (both) {
+    showSpeakResult('listening', 'First the word.');
+    await speak(entry.word, { whole: true }).catch(() => {}); // without a voice, the recording alone still helps
+    if (mine !== comparison) return;
+  }
+  showSpeakResult('listening', 'This is you.');
+  await recorder.play();
+  if (mine === comparison) showSpeakResult('listening', 'Do they sound the same? Play them again, or press R to record once more.');
+}
+
 /** Shows the answer side. `suggested` is the rating a typed answer points to, ready to press. */
 function reveal(suggested = null) {
   if (!session.current || session.revealed) return;
@@ -527,6 +591,7 @@ function reveal(suggested = null) {
     showIpa(entry.ipa);
     $('listen-word').hidden = false;
     $('speak-word').hidden = !Recognition;
+    $('record-word').hidden = !canRecord();
     $('question-play').hidden = true;
   }
   for (const rate of document.querySelectorAll('.rate')) rate.classList.toggle('suggested', rate.dataset.rating === suggested);
@@ -763,6 +828,9 @@ $('listen-word').addEventListener('click', listenToWord);
 $('card-ipa').addEventListener('click', listenToWord);
 $('speak-word').hidden = !Recognition;
 $('speak-word').addEventListener('click', practiseSpeaking);
+$('record-word').addEventListener('click', recordWord);
+$('take-both').addEventListener('click', () => compareTake());
+$('take-mine').addEventListener('click', () => compareTake({ both: false }));
 $('clip-play').addEventListener('click', playClip);
 for (const btn of document.querySelectorAll('.rate')) btn.addEventListener('click', () => rate(btn.dataset.rating));
 
@@ -784,6 +852,8 @@ document.addEventListener('keydown', (event) => {
     listenToWord();
   } else if (key === 's' && session.current && Recognition && !answerHidden()) {
     practiseSpeaking();
+  } else if (key === 'r' && !event.repeat && session.current && !answerHidden()) {
+    recordWord();
   } else if (key === 'c' && session.revealed && session.clip) {
     playClip();
   }

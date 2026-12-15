@@ -1,5 +1,6 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { sleep } from './chrome.mjs';
 import { SAMPLE_WORDS, patchWord, readWords, seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
 import { pickKind } from '../../src/shared/practice.js';
 
@@ -16,7 +17,7 @@ describe('Review page', { skip: skipReason }, () => {
   let session;
 
   before(async () => {
-    session = await startBrowser();
+    session = await startBrowser({ args: ['--use-fake-device-for-media-stream'] }); // a microphone that beeps
     const setup = await session.page('src/review/review.html');
     await setup.waitFor('document.readyState === "complete"');
     await seedWords(setup);
@@ -232,6 +233,48 @@ describe('Review page', { skip: skipReason }, () => {
       await page.waitFor(`document.querySelector('#speak-result').classList.contains('problem')`);
       assert.match(await page.eval(`document.querySelector('#speak-result').textContent`), /^No microphone was found/);
     }
+    assert.deepEqual(page.errors(), []);
+    await page.close();
+  });
+
+  test('a recording plays after the word has been read, and is gone on the next card', async () => {
+    const page = await session.page('src/review/review.html');
+    await session.browser.send('Browser.setPermission', { permission: { name: 'microphone' }, setting: 'granted', origin: `chrome-extension://${session.browser.extId}` });
+    await page.waitFor(`!document.querySelector('#card').hidden`);
+    // A voice that takes a moment, and a note of everything that happens, in order.
+    await page.eval(`(() => {
+      window.events = [];
+      window.SpeechSynthesisUtterance = class extends EventTarget { constructor(text) { super(); this.text = text; } };
+      speechSynthesis.getVoices = () => [{ name: 'Test', lang: 'en-US' }];
+      speechSynthesis.speak = (said) => {
+        said.dispatchEvent(new Event('start'));
+        setTimeout(() => { window.events.push('word read'); said.dispatchEvent(new Event('end')); }, 400);
+      };
+      const { start } = AudioBufferSourceNode.prototype;
+      AudioBufferSourceNode.prototype.start = function (...args) { window.events.push('recording'); return start.apply(this, args); };
+      const { getUserMedia } = navigator.mediaDevices;
+      navigator.mediaDevices.getUserMedia = async (...args) => (window.stream = await getUserMedia.apply(navigator.mediaDevices, args));
+      return true;
+    })()`);
+    const result = `document.querySelector('#speak-result').textContent`;
+    await page.key('r', { code: 'KeyR', text: 'r' });
+    await page.waitFor(`${result}.startsWith('Recording. Say "')`);
+    await sleep(1200);
+    await page.key('r', { code: 'KeyR', text: 'r' });
+    await page.waitFor(`${result} === 'This is you.'`);
+    assert.deepEqual(await page.eval(`window.events`), ['word read', 'recording'], 'the word is read to its end first');
+    assert.equal(await page.eval(`window.stream.getTracks().every((track) => track.readyState === 'ended')`), true, 'the microphone is off again');
+    await page.waitFor(`${result}.startsWith('Do they sound the same?')`);
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/review-recording.png`);
+
+    await page.eval(`document.querySelector('#take-mine').click(), true`);
+    await page.waitFor(`window.events.length === 3 && ${result}.startsWith('Do they')`);
+    assert.equal(await page.eval(`window.events[2]`), 'recording');
+    await page.key(' ', { code: 'Space', text: ' ' });
+    await page.waitFor(`!document.querySelector('#answer').hidden`);
+    assert.equal(await page.eval(`document.querySelector('#take').hidden`), false, 'it stays while the answer is shown');
+    await page.key('1', { code: 'Digit1', text: '1' });
+    await page.waitFor(`document.querySelector('#take').hidden && document.querySelector('#speak-result').hidden`);
     assert.deepEqual(page.errors(), []);
     await page.close();
   });

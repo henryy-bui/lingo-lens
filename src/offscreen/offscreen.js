@@ -5,17 +5,18 @@
 
 const START_TIMEOUT_MS = 8000;
 
-let current = null; // the pieces now playing: { audio, stopped }
+let current = null; // the pieces now playing: { audio, stopped, finish }
 
 function stop() {
   if (!current) return;
   current.stopped = true;
   current.audio.pause();
+  current.finish?.(); // a newer request took over, which is not a failure
   current = null;
 }
 
-/** Plays the links in order. Resolves once the first piece starts, rejects if it cannot. */
-function play(urls) {
+/** Plays the links in order. Resolves once the first piece starts (with whole, once the last one ended), rejects if it cannot. */
+function play(urls, whole) {
   stop();
   const run = { audio: new Audio(), stopped: false };
   current = run;
@@ -33,6 +34,7 @@ function play(urls) {
       if (run.stopped) return;
       if (index >= urls.length) {
         if (current === run) current = null;
+        resolve();
         return;
       }
       run.audio.src = urls[index++];
@@ -53,7 +55,8 @@ function play(urls) {
       if (started) return;
       started = true;
       clearTimeout(timer);
-      resolve();
+      if (whole) run.finish = resolve;
+      else resolve();
     });
     run.audio.addEventListener('ended', next);
     run.audio.addEventListener('error', failed);
@@ -63,7 +66,7 @@ function play(urls) {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.target !== 'offscreen' || message.type !== 'OFFSCREEN_PLAY') return false;
-  play(message.urls || []).then(
+  play(message.urls || [], !!message.whole).then(
     () => sendResponse({ ok: true }),
     (err) => sendResponse({ ok: false, error: err.message })
   );

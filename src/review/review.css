@@ -141,6 +141,9 @@ main { gap: 14px; max-width: 680px; padding-bottom: 40px; }
 .speak-result.wrong, .speak-result.problem { background: var(--lv-bad-soft); }
 .speak-result.listening { background: var(--lv-accent-soft); }
 
+/* Your own recording next to the original */
+.take { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+
 /* Cards that ask for the word */
 .card-style { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13.5px; }
 .card-style select { padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--lv-surface); color: var(--text); font: inherit; }
