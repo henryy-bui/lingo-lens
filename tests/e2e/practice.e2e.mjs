@@ -20,7 +20,7 @@ describe('Practising the lines of a video', { skip: skipReason }, () => {
 
   before(async () => {
     server = await startServer();
-    session = await startBrowser();
+    session = await startBrowser({ args: ['--use-fake-device-for-media-stream'] }); // a microphone that beeps
     popup = await session.page('src/popup/popup.html');
     await popup.waitFor(`document.readyState === 'complete'`);
     await seedWords(popup);
@@ -104,10 +104,6 @@ describe('Practising the lines of a video', { skip: skipReason }, () => {
 
   test('shadowing shows the line to say aloud', async () => {
     const hasRecognition = await page.eval(`!!(window.SpeechRecognition || window.webkitSpeechRecognition)`);
-    if (!hasRecognition) {
-      assert.equal(await page.eval(panel(`lp.querySelector('[data-mode="shadowing"]').disabled`)), true);
-      return;
-    }
     await page.eval(panel(`lp.querySelector('[data-mode="shadowing"]').click()`));
     await page.waitFor(panel(`!lp.querySelector('.lp-line').closest('[hidden]')`));
     assert.equal(await page.eval(panel(`lp.querySelector('.lp-line').textContent`)), 'Today we practise a well-known method.');
@@ -117,8 +113,41 @@ describe('Practising the lines of a video', { skip: skipReason }, () => {
     await page.eval(panel(`[...lp.querySelectorAll('.lp-link')].find((b) => b.textContent === 'Show the line').click()`));
 
     await session.browser.send('Browser.setPermission', { permission: { name: 'microphone' }, setting: 'denied', origin: server.origin });
-    await page.eval(panel(`[...lp.querySelectorAll('.lp-btn')].find((b) => b.textContent === 'Say the line').click()`));
-    await page.waitFor(panel(`/^The microphone is blocked/.test(lp.querySelector('.lp-problem')?.textContent || '')`));
+    for (const label of hasRecognition ? ['Say the line', 'Record'] : ['Record']) {
+      await page.eval(panel(`[...lp.querySelectorAll('.lp-btn')].find((b) => b.textContent === '${label}').click()`));
+      await page.waitFor(panel(`/^The microphone is blocked/.test(lp.querySelector('.lp-problem')?.textContent || '')`));
+      await page.eval(panel(`lp.querySelector('[data-mode="dictation"]').click()`));
+      await page.eval(panel(`lp.querySelector('[data-mode="shadowing"]').click()`));
+      assert.equal(await page.eval(panel(`lp.querySelector('.lp-problem').hidden`)), true);
+    }
+  });
+
+  test('a recording plays after the line, and is gone on the next line', async () => {
+    await session.browser.send('Browser.setPermission', { permission: { name: 'microphone' }, setting: 'granted', origin: server.origin });
+    const note = panel(`lp.querySelector('.lp-links [role="status"]').textContent`);
+    const links = panel(`!lp.querySelector('.lp-links [role="status"]').closest('[hidden]')`);
+    const press = async (label) => {
+      const [x, y] = await page.eval(panel(`(() => { const r = [...lp.querySelectorAll('button')].find((b) => b.textContent.startsWith('${label}') && b.offsetParent).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
+      await page.click(x, y);
+    };
+    await press('Record');
+    await page.waitFor(panel(`[...lp.querySelectorAll('.lp-btn')].some((b) => b.textContent === 'Recording, press to stop')`));
+    await sleep(1500);
+    await press('Recording');
+    await page.waitFor(`${note} === 'First the line.'`);
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/shadowing-recording.png`);
+    assert.equal(await page.eval(video(`video.paused`)), false, 'the line plays first');
+    await page.waitFor(`${note} === 'This is you.'`, 8000);
+    assert.equal(await page.eval(video(`video.paused`)), true, 'the video stopped before the recording');
+    await page.waitFor(`${note} === ''`, 8000);
+
+    await press('Only mine');
+    await page.waitFor(`${note} === 'This is you.'`);
+    assert.equal(await page.eval(video(`video.paused`)), true);
+    await page.waitFor(`${note} === ''`, 8000);
+    assert.equal(await page.eval(links), true);
+    await page.eval(panel(`lp.querySelector('[aria-label="Previous line"]').click()`));
+    await page.waitFor(`!${links}`);
     await page.eval(panel(`lp.querySelector('[data-mode="dictation"]').click()`));
   });
 

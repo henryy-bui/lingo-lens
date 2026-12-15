@@ -4,7 +4,8 @@
  *   Dictation  the line plays with the subtitles hidden, the learner types what they heard and
  *              sees each word marked as right, close, wrong or missed.
  *   Shadowing  the line plays, the learner says it aloud, and the browser's speech recognition
- *              shows which words came through clearly.
+ *              shows which words came through clearly. They can also record themselves, and hear
+ *              the line and then their own voice.
  *
  * Shared by YouTube and Udemy, which load it on demand and put `el` in their own shadow root,
  * with PRACTICE_CSS. The panel plays each line itself and pauses the video at its end. The host
@@ -14,6 +15,7 @@ import { h, icon, send } from './dom.js';
 import { VERDICT_TEXT, addToSession, bestAttempt, compareLine, firstLetters, hasWords, nextPracticeIndex, verdictFor } from '../shared/line-practice.js';
 import { speechProblem } from '../shared/speaking.js';
 import { explainSpeechError, speechLang } from './speak.js';
+import { canRecord, createVoiceRecorder } from './voice-recorder.js';
 
 export const PRACTICE_CSS = `
 .lp {
@@ -85,12 +87,14 @@ const ICONS = {
   prev: 'M15 6l-6 6 6 6',
   next: 'M9 6l6 6-6 6',
   play: 'M8 5v14l11-7z',
+  record: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
 };
 
 const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
 
 const SLOW_RATE = 0.75;
+const RECORD_SECONDS = 30;
 const LEAD_IN = 0.05; // start a moment early, so the first sound is not cut
 const STORE_KEY = 'linePractice';
 
@@ -105,6 +109,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
  * lines are [{ start, end, text }] in seconds, one per sentence.
  */
 export function createLinePractice({ getVideo, onClose, seek = (video, seconds) => (video.currentTime = seconds) }) {
+  const canSpeak = !!Recognition || canRecord();
   let counted = new Set(); // lines already counted for the streak and the daily goal
   const s = {
     open: false,
@@ -120,6 +125,7 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
     checkedValue: null,
     problem: '',
     listening: null, // the speech recognition while it listens
+    takeNote: '', // what plays now, while the recording is compared with the line
     watch: 0, // animation frame that pauses the video at the end of the line
     session: null,
   };
@@ -127,7 +133,7 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
   chrome.storage.local.get(STORE_KEY).then(
     (saved) => {
       const value = saved?.[STORE_KEY] || {};
-      if (value.mode === 'shadowing' && Recognition) s.mode = 'shadowing';
+      if (value.mode === 'shadowing' && canSpeak) s.mode = 'shadowing';
       s.slow = !!value.slow;
       s.hideLine = !!value.hideLine;
       if (s.open) render();
@@ -141,9 +147,9 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
   const tab = (mode, label, title) => h('button', { class: 'lp-tab', type: 'button', 'data-mode': mode, title, onclick: () => setMode(mode) }, label);
   const tabs = {
     dictation: tab('dictation', 'Dictation', 'Type what you hear'),
-    shadowing: tab('shadowing', 'Shadowing', Recognition ? 'Say the line after the video' : 'Your browser has no speech recognition, so shadowing is not available here.'),
+    shadowing: tab('shadowing', 'Shadowing', canSpeak ? 'Say the line after the video' : 'Your browser has no speech recognition and cannot record here, so shadowing is not available.'),
   };
-  if (!Recognition) tabs.shadowing.disabled = true;
+  if (!canSpeak) tabs.shadowing.disabled = true;
   const where = h('span', { class: 'lp-where' });
   const prevBtn = h('button', { class: 'lp-icon', type: 'button', title: 'Previous line (A)', 'aria-label': 'Previous line', onclick: () => step(-1) }, icon(ICONS.prev));
   const nextBtn = h('button', { class: 'lp-icon', type: 'button', title: 'Next line (D)', 'aria-label': 'Next line', onclick: () => step(1) }, icon(ICONS.next));
@@ -165,9 +171,16 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
   // Shadowing
   const lineText = h('p', { class: 'lp-line' });
   const micBtn = h('button', { class: 'lp-btn primary', type: 'button', title: 'Say the line (M)', onclick: () => toggleListening() }, icon(ICONS.mic, 14), h('span', null, 'Say the line'));
+  micBtn.hidden = !Recognition;
+  const recordBtn = h('button', { class: 'lp-btn', type: 'button', title: 'Record yourself and compare with the line (R)', onclick: () => toggleRecording() }, icon(ICONS.record, 14), h('span', null, 'Record'));
+  recordBtn.hidden = !canRecord();
+  const bothBtn = h('button', { class: 'lp-link', type: 'button', onclick: () => compareTake() }, 'Play both');
+  const mineBtn = h('button', { class: 'lp-link', type: 'button', onclick: () => compareTake({ both: false }) }, 'Only mine');
+  const takeText = h('span', { class: 'lp-note', style: 'margin: 0', role: 'status' });
+  const takeRow = h('div', { class: 'lp-links' }, bothBtn, mineBtn, takeText);
   const hideBtn = h('button', { class: 'lp-link', type: 'button', onclick: () => ((s.hideLine = !s.hideLine), remember(), render()) });
-  const shadowNote = h('p', { class: 'lp-note' }, 'Listen to the line, then press Say the line and repeat it in the same rhythm. The first time, your browser asks to use the microphone on this site.');
-  const shadowing = h('div', null, lineText, h('div', { class: 'lp-row' }, micBtn, h('span', { class: 'lp-spacer' }), hideBtn), shadowNote);
+  const shadowNote = h('p', { class: 'lp-note' }, 'Listen to the line, then press Say the line and repeat it in the same rhythm, or press Record to hear yourself after the line. The first time, your browser asks to use the microphone on this site.');
+  const shadowing = h('div', null, lineText, h('div', { class: 'lp-row' }, micBtn, recordBtn, h('span', { class: 'lp-spacer' }), hideBtn), takeRow, shadowNote);
 
   // Result
   const verdict = h('p', { class: 'lp-verdict' });
@@ -230,13 +243,18 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
     hideBtn.textContent = s.hideLine ? 'Show the line' : 'Hide the line';
     micBtn.classList.toggle('listening', !!s.listening);
     micBtn.lastChild.textContent = s.listening ? 'Listening, press to stop' : 'Say the line';
-    shadowNote.hidden = !!s.result;
+    const recording = recorder.state() === 'recording';
+    recordBtn.classList.toggle('listening', recording);
+    recordBtn.lastChild.textContent = recording ? 'Recording, press to stop' : 'Record';
+    takeRow.hidden = !recorder.hasTake();
+    takeText.textContent = s.takeNote;
+    shadowNote.hidden = !!s.result || recorder.hasTake();
 
     problem.textContent = s.problem;
     problem.hidden = !s.problem;
     renderResult();
 
-    keys.textContent = dict ? 'Enter checks, the up arrow plays the line again, Esc closes.' : 'M speaks, S plays the line again, A and D move between lines, Esc closes.';
+    keys.textContent = dict ? 'Enter checks, the up arrow plays the line again, Esc closes.' : 'M speaks, R records, S plays the line again, A and D move between lines, Esc closes.';
     sessionText.textContent = s.session?.lines ? `This session: ${plural(s.session.lines, 'line')}, ${percent(s.session.average)} on average` : '';
   }
 
@@ -272,12 +290,13 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
     s.watch = 0;
   }
 
-  /** Plays the current line from its start and pauses the video at its end. */
-  function replay() {
+  /** Plays the current line from its start and pauses the video at its end. onEnd runs when it got there. */
+  function replay(onEnd) {
     const video = getVideo();
     const current = line();
     if (!video || !current) return;
     stopListening();
+    stopComparing();
     stopWatch();
     video.playbackRate = s.slow ? Math.min(s.rate, SLOW_RATE) : s.rate;
     seek(video, Math.max(0, current.start - LEAD_IN));
@@ -289,6 +308,7 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
       // The learner moved the video somewhere else: stop following, but leave it playing.
       if (t < start - 1.5 || t > end + 1.5) {
         stopWatch();
+        s.takeNote = '';
         render();
         return;
       }
@@ -296,6 +316,7 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
         video.pause();
         stopWatch();
         render();
+        onEnd?.();
         return;
       }
       s.watch = requestAnimationFrame(follow);
@@ -313,6 +334,8 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
   /* ---------- moving between lines ---------- */
 
   function resetLine() {
+    recorder.clear();
+    s.takeNote = '';
     stopListening();
     s.result = null;
     s.checkedValue = null;
@@ -341,7 +364,7 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
   }
 
   function setMode(mode) {
-    if (mode === s.mode || (mode === 'shadowing' && !Recognition)) return;
+    if (mode === s.mode || (mode === 'shadowing' && !canSpeak)) return;
     s.mode = mode;
     remember();
     resetLine();
@@ -354,7 +377,7 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
     setTimeout(() => {
       if (!s.open) return;
       if (s.mode === 'dictation') input.focus({ preventScroll: true });
-      else micBtn.focus({ preventScroll: true });
+      else (Recognition ? micBtn : recordBtn).focus({ preventScroll: true });
     }, 0);
   }
 
@@ -417,6 +440,7 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
     const video = getVideo();
     if (video && !video.paused) video.pause();
     stopWatch();
+    recorder.clear();
     const rec = new Recognition();
     rec.lang = speechLang();
     rec.interimResults = false;
@@ -458,6 +482,62 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
     render();
   }
 
+  /* ---------- recording ---------- */
+
+  const recorder = createVoiceRecorder({
+    maxSeconds: RECORD_SECONDS,
+    onChange: () => render(),
+    onTake: () => compareTake(),
+    onProblem(text) {
+      s.problem = text;
+      render();
+    },
+  });
+
+  function stopComparing() {
+    recorder.stopPlaying();
+    s.takeNote = '';
+  }
+
+  /** Records the learner saying the line. Pressing again stops, and plays the line and then the recording. */
+  function toggleRecording() {
+    if (!canRecord() || !line() || s.mode !== 'shadowing') return;
+    if (['idle', 'playing'].includes(recorder.state())) {
+      const video = getVideo();
+      if (video && !video.paused) video.pause();
+      stopWatch();
+      stopListening();
+      stopComparing();
+      s.result = null;
+      s.problem = '';
+    }
+    recorder.toggle();
+  }
+
+  async function playTake() {
+    s.takeNote = 'This is you.';
+    const playing = recorder.play();
+    render();
+    await playing;
+    if (recorder.state() !== 'idle' || s.watch) return; // something else was started
+    s.takeNote = '';
+    render();
+  }
+
+  /** Plays the line of the video and then the recording, or only the recording. */
+  function compareTake({ both = true } = {}) {
+    if (!recorder.hasTake()) return;
+    if (!both) {
+      getVideo()?.pause();
+      stopWatch();
+      playTake();
+      return;
+    }
+    replay(playTake);
+    s.takeNote = 'First the line.';
+    render();
+  }
+
   /* ---------- keys ---------- */
 
   function handleKey(event) {
@@ -479,7 +559,8 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
       return;
     }
     if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return;
-    const action = { a: () => step(-1), s: replay, d: () => step(1), m: toggleListening, p: close }[String(event.key).toLowerCase()];
+    if (event.repeat && String(event.key).toLowerCase() === 'r') return; // holding the key is one press
+    const action = { a: () => step(-1), s: () => replay(), d: () => step(1), m: toggleListening, r: toggleRecording, p: close }[String(event.key).toLowerCase()];
     if (!action) return;
     event.preventDefault();
     action();
@@ -505,6 +586,7 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
   function close() {
     if (!s.open) return;
     stopListening();
+    recorder.clear();
     stopWatch();
     const video = getVideo();
     if (video) {
