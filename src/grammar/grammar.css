@@ -4,11 +4,11 @@
 
 /* ---------- overview ---------- */
 
-#overview { display: flex; flex-direction: column; gap: 14px; }
+#overview, #levels { display: flex; flex-direction: column; gap: 14px; }
 .intro h2 { margin: 0 0 6px; }
 .intro p { margin: 0 0 8px; }
 .intro .summary { margin: 0; font-weight: 600; }
-.level h3 { margin: 6px 0 8px; font-size: 16px; }
+.level h3 { margin: 0 0 8px; font-size: 16px; }
 .level h3 .muted { font-weight: 500; }
 .level.found { padding: 14px; border: 1px solid var(--lv-accent-line); border-radius: 14px; background: var(--lv-accent-soft-2); }
 .level.found h3 { margin-top: 0; }
@@ -56,7 +56,7 @@
 .write-mistakes del { color: var(--lv-bad-text); }
 .write-mistakes ins { color: var(--lv-good-ink); font-weight: 600; text-decoration: none; }
 .write-mistakes .why { display: block; color: var(--muted); font-size: 14px; }
-.level.suggested { padding: 14px; border: 1px solid var(--lv-warn-soft); border-radius: 14px; background: var(--lv-surface); }
+.level.suggested { padding: 14px; border: 1px solid var(--lv-warn-line-2); border-radius: 14px; background: var(--lv-warn-soft-2); }
 .level.suggested h3 { margin-top: 0; }
 .point-card-reason { color: var(--lv-warn-text); font-size: 13px; font-weight: 600; }
 
