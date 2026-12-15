@@ -177,7 +177,10 @@ main { gap: 14px; max-width: 680px; padding-bottom: 40px; }
 .goal-line { margin: 0 0 16px; color: var(--text); font-weight: 600; }
 .held-line { margin: 0 0 12px; color: var(--muted); }
 
-.keys { margin: 0; text-align: center; }
+/* The keyboard shortcuts under a card: each key with what it does. */
+.keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 0; }
+.keys > span { white-space: nowrap; }
+.keys + p { margin: -4px 0 0; }
 
 @media (max-width: 520px) {
   .panel { padding: 20px 16px; }
