@@ -35,7 +35,12 @@ test('the parts of an EPUB are read: entities, paths, the package file and a pag
     author: 'Ada Reader',
     chapters: ['OEBPS/cover.xhtml', 'OEBPS/text/ch 1.xhtml', 'OEBPS/text/ch2.xhtml'],
     contents: ['OEBPS/nav.xhtml'],
+    cover: '',
   });
+  const cover = (meta, item) => parseOpf(`<package><metadata>${meta}</metadata><manifest><item id="page" href="cover.xhtml" media-type="application/xhtml+xml"/>${item}</manifest></package>`, 'OEBPS/content.opf').cover;
+  assert.equal(cover('', '<item id="x" properties="cover-image" href="img/c.png" media-type="image/png"/>'), 'OEBPS/img/c.png', 'as EPUB 3 names it');
+  assert.equal(cover('<meta content="pic" name="cover"/>', '<item id="pic" href="c.jpg" media-type="image/jpeg"/>'), 'OEBPS/c.jpg', 'as EPUB 2 names it');
+  assert.equal(cover('<meta name="cover" content="page"/>', ''), '', 'a page is not a picture');
   const entry = (label, path, id = '', depth = 0) => ({ label, path, id, depth });
   assert.deepEqual(
     parseContents(BOOK['OEBPS/nav.xhtml'], 'OEBPS/nav.xhtml'),

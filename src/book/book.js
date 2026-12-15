@@ -30,6 +30,7 @@ import { safeSheet } from './book-style.js';
 import { buildChapter, parsePage, rangeIn, stylesOf, withoutNoteBrackets } from './chapter.js';
 import { createMarks } from './marks.js';
 import { createBookmarks } from './bookmarks.js';
+import { createKeys } from './keys.js';
 import { createSearch } from './search-panel.js';
 
 const $ = (id) => document.getElementById(id);
@@ -603,11 +604,12 @@ function markFound() {
   marks.find($('sidebar').hidden || $('panel-find').hidden ? null : search.pattern());
 }
 $('find-open').append(icon('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4.5 4.5'));
-$('find-open').addEventListener('click', () => {
+function openSearch() {
   showSidebar(true);
   openTab('find');
   search.focus();
-});
+}
+$('find-open').addEventListener('click', openSearch);
 
 const bookmarks = createBookmarks({
   id: bookId,
@@ -675,6 +677,36 @@ document.addEventListener('keydown', (event) => {
     showMenu(false);
     $('view-toggle').focus();
   }
+});
+
+/* ---------- keyboard shortcuts ---------- */
+
+/** Opens a tab of the sidebar, or closes the sidebar when that tab is open already. */
+function toggleTab(name) {
+  const isOpen = !$('sidebar').hidden && !$(`panel-${name}`).hidden;
+  openTab(name);
+  showSidebar(!isOpen);
+}
+/** The same as the arrows in the bar, with a way back for a key that was pressed by accident in the middle of a part. */
+const step = (by) => go(now.part + by, {}, { link: scrollY > innerHeight / 2 && readOfPart() < 1 });
+const keys = createKeys({
+  dialog: $('keys'),
+  busy: () => !now || form.isOpen(),
+  actions: {
+    next: () => step(1),
+    previous: () => step(-1),
+    save: () => picker.openSelection() || toast('Select a word or some text first, and then press S to save or translate it.'),
+    bookmark: () => $('bookmark').click(),
+    find: openSearch,
+    contents: () => toggleTab('contents'),
+    words: () => toggleTab('learn'),
+    larger: () => $('larger').click(),
+    smaller: () => $('smaller').click(),
+  },
+});
+$('keys-open').addEventListener('click', () => {
+  showMenu(false);
+  keys.help();
 });
 
 /* ---------- start ---------- */

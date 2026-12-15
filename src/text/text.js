@@ -22,7 +22,8 @@ import { suggestFrom, wordsToLearn } from '../shared/suggest.js';
 import { buildVocabIndex, extractSentence, findKnownTerms, textFragmentUrl } from '../shared/text-tools.js';
 import { EpubError } from '../shared/epub.js';
 import { ZipError } from '../shared/zip.js';
-import { addBook, listBooks, removeBook } from '../book/books.js';
+import { addBook, listBookmarks, listBooks, removeBook } from '../book/books.js';
+import { coverOf } from '../book/covers.js';
 import { MAX_TEXT_CHARS, addText, cleanText, makeText, markParts, paragraphsOf, removeText, sourceOf } from '../shared/pasted-text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -32,7 +33,7 @@ const STORE_KEY = 'pastedTexts';
 
 const store = createVocabStore();
 let texts = []; // the texts kept on this computer, the newest first
-let books = []; // the EPUB books kept on this computer, the newest first
+let books = []; // the EPUB books kept on this computer, the one read last first
 let reading = null; // the text on screen: { item, paragraphs }
 let phraseIndex = new Map();
 let toastTimer = 0;
@@ -53,22 +54,37 @@ const saveTexts = () => chrome.storage.local.set({ [STORE_KEY]: texts });
 
 /* ---------- the library ---------- */
 
-function renderLibrary() {
-  $('book-list').replaceChildren(
-    ...books.map((book) =>
-      h(
-        'li',
-        { class: 'recent-item' },
-        h(
-          'a',
-          { class: 'recent-open', href: bookPage(book.id) },
-          h('strong', null, book.title),
-          h('span', null, [book.author, book.progress >= 0.005 ? `${Math.round(book.progress * 100)}% read` : book.chapter ? 'started' : 'not started yet'].filter(Boolean).join(', '))
-        ),
-        h('button', { class: 'btn small danger', type: 'button', 'aria-label': `Remove ${book.title}`, onclick: () => removeBookItem(book) }, 'Remove')
-      )
-    )
+const covers = new Map(); // book id -> promise of the address of its cover, or of '' without one
+
+function coverBox(book) {
+  const box = h('span', { class: 'cover' }, h('span', { class: 'no-cover', 'aria-hidden': 'true' }, book.title));
+  if (!covers.has(book.id)) covers.set(book.id, Promise.all(covers.values()).then(() => coverOf(book.id)).then((blob) => (blob ? URL.createObjectURL(blob) : ''), () => '')); // one after another
+  covers.get(book.id).then((src) => src && box.replaceChildren(h('img', { src, alt: '' })));
+  return box;
+}
+
+function bookCard(book) {
+  const progress = book.progress || 0;
+  const read = progress >= 0.995 ? 'Finished' : progress >= 0.005 ? `${Math.round(progress * 100)}% read` : book.chapter || book.place?.part > 0 ? 'Started' : 'Not started yet';
+  return h(
+    'li',
+    { class: 'book' },
+    h(
+      'a',
+      { class: 'book-open', href: bookPage(book.id), title: book.title },
+      coverBox(book),
+      h('span', { class: 'book-name' }, book.title),
+      book.author ? h('span', { class: 'book-author' }, book.author) : null
+    ),
+    h('div', { class: 'book-progress', 'aria-hidden': 'true' }, h('div', { style: `width: ${Math.round(progress * 100)}%` })),
+    h('div', { class: 'book-foot' }, h('span', null, read), h('button', { class: 'link danger', type: 'button', 'aria-label': `Remove ${book.title}`, onclick: () => removeBookItem(book) }, 'Remove'))
   );
+}
+
+function renderLibrary() {
+  $('book-list').replaceChildren(...books.map(bookCard));
+  $('book-title').textContent = books.length ? 'Your books' : 'Read an EPUB book';
+  $('book-intro').hidden = books.length > 0;
   $('recent').hidden = texts.length === 0;
   $('recent-list').replaceChildren(
     ...texts.map((item) =>
@@ -90,7 +106,11 @@ async function removeItem(item) {
 }
 
 async function removeBookItem(book) {
+  const marks = (await listBookmarks(book.id)).length;
+  if (marks && !confirm(`Remove "${book.title}"? Its ${marks === 1 ? 'bookmark is' : `${marks} bookmarks are`} removed too.`)) return;
   await removeBook(book.id);
+  covers.get(book.id)?.then((src) => src && URL.revokeObjectURL(src));
+  covers.delete(book.id);
   books = await listBooks();
   renderLibrary();
   toast(`Removed "${book.title}" from this computer. The words you saved from it stay in your sheet.`);
@@ -269,5 +289,6 @@ store.onChange(() => reading && !form.isOpen() && renderText());
 Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), store.ready]).then(([saved, kept]) => {
   texts = Array.isArray(saved[STORE_KEY]) ? saved[STORE_KEY] : [];
   books = kept;
+  if (books.length) $('library-view').prepend($('books')); // a learner with books comes here to go on reading
   route();
 });

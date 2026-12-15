@@ -96,5 +96,15 @@ export function createWordPicker({ root, bubble, form, ignore, skip = null, tidy
     hide();
   });
 
-  return { openWord, hide };
+  return {
+    openWord,
+    hide,
+    /** Opens the form for the selected text, as the round button does. False when nothing is selected. */
+    openSelection() {
+      const selection = window.getSelection();
+      const item = selection && !selection.isCollapsed && selection.rangeCount ? read(selection.getRangeAt(0)) : null;
+      if (item) open(item);
+      return !!item;
+    },
+  };
 }

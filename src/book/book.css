@@ -118,6 +118,9 @@ button { color: inherit; font: inherit; }
 #size-now { min-width: 52px; text-align: center; }
 .choices button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
 
+.menu-link { margin-top: 14px; padding: 0; border: 0; background: none; color: var(--link); font-weight: 600; cursor: pointer; }
+.menu-link:hover { text-decoration: underline; }
+
 /* ---------- the sidebar ---------- */
 
 .sidebar { position: fixed; top: var(--bar-h); bottom: 0; left: 0; z-index: 15; display: flex; flex-direction: column; width: min(var(--side-w), 88vw); border-right: 1px solid var(--line); background: var(--panel); }
@@ -240,6 +243,15 @@ button { color: inherit; font: inherit; }
 .tip-ipa, .tip-meta { color: #d1d5db; font-size: 12px; }
 .tip-type { color: #c7d2fe; font-size: 12px; font-style: italic; }
 .form-layer .sf-card { position: fixed; z-index: 30; max-height: calc(100vh - 80px); overflow: auto; }
+.keys { width: min(460px, calc(100vw - 32px)); padding: 20px 24px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel); color: var(--text); }
+.keys::backdrop { background: rgba(15, 23, 42, 0.45); }
+.keys h2 { margin: 0 0 12px; font-size: 18px; }
+.keys dl { margin: 0 0 16px; }
+.keys dl div { display: flex; align-items: center; gap: 14px; padding: 5px 0; }
+.keys dt { display: flex; flex: 0 0 96px; gap: 6px; }
+.keys dd { margin: 0; }
+.keys kbd { min-width: 26px; padding: 2px 7px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--soft); font: 600 13px/1.5 Aptos, "Segoe UI", Roboto, sans-serif; text-align: center; white-space: nowrap; }
+.keys-close { padding: 8px 18px; border: 0; border-radius: 8px; background: var(--accent); color: #ffffff; font-weight: 600; cursor: pointer; }
 .toast { position: fixed; bottom: 24px; left: 50%; z-index: 40; max-width: min(560px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 10px; background: #111827; color: #ffffff; transform: translateX(-50%); }
 .toast.problem { background: #7f1d1d; }
 

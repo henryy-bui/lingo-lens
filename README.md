@@ -177,7 +177,17 @@ Choose **Open an EPUB book** to read an e-book in the EPUB format from your comp
 
 The button at the left of the bar opens **Contents**, with every chapter and section of the book and the one on screen highlighted, and **Words** with the harder words of the whole chapter that you have not saved yet. **Show** goes to a word in the text, and pressing it again goes to the next place where it is used. The bar also shows how much of the book you have read and about how long the rest of the chapter takes. A note number opens its note in a small box, and after you follow a link in the text, **Back to where you were** returns to your place. Choose the magnifying glass to find a word or a phrase in the whole book: the places are listed under their chapter and section, and Enter goes from one to the next. The bookmark button keeps the place you are reading, and **Bookmarks** lists these places and leads back to them. Choose **Aa** to change the text size, the font, the space between the lines, the page width and the colours (light, sepia or dark). The book opens again at the paragraph where you stopped.
 
-Your newest six books are kept on this computer only, as a copy of the file in the browser's storage for LingoLens, and nothing is uploaded. A book can be up to 200 MB. Scripts in a book never run, and nothing in a book is loaded from the internet. Video, sound and the fonts of the book are left out. Books with copy protection, as most shops sell them, cannot be opened, because only the app of the shop can read them. For such a book, you can paste a passage as a text instead.
+| Key | What it does |
+| --- | --- |
+| **Right arrow**, **Left arrow** | Go to the next or the previous part of the book |
+| **S** | Save or translate the selected text |
+| **B** | Bookmark this place, or remove its bookmark |
+| **/** or **Ctrl+F** | Find in this book |
+| **C**, **W** | Open or close the contents, or the words to learn |
+| **+**, **-** | Larger or smaller text |
+| **?** | Show the list of keys |
+
+**Your books** shows each book with its cover and how much you have read, and the book you read last comes first. LingoLens keeps up to 20 books on this computer only, as a copy of the file in the browser's storage for LingoLens, and nothing is uploaded. It never removes a book by itself: when the library is full, remove one you have finished. A book can be up to 200 MB. Scripts in a book never run, and nothing in a book is loaded from the internet. Video, sound and the fonts of the book are left out. Books with copy protection, as most shops sell them, cannot be opened, because only the app of the shop can read them. For such a book, you can paste a passage as a text instead.
 
 ## My words
 
@@ -548,6 +558,8 @@ src/book/chapter.js         Builds a page of a book from safe elements only, and
 src/book/book-style.js      Keeps the useful and harmless part of a book's own styles
 src/book/marks.js           Marks saved and harder words in a book without changing its text
 src/book/search-panel.js    Finding words and phrases in a whole book
+src/book/covers.js          Small pictures of the covers for the library
+src/book/keys.js            The keyboard shortcuts of the book reader and their list
 src/book/bookmarks.js       The bookmarks of a book: the button, the list and the line next to the text
 src/book/books.js           The books kept on this computer and the place in each
 src/ui/word-picker.js       Saving a word or translating a passage from a text, shared by the Text reader and the book reader

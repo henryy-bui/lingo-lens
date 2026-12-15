@@ -48,8 +48,9 @@ export function resolvePath(base, href) {
 }
 
 /**
- * The package file: { title, author, chapters, contents }, where chapters are the paths of the pages in
- * reading order and contents are the paths of the book's own tables of contents (EPUB 3 first, then EPUB 2).
+ * The package file: { title, author, chapters, contents, cover }, where chapters are the paths of the pages in
+ * reading order, contents are the paths of the book's own tables of contents (EPUB 3 first, then EPUB 2) and
+ * cover is the path of its cover picture, or ''.
  */
 export function parseOpf(xml, opfPath = '') {
   const text = String(xml ?? '');
@@ -65,12 +66,17 @@ export function parseOpf(xml, opfPath = '') {
     else if (type === 'application/x-dtbncx+xml') contents.ncx ||= path;
     else if (type === 'application/xhtml+xml' || type === 'text/html') pages.set(attribute(tag, 'id'), path);
   }
+  // The cover picture is named in the list of files (EPUB 3) or by a note about the book (EPUB 2).
+  const named = [...text.matchAll(/<(?:\w+:)?meta\b[^>]*>/gi)].map(([tag]) => tag).find((tag) => attribute(tag, 'name').toLowerCase() === 'cover');
+  const files = [...text.matchAll(/<(?:\w+:)?item\b[^>]*>/gi)].map(([tag]) => tag).filter((tag) => /^image\//i.test(attribute(tag, 'media-type')));
+  const coverTag = files.find((tag) => /\bcover-image\b/.test(attribute(tag, 'properties'))) || (named && files.find((tag) => attribute(tag, 'id') === attribute(named, 'content')));
+  const cover = coverTag ? resolvePath(opfPath, attribute(coverTag, 'href')) : '';
   const chapters = [];
   for (const [tag] of text.matchAll(/<(?:\w+:)?itemref\b[^>]*>/gi)) {
     const path = pages.get(attribute(tag, 'idref'));
     if (path && !chapters.includes(path)) chapters.push(path);
   }
-  return { title: field('title'), author: field('creator'), chapters, contents: [contents.nav, contents.ncx].filter(Boolean) };
+  return { title: field('title'), author: field('creator'), chapters, contents: [contents.nav, contents.ncx].filter(Boolean), cover };
 }
 
 /**
@@ -142,7 +148,7 @@ export class EpubError extends Error {}
 
 /**
  * Opens a book from an archive (see readZip) without reading its pages:
- *   { title, author, parts, contents, markup(part), bytes(path), has(path) }
+ *   { title, author, parts, contents, cover, markup(part), bytes(path), has(path) }
  * parts are the pages in reading order, each { path, title, size }. A part that the table of contents does
  * not name goes on with the chapter before it, so it has the same title. contents is the table of contents
  * as in parseContents, with the number of the part each entry leads to (-1 for a heading without a page).
@@ -188,6 +194,7 @@ export async function openEpub(zip, { fallbackTitle = 'Untitled book' } = {}) {
     author: book.author.slice(0, 120),
     parts,
     contents,
+    cover: zip.has(book.cover) ? book.cover : '',
     markup: (part) => zip.text(parts[part].path),
     bytes: zip.bytes,
     has: zip.has,

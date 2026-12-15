@@ -36,7 +36,8 @@ test('the package stays within its size budget', (t) => {
   // Raised to 1455 KB on 2026-12-15 for the book reader (src/book/): building and cleaning the pages of a book, its styles,
   // the marks, the contents and the reading settings. None of it is loaded by websites, videos or PDFs.
   // Raised to 1480 KB on 2026-12-15 for the search inside a book and its bookmarks.
-  assert.ok(parts.src < 1480 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // And to 1495 KB for the library with covers and the keyboard shortcuts of the book reader.
+  assert.ok(parts.src < 1495 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {

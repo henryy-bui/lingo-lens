@@ -50,14 +50,14 @@
         </form>
       </section>
 
-      <section class="panel" aria-labelledby="book-title">
+      <section id="books" class="panel" aria-labelledby="book-title">
         <h2 id="book-title">Read an EPUB book</h2>
-        <p class="muted">Open an e-book in the EPUB format from this computer. LingoLens shows it with its pictures, tables and links, marks your saved words, and opens it again where you stopped. Books with copy protection, as most shops sell them, cannot be opened.</p>
+        <p id="book-intro" class="muted">Open an e-book in the EPUB format from this computer. LingoLens shows it with its pictures, tables and links, marks your saved words, and opens it again where you stopped. Books with copy protection, as most shops sell them, cannot be opened.</p>
         <div class="paste-actions">
           <label class="btn file-btn">Open an EPUB book<input id="book-input" type="file" accept=".epub,application/epub+zip" hidden></label>
           <span id="book-note" class="muted small" role="status"></span>
         </div>
-        <ul id="book-list" class="recent-list"></ul>
+        <ul id="book-list" class="book-grid"></ul>
       </section>
 
       <section id="recent" class="panel" aria-labelledby="recent-title" hidden>

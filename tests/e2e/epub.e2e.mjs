@@ -321,8 +321,11 @@ describe('EPUB books', { skip: skipReason }, () => {
     await sleep(600);
     const { id } = await place();
     await openLibrary();
-    assert.match(await page.eval(`document.querySelector('#book-list .recent-open').innerText`), /^The Rich Garden\nAda Reader, \d+% read$/);
-    await click('#book-list .recent-open');
+    assert.match(await page.eval(`document.querySelector('#book-list .book').innerText`), /^The Rich Garden\nAda Reader\n\d+% read\s+Remove$/);
+    await page.waitFor(`document.querySelector('#book-list .cover img')?.naturalWidth === 40`);
+    assert.equal(await page.eval(`document.querySelector('#library-view').firstElementChild.id`), 'books', 'a learner with books finds them at the top');
+    await shot('library');
+    await click('#book-list .book-open');
     await bookShown();
     assert.equal((await place()).id, id);
 
@@ -333,14 +336,93 @@ describe('EPUB books', { skip: skipReason }, () => {
     await page.waitFor(`document.querySelectorAll('.mark-row').length === 1`);
     const kept = `chrome.storage.local.get(null).then((all) => Object.keys(all).filter((key) => key.startsWith('bookmarks-')).length)`;
     assert.equal(await page.eval(kept), 1, 'with its bookmarks');
-    const files = `new Promise((resolve) => { const open = indexedDB.open('lingolens-books'); open.onsuccess = () => { const keys = open.result.transaction('files').objectStore('files').getAllKeys(); keys.onsuccess = () => { open.result.close(); resolve(keys.result.length); }; }; })`;
+    const files = `new Promise((resolve) => { const open = indexedDB.open('lingolens-books'); open.onsuccess = () => { const keys = open.result.transaction('files').objectStore('files').getAllKeys(); keys.onsuccess = () => { open.result.close(); resolve(keys.result.filter((key) => !key.startsWith('cover-')).length); }; }; })`;
     assert.equal(await page.eval(files), 1, 'and its older copy is not left on the computer');
 
     await openLibrary();
+    await page.eval(`(window.confirm = (text) => ((window.asked = text), false), true)`);
+    await click('#book-list .danger');
+    await page.waitFor(`!!window.asked`);
+    assert.equal(await page.eval(`window.asked`), 'Remove "The Rich Garden"? Its bookmark is removed too.');
+    assert.equal(await page.eval(`document.querySelectorAll('#book-list li').length`), 1);
+    await page.eval(`(window.confirm = () => true, true)`);
     await click('#book-list .danger');
     await page.waitFor(`document.querySelectorAll('#book-list li').length === 0`);
     assert.equal(await page.eval(files), 0);
     assert.equal(await page.eval(kept), 0);
+  });
+
+  test('the keys move through the book, search, bookmark and change the text size', async () => {
+    await choose(makeZip(RICH_BOOK), 'rich.epub');
+    await bookShown();
+    await page.waitFor(`!document.querySelector('#bookmark').disabled`);
+    const onSection = (name) => page.waitFor(`document.querySelector('#section').textContent === ${JSON.stringify(name)}`);
+    await onSection('1. Everything');
+    await page.key('ArrowRight');
+    await onSection('2. A long walk');
+    assert.equal(await page.eval(`document.querySelector('#go-back').hidden`), true);
+    await page.key('ArrowLeft');
+    await onSection('1. Everything');
+
+    await page.key('b');
+    await page.waitFor(`document.querySelector('#bookmark').getAttribute('aria-pressed') === 'true'`);
+    await page.key('b');
+    await page.waitFor(`document.querySelector('#bookmark').getAttribute('aria-pressed') === 'false'`);
+    const size = () => page.eval(`Number(document.querySelector('#size-now').textContent)`);
+    const before = await size();
+    await page.key('-');
+    assert.ok((await size()) < before);
+    await page.key('+');
+    assert.equal(await size(), before);
+    await page.key('w');
+    assert.equal(await page.eval(`document.querySelector('#panel-learn').hidden`), false);
+    await page.key('w');
+    assert.equal(await page.eval(`document.querySelector('#sidebar').hidden`), true, 'the same key closes it');
+    await page.key('c');
+    assert.equal(await page.eval(`document.querySelector('#panel-contents').hidden || document.querySelector('#sidebar').hidden`), false);
+
+    await page.eval(`(() => { const p = [...document.querySelectorAll('#book-text p')].find((el) => el.textContent.startsWith('Good learners')); getSelection().selectAllChildren(p.querySelector('em')); return true; })()`);
+    await page.key('s');
+    await formOpen();
+    assert.equal(await page.eval(`document.querySelector('.sf-word').value`), 'remember');
+    await page.key('ArrowRight');
+    assert.equal(await section(), '1. Everything', 'the keys belong to the form while it is open');
+    await closeForm();
+
+    await page.key('f', { modifiers: 2 });
+    assert.equal(await page.eval(`document.activeElement.className`), 'find-box');
+    await page.key('b', { text: 'b' });
+    assert.equal(await page.eval(`document.querySelector('.find-box').value`), 'b', 'typing is never a shortcut');
+    assert.equal(await page.eval(`document.querySelector('#bookmark').getAttribute('aria-pressed')`), 'false');
+    await page.eval(`document.activeElement.blur(), true`);
+    await page.key('?');
+    await page.waitFor(`document.querySelector('#keys').open`);
+    assert.match(await page.eval(`document.querySelector('#keys').innerText`), /Bookmark this place, or remove its bookmark/);
+    await shot('book-keys');
+    await page.key('Escape');
+    await page.waitFor(`!document.querySelector('#keys').open`);
+  });
+
+  test('the library holds twenty books, never drops one by itself, and shows a title where there is no cover', async () => {
+    await openLibrary();
+    const [mine] = (await page.eval(`chrome.storage.local.get('epubBooks')`)).epubBooks;
+    const others = Array.from({ length: 19 }, (_, i) => ({ id: `other${i}`, title: `Book ${i}`, author: '', parts: 1, progress: i === 0 ? 1 : 0, at: '2026-12-01T08:00:00.000Z' }));
+    await page.eval(`chrome.storage.local.set({ epubBooks: ${JSON.stringify([...others, mine])} })`);
+    await openLibrary();
+    await page.reload();
+    await page.waitFor(`document.querySelectorAll('#book-list li').length === 20`);
+    assert.equal(await page.eval(`document.querySelector('#book-list .book-name').textContent`), 'The Rich Garden', 'the book read last comes first');
+    assert.match(await page.eval(`[...document.querySelectorAll('#book-list .book')].find((li) => li.innerText.startsWith('Book 0')).innerText`), /Finished/);
+    await choose(makeZip(BOOK), 'garden.epub');
+    await page.waitFor(`document.querySelector('#book-note').textContent.startsWith('Your library holds 20 books')`);
+    assert.equal(await page.eval(`document.querySelectorAll('#book-list li').length`), 20);
+    await page.eval(`chrome.storage.local.set({ epubBooks: [] })`);
+    await openLibrary();
+    await page.reload();
+    await choose(makeZip(BOOK), 'garden.epub');
+    await bookShown();
+    await openLibrary();
+    await page.waitFor(`document.querySelector('#book-list .no-cover')?.textContent === 'The Quiet & Curious Garden'`);
   });
 
   test('a book kept by an older version opens at the chapter it was at, also from its old address', async () => {
