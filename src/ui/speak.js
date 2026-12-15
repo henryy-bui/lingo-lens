@@ -1,7 +1,9 @@
 /*
- * Reading a word or a sentence aloud, for the save form, the review card and the practice pages.
+ * Reading a word or a sentence aloud, for the save form, the review card and the practice pages,
+ * and explaining why the learner could not be heard.
  */
 import { send } from './dom.js';
+import { speechProblem } from '../shared/speaking.js';
 
 /* The browser's voices load a moment after the page. Some browsers have none at all, so wait only briefly, once. */
 let voicesLoaded = null;
@@ -94,4 +96,14 @@ export async function speak(text) {
     const other = exact ? null : pickVoice(voices);
     if (!other || !(await speakWithBrowser(synth, value, other))) throw err;
   }
+}
+
+/** The message for a failed speech recognition, after a look at the microphone and the browser. what is "word" or "line". */
+export async function explainSpeechError(error, what) {
+  const [permission, microphones] = await Promise.all([
+    Promise.resolve(navigator.permissions?.query({ name: 'microphone' })).then((status) => status?.state, () => ''),
+    Promise.resolve(navigator.mediaDevices?.enumerateDevices()).then((devices) => devices?.filter((device) => device.kind === 'audioinput').length, () => null),
+  ]);
+  const brave = !!navigator.brave || !!navigator.userAgentData?.brands?.some(({ brand }) => brand === 'Brave');
+  return speechProblem(error, { what, permission, microphones, brave });
 }

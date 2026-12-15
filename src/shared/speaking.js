@@ -1,5 +1,5 @@
 /*
- * Checks a spoken attempt at a word (pure functions, no browser APIs).
+ * Checks a spoken attempt at a word, and explains why one could not be heard (pure functions, no browser APIs).
  *
  * The browser's speech recognition returns a few guesses of what it heard. The attempt counts
  * as right when any guess is the word, or holds it ("the run" for "run"). Otherwise the closest
@@ -51,4 +51,29 @@ export function judgeAttempt(target, alternatives) {
     if (score > best.score) best = { score, heard: text };
   }
   return { verdict: best.score >= CLOSE_ENOUGH ? 'close' : 'wrong', heard: best.heard };
+}
+
+const SPEAK_PROBLEMS = {
+  'audio-capture': 'No microphone was found. Please connect one and try again.',
+  network: 'Speech recognition is not available right now. It needs an internet connection, and some browsers do not offer it.',
+  'language-not-supported': 'Speech recognition for English is not available in this browser.',
+};
+
+/**
+ * What to tell the learner when speech recognition fails. error is the code the browser gave, and
+ * what is "word" or "line". Browsers report "not-allowed" not only when the microphone is blocked, but
+ * also when none is connected, so the state of the permission ("granted", "denied" or "prompt") and the
+ * number of microphones decide what to say. Either can be left out when the browser does not tell.
+ */
+export function speechProblem(error, { what = 'word', permission = '', microphones = null, brave = false } = {}) {
+  if (error === 'no-speech') return `I did not hear anything. Please try again and say the ${what} clearly.`;
+  // Brave has the speech recognition object but no service behind it, so a microphone would not help.
+  if (brave) return 'Speaking practice is not available in Brave, because it has no speech recognition. Please use Chrome or Edge for it.';
+  if (error === 'not-allowed' || error === 'service-not-allowed') {
+    if (permission === 'denied') return 'The microphone is blocked. In your browser settings, open Privacy and security, Site settings, Microphone, allow it for this page and try again.';
+    if (microphones === 0) return SPEAK_PROBLEMS['audio-capture'];
+    if (permission === 'granted') return 'The browser could not use your microphone. Please check in the settings of your computer that the browser may use it, and try again.';
+    return 'LingoLens needs your microphone to hear you. Please try again and choose Allow when the browser asks.';
+  }
+  return SPEAK_PROBLEMS[error] || 'Speech recognition stopped unexpectedly. Please try again.';
 }

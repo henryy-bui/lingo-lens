@@ -217,4 +217,22 @@ describe('Review page', { skip: skipReason }, () => {
     assert.deepEqual(page.errors(), []);
     await page.close();
   });
+
+  test('saying the word without a microphone says that none was found', async () => {
+    const page = await session.page('src/review/review.html');
+    await page.waitFor(`!document.querySelector('#card').hidden`);
+    if (await page.eval(`!!(window.SpeechRecognition || window.webkitSpeechRecognition)`)) {
+      // The same answers as on a computer with no microphone, also when the tests run on one that has it.
+      await page.eval(`(() => {
+        navigator.mediaDevices.enumerateDevices = async () => [];
+        navigator.permissions.query = async () => ({ state: 'prompt' });
+        return true;
+      })()`);
+      await page.eval(`document.querySelector('#speak-word').click(), true`);
+      await page.waitFor(`document.querySelector('#speak-result').classList.contains('problem')`);
+      assert.match(await page.eval(`document.querySelector('#speak-result').textContent`), /^No microphone was found/);
+    }
+    assert.deepEqual(page.errors(), []);
+    await page.close();
+  });
 });

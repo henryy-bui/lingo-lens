@@ -12,7 +12,8 @@
  */
 import { h, icon, send } from './dom.js';
 import { VERDICT_TEXT, addToSession, bestAttempt, compareLine, firstLetters, hasWords, nextPracticeIndex, verdictFor } from '../shared/line-practice.js';
-import { speechLang } from './speak.js';
+import { speechProblem } from '../shared/speaking.js';
+import { explainSpeechError, speechLang } from './speak.js';
 
 export const PRACTICE_CSS = `
 .lp {
@@ -88,15 +89,6 @@ const ICONS = {
 };
 
 const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-
-const SPEAK_PROBLEMS = {
-  'not-allowed': 'LingoLens needs your microphone to hear you. Please allow the microphone for this site and try again.',
-  'service-not-allowed': 'LingoLens needs your microphone to hear you. Please allow the microphone for this site and try again.',
-  'audio-capture': 'No microphone was found. Please connect one and try again.',
-  'no-speech': 'I did not hear anything. Please try again and say the line clearly.',
-  network: 'Speech recognition is not available right now. It needs an internet connection, and some browsers such as Brave do not offer it.',
-  'language-not-supported': 'Speech recognition for English is not available in this browser.',
-};
 
 const SLOW_RATE = 0.75;
 const LEAD_IN = 0.05; // start a moment early, so the first sound is not cut
@@ -442,15 +434,19 @@ export function createLinePractice({ getVideo, onClose, seek = (video, seconds) 
       const best = bestAttempt(current.text, alternatives);
       if (best) showResult(best.text, best.result);
     };
-    rec.onerror = (event) => {
+    rec.onerror = async (event) => {
       if (s.listening !== rec || event.error === 'aborted') return;
       answered = true;
-      s.problem = SPEAK_PROBLEMS[event.error] || 'Speech recognition stopped unexpectedly. Please try again.';
+      const text = await explainSpeechError(event.error, 'line');
+      // The learner may have moved to another line or mode, or pressed the button again in the meantime.
+      if (s.index !== index || s.mode !== 'shadowing' || (s.listening && s.listening !== rec)) return;
+      s.problem = text;
+      render();
     };
     rec.onend = () => {
       if (s.listening !== rec) return;
       s.listening = null;
-      if (!answered) s.problem = SPEAK_PROBLEMS['no-speech'];
+      if (!answered) s.problem = speechProblem('no-speech', { what: 'line' });
       render();
     };
     try {

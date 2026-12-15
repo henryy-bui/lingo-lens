@@ -115,6 +115,10 @@ describe('Practising the lines of a video', { skip: skipReason }, () => {
     await page.eval(panel(`[...lp.querySelectorAll('.lp-link')].find((b) => b.textContent === 'Hide the line').click()`));
     assert.match(await page.eval(panel(`lp.querySelector('.lp-line').textContent`)), /The line is hidden/);
     await page.eval(panel(`[...lp.querySelectorAll('.lp-link')].find((b) => b.textContent === 'Show the line').click()`));
+
+    await session.browser.send('Browser.setPermission', { permission: { name: 'microphone' }, setting: 'denied', origin: server.origin });
+    await page.eval(panel(`[...lp.querySelectorAll('.lp-btn')].find((b) => b.textContent === 'Say the line').click()`));
+    await page.waitFor(panel(`/^The microphone is blocked/.test(lp.querySelector('.lp-problem')?.textContent || '')`));
     await page.eval(panel(`lp.querySelector('[data-mode="dictation"]').click()`));
   });
 

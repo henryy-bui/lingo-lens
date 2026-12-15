@@ -12,10 +12,10 @@ import '../shared/common.js';
 import { activeDays, goalLine, goalStatus, streaks } from '../shared/progress.js';
 import { h, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
-import { speak, speechLang } from '../ui/speak.js';
+import { explainSpeechError, speak, speechLang } from '../ui/speak.js';
 import { buildVocabIndex, findKnownTerms } from '../shared/text-tools.js';
 import { KNOWN_CHECKS_PER_DAY, buildQueue, queueOptions, describeInterval, isKnown, isLeech, isNew, knownChecks, previewIntervals, todayStr } from '../shared/srs.js';
-import { judgeAttempt } from '../shared/speaking.js';
+import { judgeAttempt, speechProblem } from '../shared/speaking.js';
 import { latestClip } from '../shared/clip.js';
 import { createClipPlayer } from '../ui/clip-player.js';
 import { createGrammarPanel } from '../ui/grammar-panel.js';
@@ -446,15 +446,6 @@ function playClip() {
 const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
 let recognition = null;
 
-const SPEAK_PROBLEMS = {
-  'not-allowed': 'LingoLens needs your microphone to check your pronunciation. Please allow it for this page and try again.',
-  'service-not-allowed': 'LingoLens needs your microphone to check your pronunciation. Please allow it for this page and try again.',
-  'audio-capture': 'No microphone was found. Please connect one and try again.',
-  'no-speech': 'I did not hear anything. Please try again and say the word clearly.',
-  network: 'Speech recognition is not available right now. It needs an internet connection, and some browsers such as Brave do not offer it.',
-  'language-not-supported': 'Speech recognition for English is not available in this browser.',
-};
-
 function showSpeakResult(kind, text) {
   const el = $('speak-result');
   el.className = `speak-result ${kind}`;
@@ -495,18 +486,20 @@ function practiseSpeaking() {
     if (verdict === 'right') showSpeakResult('right', `Well said. I heard "${heard}".`);
     else if (verdict === 'close') showSpeakResult('close', `Close. I heard "${heard}". Listen to the word and try once more.`);
     else if (verdict === 'wrong') showSpeakResult('wrong', `I heard "${heard}". Listen to the word and try again.`);
-    else showSpeakResult('problem', SPEAK_PROBLEMS['no-speech']);
+    else showSpeakResult('problem', speechProblem('no-speech'));
   };
-  rec.onerror = (event) => {
+  rec.onerror = async (event) => {
     if (recognition !== rec || event.error === 'aborted') return;
     answered = true;
-    showSpeakResult('problem', SPEAK_PROBLEMS[event.error] || 'Speech recognition stopped unexpectedly. Please try again.');
+    const text = await explainSpeechError(event.error, 'word');
+    // The learner may have moved to another card or pressed the button again in the meantime.
+    if (session.current === key && (!recognition || recognition === rec)) showSpeakResult('problem', text);
   };
   rec.onend = () => {
     if (recognition !== rec) return;
     recognition = null;
     $('speak-word').classList.remove('listening');
-    if (!answered) showSpeakResult('problem', SPEAK_PROBLEMS['no-speech']);
+    if (!answered) showSpeakResult('problem', speechProblem('no-speech'));
   };
 
   try {
