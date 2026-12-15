@@ -173,9 +173,11 @@ Your newest twelve texts are kept on this computer only, so you can come back to
 
 ### EPUB books
 
-Choose **Open an EPUB book** to read an e-book in the EPUB format from your computer. The book opens one chapter at a time, with the same marks and the same ways to save a word as a pasted text. Move with **Previous** and **Next**, or open **Contents** to see all chapters with the one you are reading highlighted, and the book opens again at the chapter you were reading. The source saved with a word is the title of the book and its chapter, and the Progress page counts those words under the title of the book.
+Choose **Open an EPUB book** to read an e-book in the EPUB format from your computer. The book opens on a page of its own and looks like the book: headings, pictures, tables, program code, lists, quotes and links. Your saved words are marked and harder words are underlined, and you save or translate a word, a phrase or a passage in the same ways as in a pasted text, also when the passage goes over several paragraphs. The source saved with a word is the title of the book and its chapter, and the Progress page counts those words under the title of the book.
 
-Your newest six books are kept on this computer only, as a copy of the file in the browser's storage for LingoLens, and nothing is uploaded. A book can be up to 40 MB. Chapters are named as in the book's own table of contents, or else by their first heading. Pictures, the contents page itself and footnote numbers are left out, so that you read plain text. Books with copy protection, as most shops sell them, cannot be opened, because only the app of the shop can read them. For such a book, you can paste a passage as a text instead.
+The button at the left of the bar opens **Contents**, with every chapter and section of the book and the one on screen highlighted, and **Words to learn** for the chapter. The bar also shows how much of the book you have read and about how long the rest of the chapter takes. A note number opens its note in a small box, and after you follow a link in the text, **Back to where you were** returns to your place. Choose **Aa** to change the text size, the font, the space between the lines, the page width and the colours (light, sepia or dark). The book opens again at the paragraph where you stopped.
+
+Your newest six books are kept on this computer only, as a copy of the file in the browser's storage for LingoLens, and nothing is uploaded. A book can be up to 200 MB. Scripts in a book never run, and nothing in a book is loaded from the internet. Video, sound and the fonts of the book are left out. Books with copy protection, as most shops sell them, cannot be opened, because only the app of the shop can read them. For such a book, you can paste a passage as a text instead.
 
 ## My words
 
@@ -540,7 +542,14 @@ src/review/                 Flashcard review page
 src/sentences/              Sentence practice: translating saved sentences into your language and back into English
 src/stories/                Bilingual stories: writing stories around saved words, the library, and reading in two languages
 src/words/                  My words page: the list of saved words with search, filters, editing and deleting
-src/text/                   Text reader: paste a text or open an EPUB book, read it with saved words marked, save new words
+src/text/                   Text reader: the library of texts and books, and reading a pasted text with saved words marked
+src/book/                   Book reader: one EPUB book with its contents, pictures, notes and reading settings
+src/book/chapter.js         Builds a page of a book from safe elements only, and finds its pieces of text
+src/book/book-style.js      Keeps the useful and harmless part of a book's own styles
+src/book/marks.js           Marks saved and harder words in a book without changing its text
+src/book/books.js           The books kept on this computer and the place in each
+src/ui/word-picker.js       Saving a word or translating a passage from a text, shared by the Text reader and the book reader
+src/ui/word-tip.js          The box that explains a marked word, shared by the PDF reader and the book reader
 src/progress/               Progress page: streak, words per week, reviews per day, forecast, levels, sources
 src/help/                   Help page: backup and restore, common questions and diagnostics
 src/welcome/                Welcome page opened after install, and the sample PDF
@@ -564,7 +573,7 @@ src/shared/levels.js        The CEFR level of any word or word form, and level m
 src/shared/words-list.js    Search, filters and sorting for the My words page
 src/shared/pasted-text.js   Text reader: paragraphs, titles, marks and the list of kept texts
 src/shared/zip.js           Reads the files of a ZIP archive, which is what an EPUB book is
-src/shared/epub.js          Reads an EPUB book into chapters of plain paragraphs
+src/shared/epub.js          Opens an EPUB book: its title, its parts in reading order and its table of contents
 src/shared/progress.js      Streak, weekly and daily counts and the review forecast for the progress page
 src/shared/progress-merge.js  Adding up the counts of several computers, and the rows of the Progress tab
 src/shared/backup.js        The backup file: building, reading, the restore preview and merging

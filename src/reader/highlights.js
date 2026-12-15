@@ -1,12 +1,12 @@
 /*
  * The marks on the pages of the PDF reader: saved words, and harder words when "Mark harder words"
- * is on, drawn with the CSS Custom Highlight API, and the tooltip that explains a marked word.
+ * is on, drawn with the CSS Custom Highlight API, and the box that explains a marked word.
  *
  *   viewerEl: the element PDF.js draws the pages in. container: the scrolling element around it.
  *   tip: the tooltip element. store: the vocabulary store. viewer, eventBus: from PDF.js.
  *   isFormOpen: true while the save form is open, when no tooltip is shown.
  */
-import { h } from '../ui/dom.js';
+import { createWordTip } from '../ui/word-tip.js';
 import { marksInRuns } from '../shared/pdf-text.js';
 
 const LEVEL_HIGHLIGHTS = ['B1', 'B2', 'C1', 'C2'];
@@ -145,99 +145,27 @@ export function createHighlights({ viewerEl, container, tip, store, viewer, even
     flashTimer = setTimeout(() => CSS.highlights.delete('lv-flash'), 1600);
   }
 
-  /* ---------- tooltip for saved and harder words ---------- */
+  /* ---------- the box that explains a marked word (word-tip.js) ---------- */
 
-  let tipFrame = 0;
-  let lastMouse = null;
-
-  function hideTip() {
-    tip.hidden = true;
-  }
-
-  function tipMeta(entry) {
-    const parts = [];
-    if (entry.examples) parts.push(`${entry.examples} example${entry.examples === 1 ? '' : 's'} saved`);
-    if (entry.status === 'known') parts.push('marked as known');
-    return parts.join(', ');
-  }
-
-  /** The range under the caret in a page's list, and the line box the mouse is on. */
-  function hitIn(list, node, offset, event) {
-    const hit = list?.find(({ range }) => {
+  /** The mark in a page's list that holds a place in the text. */
+  function markAt(lists, node, offset) {
+    const page = Number(node.parentElement?.closest('.page')?.dataset.pageNumber);
+    return lists.get(page)?.find(({ range }) => {
       try {
         return range.isPointInRange(node, offset);
       } catch {
         return false;
       }
     });
-    if (!hit) return null;
-    const rect = [...hit.range.getClientRects()].find((r) => event.clientX >= r.left - 2 && event.clientX <= r.right + 2 && event.clientY >= r.top - 2 && event.clientY <= r.bottom + 2);
-    return rect ? { hit, rect } : null;
   }
-
-  /**
-   * Puts the tooltip above the word, centred on it. Near the top of the window there is no room
-   * above, so it goes below the word, and near a side it moves in to stay on screen.
-   */
-  function placeTip(rect) {
-    tip.style.left = '0px'; // measured at its natural width, before the edge of the window squeezes it
-    tip.hidden = false;
-    const { offsetWidth: width, offsetHeight: height } = tip;
-    const middle = rect.left + rect.width / 2;
-    const half = width / 2 + 6;
-    tip.style.left = `${Math.max(half, Math.min(middle, document.documentElement.clientWidth - half))}px`;
-    // The tooltip is drawn upwards from "top" (translate -100%).
-    tip.style.top = `${rect.top - 8 - height >= 4 ? rect.top - 8 : rect.bottom + 8 + height}px`;
-  }
-
-  function showTipAt(rect, ...children) {
-    tip.replaceChildren(...children);
-    placeTip(rect);
-  }
-
-  function updateTip(event) {
-    if (event.buttons || isFormOpen()) return hideTip();
-    const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY);
-    const node = caret?.startContainer;
-    if (!node || node.nodeType !== Node.TEXT_NODE) return hideTip();
-    const pageNumber = Number(node.parentElement?.closest('.page')?.dataset.pageNumber);
-    if (!pageNumber) return hideTip();
-
-    const saved = hitIn(knownRanges.get(pageNumber), node, caret.startOffset, event);
-    const entry = saved && store.byKey.get(saved.hit.key);
-    if (entry) {
-      return showTipAt(
-        saved.rect,
-        h('div', { class: 'tip-head' },
-          h('strong', null, entry.word),
-          entry.ipa ? h('span', { class: 'tip-ipa' }, entry.ipa) : null,
-          entry.type ? h('span', { class: 'tip-type' }, entry.type) : null
-        ),
-        h('div', null, entry.meaning || 'No meaning saved yet'),
-        tipMeta(entry) ? h('div', { class: 'tip-meta' }, tipMeta(entry)) : null
-      );
-    }
-    const level = hitIn(levelRanges.get(pageNumber), node, caret.startOffset, event);
-    if (level) {
-      return showTipAt(
-        level.rect,
-        h('div', { class: 'tip-head' }, h('strong', null, level.hit.range.toString()), h('span', { class: 'tip-type' }, globalThis.LVLevels.describeLevel(level.hit.level))),
-        h('div', { class: 'tip-meta' }, 'Double-click to save it')
-      );
-    }
-    hideTip();
-  }
-
-  container.addEventListener('mousemove', (event) => {
-    lastMouse = event;
-    if (!tipFrame) {
-      tipFrame = requestAnimationFrame(() => {
-        tipFrame = 0;
-        updateTip(lastMouse);
-      });
-    }
+  const { hide: hideTip } = createWordTip({
+    tip,
+    area: container,
+    store,
+    savedAt: (node, offset) => markAt(knownRanges, node, offset),
+    levelAt: (node, offset) => markAt(levelRanges, node, offset),
+    isFormOpen,
   });
-  container.addEventListener('mouseleave', hideTip);
 
   /** Forgets every mark, when another PDF is opened. */
   function clear() {

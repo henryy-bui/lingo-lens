@@ -1,21 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOOK, makeZip, page } from './epub-fixture.mjs';
+import { BOOK, RICH_BOOK, makeZip, page } from './epub-fixture.mjs';
 import { ZipError, readZip } from '../src/shared/zip.js';
-import { EpubError, decodeEntities, pageText, parseContainer, parseContents, parseOpf, readEpub, resolvePath } from '../src/shared/epub.js';
+import { EpubError, decodeEntities, pageText, parseContainer, parseContents, openEpub, parseOpf, partOfOldChapter, resolvePath } from '../src/shared/epub.js';
+import { safeSelector, safeValue } from '../src/book/book-style.js';
 
 const NCX = '<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><docTitle><text>Book</text></docTitle><navMap><navPoint id="a" playOrder="1"><navLabel><text>One</text></navLabel><content src="text/ch%201.xhtml"/></navPoint><navPoint id="b"><navLabel>\n<text>Two &amp; more</text>\n</navLabel>\n<content src="text/ch2.xhtml#top"/><navPoint id="c"><navLabel><text>Inside two</text></navLabel><content src="text/ch2.xhtml#list"/></navPoint></navPoint></navMap></ncx>';
 
 test('a ZIP archive is listed and its files are unpacked, stored or deflated', async () => {
-  const zip = readZip(makeZip({ 'a.txt': 'hello hello hello hello', 'dir/b.txt': 'stored as it is', 'ü.txt': 'ünïcödé' }, { store: ['dir/b.txt'] }));
+  const zip = await readZip(makeZip({ 'a.txt': 'hello hello hello hello', 'dir/b.txt': 'stored as it is', 'ü.txt': 'ünïcödé' }, { store: ['dir/b.txt'] }));
   assert.deepEqual(zip.names, ['a.txt', 'dir/b.txt', 'ü.txt']);
   assert.equal(await zip.text('a.txt'), 'hello hello hello hello');
   assert.equal(await zip.text('dir/b.txt'), 'stored as it is');
   assert.equal(await zip.text('ü.txt'), 'ünïcödé');
   assert.equal(zip.has('missing'), false);
+  assert.equal(zip.size('a.txt'), 23);
+  const blob = await readZip(new Blob([makeZip({ 'a.txt': 'from a file' })]));
+  assert.equal(await blob.text('a.txt'), 'from a file', 'a file is read in the same way, a piece at a time');
   await assert.rejects(zip.bytes('missing'), ZipError);
-  assert.throws(() => readZip(new TextEncoder().encode('%PDF-1.7 not a zip at all, just some bytes').buffer), /not a ZIP archive/);
-  assert.throws(() => readZip(new ArrayBuffer(4)), ZipError);
+  await assert.rejects(readZip(new TextEncoder().encode('%PDF-1.7 not a zip at all, just some bytes').buffer), /not a ZIP archive/);
+  await assert.rejects(readZip(new ArrayBuffer(4)), ZipError);
 });
 
 test('the parts of an EPUB are read: entities, paths, the package file and a page', () => {
@@ -32,9 +36,15 @@ test('the parts of an EPUB are read: entities, paths, the package file and a pag
     chapters: ['OEBPS/cover.xhtml', 'OEBPS/text/ch 1.xhtml', 'OEBPS/text/ch2.xhtml'],
     contents: ['OEBPS/nav.xhtml'],
   });
-  assert.deepEqual([...parseContents(BOOK['OEBPS/nav.xhtml'], 'OEBPS/nav.xhtml')], [['OEBPS/text/ch 1.xhtml', 'Chapter One: Seeds'], ['OEBPS/text/ch2.xhtml', 'Chapter Two: Habits']], 'the list of chapters, not the landmarks, and the first entry of a page');
-  assert.deepEqual([...parseContents(NCX, 'OEBPS/toc.ncx')], [['OEBPS/text/ch 1.xhtml', 'One'], ['OEBPS/text/ch2.xhtml', 'Two & more']]);
-  assert.equal(parseContents('<html><body><p>No list here</p></body></html>').size, 0);
+  const entry = (label, path, id = '', depth = 0) => ({ label, path, id, depth });
+  assert.deepEqual(
+    parseContents(BOOK['OEBPS/nav.xhtml'], 'OEBPS/nav.xhtml'),
+    [entry('Chapter One: Seeds', 'OEBPS/text/ch 1.xhtml'), entry('Chapter Two: Habits', 'OEBPS/text/ch2.xhtml', 'top'), entry('The list', 'OEBPS/text/ch2.xhtml', 'list', 1)],
+    'the whole list of contents with its levels, and not the landmarks'
+  );
+  assert.deepEqual(parseContents(NCX, 'OEBPS/toc.ncx'), [entry('One', 'OEBPS/text/ch 1.xhtml'), entry('Two & more', 'OEBPS/text/ch2.xhtml', 'top'), entry('Inside two', 'OEBPS/text/ch2.xhtml', 'list', 1)]);
+  assert.deepEqual(parseContents('<nav><ol><li><span>Part I</span><ol><li><a href="a.xhtml">A</a></li></ol></li></ol></nav>', 'nav.xhtml'), [entry('Part I', ''), entry('A', 'a.xhtml', '', 1)], 'a heading that leads nowhere is kept');
+  assert.deepEqual(parseContents('<html><body><p>No list here</p></body></html>'), []);
 
   assert.deepEqual(pageText(BOOK['OEBPS/text/ch 1.xhtml']), {
     heading: 'Chapter One: Seeds',
@@ -43,24 +53,55 @@ test('the parts of an EPUB are read: entities, paths, the package file and a pag
   assert.deepEqual(pageText(BOOK['OEBPS/text/ch2.xhtml']).paragraphs, ['This habit is profound, although it looks simple. It’s “slow” work…', 'First point of the list here.', 'Second point of the list here.']);
 });
 
-test('a whole book is read into chapters, and a protected or empty book says why it cannot be', async () => {
-  const book = await readEpub(readZip(makeZip(BOOK, { store: ['mimetype'] })));
+const open = async (files) => openEpub(await readZip(makeZip(files)));
+
+test('a book opens with its parts and its contents, and a protected or empty book says why it cannot be', async () => {
+  const book = await open(BOOK);
   assert.equal(book.title, 'The Quiet & Curious Garden');
   assert.equal(book.author, 'Ada Reader');
-  assert.deepEqual(book.chapters.map((c) => [c.title, c.paragraphs.length]), [['Chapter One: Seeds', 2], ['Chapter Two: Habits', 3]], 'the cover and the contents page are left out, and a heading is not repeated as a line');
+  assert.deepEqual(book.parts.map((part) => [part.path, part.title]), [['OEBPS/cover.xhtml', ''], ['OEBPS/text/ch 1.xhtml', 'Chapter One: Seeds'], ['OEBPS/text/ch2.xhtml', 'Chapter Two: Habits']]);
+  assert.deepEqual(book.contents.map((e) => [e.label, e.part, e.depth]), [['Chapter One: Seeds', 1, 0], ['Chapter Two: Habits', 2, 0], ['The list', 2, 1]]);
+  assert.match(await book.markup(1), /Good learners remember/);
 
   // An older book lists its chapters in toc.ncx, and a book without any list falls back on headings and numbers.
-  const older = { ...BOOK, 'OEBPS/toc.ncx': NCX, 'OEBPS/content.opf': BOOK['OEBPS/content.opf'].replace(/<item id="nav"[^>]*>/, '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>') };
-  const old = await readEpub(readZip(makeZip(older)));
-  assert.deepEqual(old.chapters.map((c) => [c.title, c.paragraphs[0]]), [['One', 'Chapter One: Seeds'], ['Two & more', 'This habit is profound, although it looks simple. It’s “slow” work…']], 'a heading that differs from the name stays in the text');
-  const bare = await readEpub(readZip(makeZip({ ...BOOK, 'OEBPS/nav.xhtml': page('<nav><ol><li>One</li></ol></nav>') })));
-  assert.deepEqual(bare.chapters.map((c) => c.title), ['Chapter One: Seeds', 'Part 2']);
+  const old = await open({ ...BOOK, 'OEBPS/toc.ncx': NCX, 'OEBPS/content.opf': BOOK['OEBPS/content.opf'].replace(/<item id="nav"[^>]*>/, '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>') });
+  assert.deepEqual(old.contents.map((e) => e.label), ['One', 'Two & more', 'Inside two']);
+  const bare = await open({ ...BOOK, 'OEBPS/nav.xhtml': page('<nav><ol><li>One</li></ol></nav>') });
+  assert.deepEqual(bare.contents.map((e) => [e.label, e.part]), [['Part 1', 0], ['Chapter One: Seeds', 1], ['Part 3', 2]]);
 
-  await assert.rejects(readEpub(readZip(makeZip({ 'a.txt': 'x' }))), (err) => err instanceof EpubError && /not an EPUB book/.test(err.message));
+  await assert.rejects(open({ 'a.txt': 'x' }), (err) => err instanceof EpubError && /not an EPUB book/.test(err.message));
   const locked = { ...BOOK, 'META-INF/encryption.xml': '<encryption><EncryptedData><CipherData><CipherReference URI="OEBPS/text/ch2.xhtml"/></CipherData></EncryptedData></encryption>' };
-  await assert.rejects(readEpub(readZip(makeZip(locked))), /copy protected/);
+  await assert.rejects(open(locked), /copy protected/);
   const fonts = { ...BOOK, 'META-INF/encryption.xml': '<encryption><CipherReference URI="OEBPS/fonts/a.otf"/></encryption>' };
-  assert.equal((await readEpub(readZip(makeZip(fonts)))).chapters.length, 2, 'a book with only its fonts scrambled still opens');
-  const pictures = { ...BOOK, 'OEBPS/text/ch 1.xhtml': page('<img src="a.jpg"/>'), 'OEBPS/text/ch2.xhtml': page('<img src="b.jpg"/>') };
-  await assert.rejects(readEpub(readZip(makeZip(pictures))), /no text in this book/);
+  assert.equal((await open(fonts)).parts.length, 3, 'a book with only its fonts scrambled still opens');
+  const empty = Object.fromEntries(Object.entries(BOOK).filter(([name]) => !/cover|ch/.test(name)));
+  await assert.rejects(open(empty), /no pages in this book/);
+});
+
+test('the chapter of a book kept before 2026-12-15 leads to the same page now', async () => {
+  const book = await open(BOOK);
+  assert.equal(await partOfOldChapter(book, 0), 1, 'the cover had too little text to count as a chapter');
+  assert.equal(await partOfOldChapter(book, 1), 2);
+  assert.equal(await partOfOldChapter(book, 9), 0, 'a number that does not exist opens the start');
+  assert.equal((await open(RICH_BOOK)).contents.length, 6);
+});
+
+test('only harmless styles of a book are kept, with sensible values', () => {
+  assert.equal(safeValue('font-weight', 'bold'), 'bold');
+  assert.equal(safeValue('font-weight', 'url(x)'), '');
+  assert.equal(safeValue('font-size', '24px'), '1.5em');
+  assert.equal(safeValue('font-size', '400%'), '2em', 'never larger than twice the text');
+  assert.equal(safeValue('font-size', '2px'), '0.75em');
+  assert.equal(safeValue('margin-left', '-50px'), '0em', 'text cannot leave the page');
+  assert.equal(safeValue('margin-left', 'calc(1px * 9999)'), '');
+  assert.equal(safeValue('text-align', 'justify'), '');
+  assert.equal(safeValue('font-family', '"UbuntuMono", monospace'), 'var(--book-mono)');
+  assert.equal(safeValue('font-family', 'Papyrus'), '', 'the learner chooses the font');
+  for (const property of ['color', 'background', 'background-image', 'position', 'content', 'width']) assert.equal(safeValue(property, 'red'), '', property);
+
+  assert.equal(safeSelector('p.first > em, h1#top'), 'p.bk-first > em, h1#bk-top');
+  assert.equal(safeSelector('body.calibre p.note'), 'p.bk-note');
+  assert.equal(safeSelector('html, body, :root'), '', 'a book cannot style the page around it');
+  assert.equal(safeSelector('a[href^="http"]'), '');
+  assert.equal(safeSelector('p::before'), '');
 });

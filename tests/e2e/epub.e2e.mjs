@@ -1,12 +1,14 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOOK, makeZip } from '../epub-fixture.mjs';
+import { BOOK, RICH_BOOK, makeZip } from '../epub-fixture.mjs';
 import { seedWords, setSettings, skipReason, startBrowser } from './setup.mjs';
+import { sleep } from './chrome.mjs';
 
-/* EPUB books in the text reader: open a book, read it chapter by chapter, and save a word from it. */
-describe('EPUB books in the text reader', { skip: skipReason }, () => {
+/* EPUB books: open one in the library, read it in the book reader, and save words from it. */
+describe('EPUB books', { skip: skipReason }, () => {
   let session;
   let page;
+  let library;
 
   /** Hands a file to the "Open an EPUB book" button, as if the learner had chosen it. */
   const choose = (buffer, name) =>
@@ -19,16 +21,47 @@ describe('EPUB books in the text reader', { skip: skipReason }, () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     })()`);
-  const centre = (expression) => page.eval(`(() => { const r = (${expression}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const bookShown = () => page.waitFor(`location.pathname.endsWith('/book.html') && !!document.querySelector('#message')?.hidden`);
+  const openLibrary = async () => {
+    await page.goto(library);
+    await page.waitFor(`!document.querySelector('#library-view').hidden`);
+  };
+  const shot = (name) => process.env.LINGOLENS_SHOTS && page.screenshot(`${process.env.LINGOLENS_SHOTS}/${name}.png`);
+  const click = (selector) => page.eval(`document.querySelector(${JSON.stringify(selector)}).click(), true`);
+  const section = () => page.eval(`document.querySelector('#section').textContent`);
+  const contents = (label) => page.eval(`[...document.querySelectorAll('.entry-go')].find((b) => b.textContent === ${JSON.stringify(label)}).click(), true`);
+  /** The middle of some words in the text, scrolled into view. */
+  const wordsAt = (words) =>
+    page.eval(`(() => {
+      const walker = document.createTreeWalker(document.querySelector('#book-text'), NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const at = walker.currentNode.data.indexOf(${JSON.stringify(words)});
+        if (at < 0) continue;
+        walker.currentNode.parentElement.scrollIntoView({ block: 'center' });
+        const range = document.createRange();
+        range.setStart(walker.currentNode, at);
+        range.setEnd(walker.currentNode, at + ${words.length});
+        const r = range.getBoundingClientRect();
+        return [r.left + r.width / 2, r.top + r.height / 2, r.left, r.right];
+      }
+    })()`);
+  const marked = (name) => page.eval(`[...CSS.highlights.get('${name}')].map((r) => { const range = document.createRange(); range.setStart(r.startContainer, r.startOffset); range.setEnd(r.endContainer, r.endOffset); return range.toString(); })`);
+  /** The first paragraph on screen and where it stands. */
+  const place = () => page.eval(`(() => { const p = [...document.querySelectorAll('#book-text p')].find((el) => el.getBoundingClientRect().bottom > 60); return { id: p.textContent.slice(0, 12), top: Math.round(p.getBoundingClientRect().top) }; })()`);
+  const formOpen = () => page.waitFor(`!!document.querySelector('.sf-card') && !document.querySelector('.sf-card').hidden`);
+  const closeForm = async () => {
+    await page.key('Escape');
+    await page.waitFor(`document.querySelector('.sf-card').hidden`);
+  };
 
   before(async () => {
     session = await startBrowser();
     page = await session.page('src/text/text.html');
     await page.waitFor(`document.readyState === 'complete'`);
+    library = await page.eval(`location.href`);
     await seedWords(page);
     await setSettings(page, { levelMarks: 'B2' });
-    await page.reload();
-    await page.waitFor(`!document.querySelector('#library-view').hidden`);
+    await openLibrary();
   });
   after(() => session?.close());
 
@@ -41,71 +74,200 @@ describe('EPUB books in the text reader', { skip: skipReason }, () => {
     assert.equal(await page.eval(`document.querySelectorAll('#book-list li').length`), 0);
   });
 
-  test('a book opens at its first chapter with saved and harder words marked', async () => {
-    await choose(makeZip(BOOK), 'garden.epub');
-    await page.waitFor(`!document.querySelector('#reader-view').hidden`);
-    assert.equal(await page.eval(`document.querySelector('#text-title').textContent`), 'Chapter One: Seeds');
-    assert.equal(await page.eval(`document.querySelector('#text-meta').textContent`), 'The Quiet & Curious Garden by Ada Reader. Chapter 1 of 2, 19 words');
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#text-body mark.known')].map((m) => m.textContent)`), ['remember', 'vocabulary', 'context']);
-    assert.equal(await page.eval(`document.querySelector('#contents-now').textContent`), '1. Chapter One: Seeds');
-    assert.equal(await page.eval(`document.querySelector('#contents-list').hidden`), true);
-    assert.equal(await page.eval(`document.querySelector('#chapter-prev').disabled`), true);
-    assert.equal(await page.eval(`document.querySelector('#chapter-end').hidden`), false);
-    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/text-reader-book.png`);
+  test('a book shows its headings, pictures, tables, code and lists as they are', async () => {
+    await choose(makeZip(RICH_BOOK), 'rich.epub');
+    await bookShown();
+    assert.equal(await page.eval(`document.title`), 'The Rich Garden | LingoLens');
+    assert.equal(await section(), '1. Everything');
+    assert.deepEqual(await page.eval(`['h1', 'h2', 'figcaption', 'th', 'td', 'pre code', 'blockquote p', 'ol li'].map((s) => document.querySelectorAll('#book-text ' + s).length)`), [1, 2, 1, 2, 2, 1, 1, 2]);
+    assert.equal(await page.eval(`document.querySelector('#book-text ol').start`), 3);
+    assert.match(await page.eval(`document.querySelector('#book-text pre').innerText`), /'code';\n {2}remember/, 'code keeps its lines and spaces');
+    await page.waitFor(`document.querySelectorAll('#book-text img.waiting').length === 0`);
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('#book-text img')].map((i) => [i.naturalWidth > 0, i.classList.contains('lost')])`), [[true, false], [false, true], [true, false]], 'the picture and the drawing are shown, and a missing one is not');
+    assert.match(await page.eval(`document.querySelector('#book-text').innerText`), /\[A picture that is missing\]/);
+    await shot('book-rich');
   });
 
-  test('Next and Previous move between the chapters', async () => {
-    await page.eval(`document.querySelector('#chapter-next-end').click(), true`);
-    await page.waitFor(`document.querySelector('#text-title').textContent === 'Chapter Two: Habits'`);
-    await page.eval(`document.querySelector('#chapter-prev').click(), true`);
-    await page.waitFor(`document.querySelector('#text-title').textContent === 'Chapter One: Seeds'`);
+  test('styles of the book give headings their look, and nothing more', async () => {
+    const [weight, position, color, image] = await page.eval(`(() => { const s = getComputedStyle(document.querySelector('.bk-headline')); return [s.fontWeight, s.position, s.color, s.backgroundImage]; })()`);
+    assert.deepEqual([weight, position, image], ['700', 'static', 'none']);
+    assert.notEqual(color, 'rgb(255, 0, 0)');
+    assert.notEqual(await page.eval(`getComputedStyle(document.querySelector('header.bar')).display`), 'none', 'a class of the book never reaches the page around it');
   });
 
-  test('the list of contents marks the chapter on screen and opens another chapter', async () => {
-    await page.eval(`document.querySelector('#contents-toggle').click(), true`);
-    await page.waitFor(`!document.querySelector('#contents-list').hidden`);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.contents-item')].map((b) => b.innerText.replace(/\\s+/g, ' '))`), ['1. Chapter One: Seeds', '2. Chapter Two: Habits']);
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.contents-item')].map((b) => b.getAttribute('aria-current'))`), ['true', null]);
-    const [now, other] = await page.eval(`[...document.querySelectorAll('.contents-item')].map((b) => getComputedStyle(b).backgroundColor + getComputedStyle(b).fontWeight)`);
-    assert.notEqual(now, other, 'the chapter on screen looks different from the others');
-    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/text-reader-contents.png`);
-
-    await page.eval(`document.querySelectorAll('.contents-item')[1].click(), true`);
-    await page.waitFor(`document.querySelector('#text-title').textContent === 'Chapter Two: Habits'`);
-    assert.equal(await page.eval(`document.querySelector('#contents-list').hidden`), true, 'the list closes after a choice');
-    assert.equal(await page.eval(`document.querySelector('#contents-now').textContent`), '2. Chapter Two: Habits');
-    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.contents-item')].map((b) => b.getAttribute('aria-current'))`), [null, 'true']);
+  test('saved and harder words are marked without changing the text, also when a word is in two styles', async () => {
+    await page.waitFor(`CSS.highlights.get('lv-mastered')?.size >= 1`);
+    assert.deepEqual(await marked('lv-known'), ['remember', 'vocabulary']);
+    assert.deepEqual(await marked('lv-mastered'), ['context'], 'a word marked as known looks different, and program code is left alone');
+    assert.ok((await marked('lv-level-c1')).includes('scrutinize'));
+    assert.equal(await page.eval(`document.querySelectorAll('#book-text mark').length`), 0);
+    const [x, y] = await wordsAt('context into');
+    await page.hover(x - 25, y);
+    await page.waitFor(`!document.querySelector('#tip').hidden`);
+    assert.match(await page.eval(`document.querySelector('#tip').innerText`), /^context/);
   });
 
-  test('a double click on a word in a chapter opens the save form with its sentence', async () => {
-    assert.equal(await page.eval(`document.querySelector('#chapter-next').disabled`), true);
-    assert.equal(await page.eval(`document.querySelector('#chapter-end').hidden`), true);
-    assert.equal(await page.eval(`document.querySelectorAll('#text-body p').length`), 3);
-    assert.equal(await page.eval(`document.title`), 'The Quiet & Curious Garden | LingoLens Text reader');
+  test('a double click saves a word with its sentence, and the page is not drawn again', async () => {
+    const [x, y] = await wordsAt('scrutinize');
+    await page.eval(`window.pageThen = document.querySelector('.book-page'), true`);
+    const top = await page.eval(`scrollY`);
+    await page.click(x, y, 2);
+    await formOpen();
+    assert.match(await page.eval(`document.querySelector('.sf-card').innerText`), /They scrutinize every sentence and take the context into account\./);
+    await closeForm();
+    await page.eval(`(async () => {
+      const all = await chrome.storage.local.get(null);
+      const key = Object.keys(all).find((k) => k.startsWith('vocabBucket') && all[k].length);
+      all[key].push({ key: 'sentence', word: 'sentence', type: 'noun', meaning: 'câu', status: '', row: 900 });
+      await chrome.storage.local.set({ [key]: all[key] });
+    })()`);
+    await page.waitFor(`[...CSS.highlights.get('lv-known')].some((r) => r.startContainer.data.slice(r.startOffset, r.endOffset) === 'sentence')`);
+    assert.equal(await page.eval(`window.pageThen.isConnected`), true);
+    assert.equal(await page.eval(`scrollY`), top, 'and the page did not move');
+  });
 
-    const point = await centre(`[...document.querySelectorAll('#text-body .lvl')].find((el) => el.textContent === 'profound')`);
-    await page.click(point[0], point[1], 2);
-    await page.waitFor(`!!document.querySelector('.sf-card') && !document.querySelector('.sf-card').hidden`);
-    const card = await page.eval(`document.querySelector('.sf-card').innerText`);
-    assert.match(card, /This habit is profound, although it looks simple\./);
+  test('a selection over two paragraphs can be translated', async () => {
+    const [, y1, left] = await wordsAt('Good learners');
+    const [, y2, , right] = await page.eval(`(() => { const p = [...document.querySelectorAll('#book-text p')].find((el) => el.textContent.startsWith('The second paragraph')); const range = document.createRange(); range.setStart(p.firstChild, 0); range.setEnd(p.firstChild, 20); const r = range.getBoundingClientRect(); return [0, r.top + r.height / 2, r.left, r.right]; })()`);
+    await page.drag([left + 1, y1], [right, y2]);
+    await page.waitFor(`!document.querySelector('#save-bubble').hidden`);
+    assert.equal(await page.eval(`document.querySelector('#save-bubble').title`), 'Translate this text, or pick a word from it');
     await page.key('Escape');
-    await page.waitFor(`document.querySelector('.sf-card').hidden`);
   });
 
-  test('the book is kept, opens again at the chapter last read, and can be removed', async () => {
-    await page.eval(`document.querySelector('#back').click(), true`);
-    await page.waitFor(`!document.querySelector('#library-view').hidden && document.querySelectorAll('#book-list li').length === 1`);
-    await page.reload();
-    await page.waitFor(`document.querySelectorAll('#book-list li').length === 1`);
-    assert.equal(await page.eval(`document.querySelector('#book-list .recent-open').innerText`), 'The Quiet & Curious Garden\nAda Reader, 2 chapters, you are in chapter 2');
-    await page.eval(`document.querySelector('#book-list .recent-open').click(), true`);
-    await page.waitFor(`!document.querySelector('#reader-view').hidden && document.querySelector('#text-title').textContent === 'Chapter Two: Habits'`);
+  test('a note opens in a small box, and Back returns after following a link', async () => {
+    const [x, y] = await page.eval(`(() => { const a = document.querySelector('#book-text a[data-note]'); a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    await page.click(x, y);
+    await page.waitFor(`!document.querySelector('#note').hidden`);
+    assert.match(await page.eval(`document.querySelector('#note').innerText`), /^The first note explains remembering\./);
+    assert.equal(await section(), '1. Everything', 'the page stays');
+    await shot('book-note');
+    await page.key('Escape');
+    assert.equal(await page.eval(`document.querySelector('#note').hidden`), true);
 
-    await page.eval(`document.querySelector('#back').click(), true`);
-    await page.waitFor(`!document.querySelector('#library-view').hidden`);
-    await page.eval(`document.querySelector('#book-list .danger').click(), true`);
+    const before = await place();
+    await click('#book-text a[data-path]:not([data-note])');
+    await page.waitFor(`document.querySelector('#section').textContent === '2. A long walk'`);
+    assert.equal((await place()).id, 'Paragraph 30', 'the link leads to the paragraph it names');
+    assert.equal(await page.eval(`document.querySelector('#go-back').hidden`), false);
+    await click('#go-back');
+    await page.waitFor(`document.querySelector('#section').textContent === '1. Everything'`);
+    assert.deepEqual(await place(), before);
+    assert.equal(await page.eval(`document.querySelector('#go-back').hidden`), true);
+  });
+
+  test('the contents show every level and mark the section on screen', async () => {
+    assert.deepEqual(await page.eval(`[...document.querySelectorAll('.entry-go')].map((b) => b.textContent)`), ['1. Everything', 'Figures', 'Tables', '2. A long walk', '3. Trouble', 'Notes']);
+    await contents('Tables');
+    await page.waitFor(`document.querySelector('.entry-go[aria-current]')?.textContent === 'Tables'`);
+    assert.equal(await section(), 'Tables');
+    await contents('2. A long walk');
+    await page.waitFor(`document.querySelector('.entry-go[aria-current]')?.textContent === '2. A long walk'`);
+    await shot('book-contents');
+  });
+
+  test('the place is kept when the text size, the page width or the window changes, and after a reload', async () => {
+    await page.eval(`(document.querySelectorAll('#book-text p')[30].scrollIntoView(), window.scrollBy(0, 12), true)`);
+    await sleep(600);
+    const { id } = await place();
+    assert.match(id, /^Paragraph \d+/);
+    const same = async (why) => assert.equal((await place()).id, id, why);
+    for (let i = 0; i < 3; i++) await click('#larger');
+    await same('larger text');
+    await click('[data-view="width"][value="narrow"]');
+    await click('[data-view="line"][value="wide"]');
+    await same('a narrow page with more space between the lines');
+    await page.call('Emulation.setDeviceMetricsOverride', { width: 720, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    await same('a small window');
+    assert.equal(await page.eval(`document.querySelector('#sidebar').hidden`), true, 'where the sidebar would cover the text');
+    await click('#sidebar-toggle');
+    assert.equal(await page.eval(`document.querySelector('#sidebar').hidden`), false);
+    await page.click(600, 500);
+    await page.waitFor(`document.querySelector('#sidebar').hidden`);
+    await page.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(600);
+    await page.reload();
+    await bookShown();
+    await same('a reload');
+    assert.equal(await page.eval(`document.querySelector('#size-now').textContent`), '24', 'the choices are kept too');
+    assert.match(await page.eval(`document.querySelector('#place').textContent`), /^\d+%, (about \d+ min|less than 1 min) left in this chapter$/);
+  });
+
+  test('the colours can be light, sepia or dark', async () => {
+    const seen = new Set();
+    for (const theme of ['light', 'sepia', 'dark']) {
+      await click(`[data-view="theme"][value="${theme}"]`);
+      seen.add(await page.eval(`getComputedStyle(document.body).backgroundColor`));
+      assert.equal(await page.eval(`document.documentElement.dataset.lvTheme`), theme === 'dark' ? 'dark' : 'light');
+      await shot(`book-${theme}`);
+    }
+    assert.equal(seen.size, 3);
+  });
+
+  test('a page with bad markup is shown, and nothing in it runs or loads', async () => {
+    await contents('3. Trouble');
+    await page.waitFor(`document.querySelector('#section').textContent === '3. Trouble'`);
+    await page.waitFor(`document.querySelectorAll('#book-text img.waiting').length === 0`);
+    await page.eval(`document.querySelectorAll('#book-text *').forEach((el) => el.click()), true`);
+    await sleep(300);
+    const text = await page.eval(`document.querySelector('#book-text').innerText`);
+    assert.match(text, /wants to run code/);
+    assert.match(text, /The text of an unknown tag stays\./);
+    assert.equal(await page.eval(`typeof window.hacked`), 'undefined');
+    assert.equal(await page.eval(`document.querySelectorAll('#book-text :is(script, iframe, form, input, object, svg, base, link, style, [onclick], [onload], [onerror], [style])').length`), 0);
+    assert.deepEqual(await page.eval(`performance.getEntriesByType('resource').map((r) => r.name).filter((name) => /^https?:/.test(name))`), [], 'nothing was asked from the internet');
+  });
+
+  test('the words to learn of the chapter are listed, and one leads to its sentence', async () => {
+    await contents('1. Everything');
+    await page.waitFor(`document.querySelector('#section').textContent === '1. Everything'`);
+    await click('#tab-learn');
+    await page.waitFor(`/scrutinize/.test(document.querySelector('#panel-learn').innerText)`);
+    await page.eval(`[...document.querySelectorAll('#panel-learn li')].find((li) => /scrutinize/.test(li.innerText)).querySelector('button').click(), true`);
+    await page.waitFor(`/scrutinize/.test(document.querySelector('#book-text .here')?.textContent)`);
+    await click('#tab-contents');
+  });
+
+  test('the library shows how much is read, opens the book at the same place, and removes it', async () => {
+    await contents('2. A long walk');
+    await page.waitFor(`document.querySelector('#section').textContent === '2. A long walk'`);
+    await page.eval(`(document.querySelectorAll('#book-text p')[40].scrollIntoView(), true)`);
+    await sleep(600);
+    const { id } = await place();
+    await openLibrary();
+    assert.match(await page.eval(`document.querySelector('#book-list .recent-open').innerText`), /^The Rich Garden\nAda Reader, \d+% read$/);
+    await click('#book-list .recent-open');
+    await bookShown();
+    assert.equal((await place()).id, id);
+
+    await openLibrary();
+    await choose(makeZip(RICH_BOOK), 'rich.epub');
+    await bookShown();
+    assert.equal((await place()).id, id, 'the same file chosen again goes on at the same place');
+    const files = `new Promise((resolve) => { const open = indexedDB.open('lingolens-books'); open.onsuccess = () => { const keys = open.result.transaction('files').objectStore('files').getAllKeys(); keys.onsuccess = () => { open.result.close(); resolve(keys.result.length); }; }; })`;
+    assert.equal(await page.eval(files), 1, 'and its older copy is not left on the computer');
+
+    await openLibrary();
+    await click('#book-list .danger');
     await page.waitFor(`document.querySelectorAll('#book-list li').length === 0`);
-    assert.deepEqual((await page.eval(`chrome.storage.local.get('epubBooks')`)).epubBooks, []);
+    assert.equal(await page.eval(files), 0);
+  });
+
+  test('a book kept by an older version opens at the chapter it was at, also from its old address', async () => {
+    await choose(makeZip(BOOK), 'garden.epub');
+    await bookShown();
+    await sleep(600);
+    const id = await page.eval(`new URLSearchParams(location.search).get('id')`);
+    await openLibrary();
+    await page.eval(`chrome.storage.local.set({ epubBooks: [{ id: ${JSON.stringify(id)}, title: 'The Quiet & Curious Garden', author: 'Ada Reader', chapters: 2, chapter: 1, at: '2026-12-10T08:00:00.000Z' }] })`);
+    await page.goto(`${library}#book=${id}&ch=1`);
+    await page.reload();
+    await bookShown();
+    await page.waitFor(`/^Chapter Two|^The list/.test(document.querySelector('#section').textContent)`);
+    assert.match(await page.eval(`document.querySelector('#book-text').innerText`), /This habit is profound/);
+    await page.goto(`${library.replace('text/text.html', 'book/book.html')}?id=gone`);
+    await page.waitFor(`/no longer on this computer/.test(document.querySelector('#message').textContent)`);
   });
 
   test('no errors were logged', async () => {

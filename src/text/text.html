@@ -52,7 +52,7 @@
 
       <section class="panel" aria-labelledby="book-title">
         <h2 id="book-title">Read an EPUB book</h2>
-        <p class="muted">Open an e-book in the EPUB format from this computer. LingoLens shows its text chapter by chapter, with your saved words marked. Books with copy protection, as most shops sell them, cannot be opened.</p>
+        <p class="muted">Open an e-book in the EPUB format from this computer. LingoLens shows it with its pictures, tables and links, marks your saved words, and opens it again where you stopped. Books with copy protection, as most shops sell them, cannot be opened.</p>
         <div class="paste-actions">
           <label class="btn file-btn">Open an EPUB book<input id="book-input" type="file" accept=".epub,application/epub+zip" hidden></label>
           <span id="book-note" class="muted small" role="status"></span>
@@ -74,18 +74,11 @@
         <span class="spacer"></span>
         <button id="learn-toggle" class="btn small" type="button" aria-pressed="false">Words to learn</button>
       </div>
-      <nav id="chapters" class="chapters" aria-label="Chapters" hidden>
-        <button id="chapter-prev" class="btn small" type="button">Previous</button>
-        <button id="contents-toggle" class="contents-toggle" type="button" aria-expanded="false" aria-controls="contents-list" title="Show the chapters of this book"><span class="contents-label">Contents</span><span id="contents-now" class="contents-now"></span></button>
-        <button id="chapter-next" class="btn small" type="button">Next</button>
-        <ol id="contents-list" class="contents-list" hidden></ol>
-      </nav>
       <article class="panel reading">
         <h2 id="text-title"></h2>
         <p id="text-meta" class="muted small"></p>
         <p class="muted small hint-line">Double click a word to save it, or select a phrase or a longer passage and press the round button. Click a marked word to see what you saved.</p>
         <div id="text-body" class="text-body" lang="en"></div>
-        <p id="chapter-end" class="chapter-end" hidden><button id="chapter-next-end" class="btn primary" type="button">Next chapter</button></p>
       </article>
       <aside id="learn-panel" class="panel learn" aria-label="Words to learn" hidden></aside>
     </div>

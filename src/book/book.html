@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LingoLens book reader</title>
+  <link rel="icon" href="../../icons/icon-32.png">
+  <link rel="stylesheet" href="../ui/save-form.css">
+  <link rel="stylesheet" href="book.css">
+  <script src="view.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-start">
+      <button id="sidebar-toggle" class="tool" type="button" title="Contents and words to learn" aria-label="Contents and words to learn" aria-controls="sidebar" aria-expanded="false"></button>
+      <a class="library" href="../text/text.html" title="All texts and books">Library</a>
+      <span id="book-title" class="book-title"></span>
+    </div>
+    <div class="bar-center">
+      <button id="prev" class="tool" type="button" title="Previous part of the book" aria-label="Previous part of the book" disabled></button>
+      <span id="section" class="section"></span>
+      <button id="next" class="tool" type="button" title="Next part of the book" aria-label="Next part of the book" disabled></button>
+    </div>
+    <div class="bar-end">
+      <span id="place" class="place"></span>
+      <div class="menu-wrap">
+        <button id="view-toggle" class="tool view-tool" type="button" title="Text size and colours" aria-label="Text size and colours" aria-haspopup="true" aria-expanded="false">Aa</button>
+        <div id="view-menu" class="menu" role="group" aria-label="Text size and colours" hidden>
+          <div class="menu-label">Text size</div>
+          <div class="sizes">
+            <button id="smaller" type="button" aria-label="Smaller text">A</button>
+            <span id="size-now" role="status"></span>
+            <button id="larger" type="button" aria-label="Larger text">A</button>
+          </div>
+          <div class="menu-label" id="theme-label">Colours</div>
+          <div class="choices" role="radiogroup" aria-labelledby="theme-label">
+            <button type="button" role="radio" data-view="theme" value="light">Light</button>
+            <button type="button" role="radio" data-view="theme" value="sepia">Sepia</button>
+            <button type="button" role="radio" data-view="theme" value="dark">Dark</button>
+          </div>
+          <div class="menu-label" id="font-label">Font</div>
+          <div class="choices" role="radiogroup" aria-labelledby="font-label">
+            <button type="button" role="radio" data-view="font" value="sans">Plain</button>
+            <button type="button" role="radio" data-view="font" value="serif">Book</button>
+          </div>
+          <div class="menu-label" id="line-label">Space between lines</div>
+          <div class="choices" role="radiogroup" aria-labelledby="line-label">
+            <button type="button" role="radio" data-view="line" value="tight">Small</button>
+            <button type="button" role="radio" data-view="line" value="normal">Normal</button>
+            <button type="button" role="radio" data-view="line" value="wide">Large</button>
+          </div>
+          <div class="menu-label" id="width-label">Page width</div>
+          <div class="choices" role="radiogroup" aria-labelledby="width-label">
+            <button type="button" role="radio" data-view="width" value="narrow">Narrow</button>
+            <button type="button" role="radio" data-view="width" value="normal">Normal</button>
+            <button type="button" role="radio" data-view="width" value="wide">Wide</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="progress" aria-hidden="true"><div id="progress-bar"></div></div>
+  </header>
+
+  <aside id="sidebar" class="sidebar" aria-label="Contents and words to learn" hidden>
+    <div class="tabs" role="tablist">
+      <button class="tab" type="button" role="tab" id="tab-contents" data-tab="contents" aria-controls="panel-contents" aria-selected="true">Contents</button>
+      <button class="tab" type="button" role="tab" id="tab-learn" data-tab="learn" aria-controls="panel-learn" aria-selected="false">Words to learn</button>
+    </div>
+    <nav id="panel-contents" class="side-panel" role="tabpanel" aria-labelledby="tab-contents"></nav>
+    <div id="panel-learn" class="side-panel learn" role="tabpanel" aria-labelledby="tab-learn" hidden></div>
+  </aside>
+
+  <main class="page">
+    <p id="message" class="message" role="status">Opening the book</p>
+    <article id="book-text" class="book-text" lang="en"></article>
+    <nav id="ends" class="ends" aria-label="Parts of the book" hidden>
+      <button id="prev-end" class="end" type="button"><small>Previous</small><span></span></button>
+      <button id="next-end" class="end next" type="button"><small>Next</small><span></span></button>
+    </nav>
+  </main>
+
+  <button id="go-back" class="go-back" type="button" hidden>Back to where you were</button>
+  <div id="note" class="note" role="dialog" aria-label="Note" tabindex="-1" hidden></div>
+  <button id="save-bubble" class="save-bubble" type="button" hidden></button>
+  <div id="tip" class="tip" hidden></div>
+  <div id="form-layer" class="form-layer"></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script type="module" src="book.js"></script>
+</body>
+</html>

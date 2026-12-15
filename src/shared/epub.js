@@ -1,11 +1,11 @@
 /*
- * Reads an EPUB book into plain text for the text reader: its title, its author and its chapters,
- * each as a list of paragraphs. An EPUB is a ZIP archive (see zip.js) with a list of chapters
- * (the "spine" of its package file) and one XHTML page for each of them.
+ * Reads what an EPUB book is made of: its title and author, its pages in reading order and its table
+ * of contents. An EPUB is a ZIP archive (see zip.js) with a list of pages (the "spine" of its package
+ * file) and one XHTML file for each of them. The pages themselves are read one at a time, when they
+ * are shown (see src/book/chapter.js).
  *
- * The pages are read as text with a few careful patterns instead of a full HTML parser, so the
- * same code runs on the page and in Node tests. Pictures, styles and footnote pop ups are left out:
- * the reader shows the words.
+ * The small files that describe a book are read with a few careful patterns instead of a full XML
+ * parser, so the same code runs on the page and in Node tests.
  */
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', shy: '', hellip: '…', mdash: '\u2014', ndash: '\u2013', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»', copy: '©', reg: '®', trade: '™', deg: '°', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç', uuml: 'ü', ouml: 'ö', auml: 'ä', ntilde: 'ñ', middot: '·', bull: '•' };
@@ -74,33 +74,52 @@ export function parseOpf(xml, opfPath = '') {
 }
 
 /**
- * The chapter names of a book's table of contents, as a Map from the path of a page to its name.
- * Reads both kinds: the contents page of EPUB 3 (links in a <nav>) and the toc.ncx file of EPUB 2.
- * When several entries lead into one page, the first one names it.
+ * The table of contents of a book, as a list in reading order: [{ label, path, id, depth }]. path is the
+ * page an entry leads to, id the place in that page (or ''), and depth is 0 for a chapter, 1 for a part of
+ * it, and so on. Reads both kinds: the contents page of EPUB 3 (links in nested lists) and the toc.ncx
+ * file of EPUB 2. An entry that is only a heading for others has no path.
  */
 export function parseContents(markup, path = '') {
   const text = String(markup ?? '').replace(/<!--[\s\S]*?-->/g, ' ');
-  const names = new Map();
-  const add = (href, label) => {
-    const page = resolvePath(path, href);
-    const name = plain(label);
-    if (page && name && !names.has(page)) names.set(page, name);
+  const entries = [];
+  const add = (href, label, depth) => {
+    const name = plain(label).slice(0, 200);
+    const target = href ? resolvePath(path, href) || path : '';
+    let id = href.split('#')[1] || '';
+    try {
+      id = decodeURIComponent(id);
+    } catch {
+      /* keep the name as it is written */
+    }
+    if (name) entries.push({ label: name, path: target, id, depth: Math.max(0, depth) });
   };
   if (/<(?:\w+:)?navMap\b/i.test(text)) {
-    for (const [, label, content] of text.matchAll(/<(?:\w+:)?navLabel\b[^>]*>([\s\S]*?)<\/(?:\w+:)?navLabel>\s*(<(?:\w+:)?content\b[^>]*>)/gi)) add(attribute(content, 'src'), label);
-    return names;
+    let depth = -1;
+    let label = '';
+    for (const [tag, close, name, inner] of text.slice(text.search(/<(?:\w+:)?navMap\b/i)).matchAll(/<(\/?)(?:\w+:)?(navPoint|navMap|content|navLabel)\b[^>]*>(?:(?<=<(?:\w+:)?navLabel\b[^>]*>)([\s\S]*?)<\/(?:\w+:)?navLabel>)?/gi)) {
+      const kind = name.toLowerCase();
+      if (kind === 'navmap' && close) break; // a list of page numbers may follow
+      if (kind === 'navpoint') depth += close ? -1 : 1;
+      else if (kind === 'navlabel') label = inner || '';
+      else if (kind === 'content') add(attribute(tag, 'src'), label, depth);
+    }
+    return entries;
   }
   // A contents page can also hold a list of page numbers and of landmarks. The chapters are in the "toc" list.
   const lists = [...text.matchAll(/<nav\b([^>]*)>([\s\S]*?)<\/nav>/gi)];
   const list = lists.find(([, attributes]) => /\btoc\b/.test(attribute(attributes, 'epub:type') || attribute(attributes, 'role'))) ?? lists[0];
-  for (const [, tag, label] of (list?.[2] ?? '').matchAll(/(<a\b[^>]*>)([\s\S]*?)<\/a>/gi)) add(attribute(tag, 'href'), label);
-  return names;
+  let depth = -1;
+  for (const [tag, close, name, inner] of (list?.[2] ?? '').matchAll(/<(\/?)(ol|ul|a|span)\b[^>]*>(?:(?<=<(?:a|span)\b[^>]*>)([\s\S]*?)<\/\2>)?/gi)) {
+    if (/^[ou]l$/i.test(name)) depth += close ? -1 : 1;
+    else if (!close) add(/^a$/i.test(name) ? attribute(tag, 'href') : '', inner, depth);
+  }
+  return entries;
 }
 
 const BLOCKS = 'p|div|h[1-6]|li|blockquote|tr|section|article|aside|header|footer|pre|figcaption|dt|dd|table|ul|ol|hr|title';
 const BREAK = '\u0001';
 
-/** One page of a book as text: { heading, paragraphs }. The heading is its first title, or ''. */
+/** One page of a book as plain text: { heading, paragraphs }. The heading is its first title, or ''. */
 export function pageText(xhtml) {
   let body = String(xhtml ?? '');
   const heading = plain(body.match(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/i)?.[1] || '');
@@ -122,11 +141,13 @@ export function pageText(xhtml) {
 export class EpubError extends Error {}
 
 /**
- * Reads a whole book from an opened archive (see readZip): { title, author, chapters }, where each
- * chapter is { title, paragraphs }. Pages without text, such as the cover, are left out. A chapter
- * is named by the book's table of contents, or else by its first heading, or else "Part 3".
+ * Opens a book from an archive (see readZip) without reading its pages:
+ *   { title, author, parts, contents, markup(part), bytes(path), has(path) }
+ * parts are the pages in reading order, each { path, title, size }. A part that the table of contents does
+ * not name goes on with the chapter before it, so it has the same title. contents is the table of contents
+ * as in parseContents, with the number of the part each entry leads to (-1 for a heading without a page).
  */
-export async function readEpub(zip, { fallbackTitle = 'Untitled book' } = {}) {
+export async function openEpub(zip, { fallbackTitle = 'Untitled book' } = {}) {
   if (!zip.has('META-INF/container.xml')) throw new EpubError('This file is not an EPUB book.');
   const opfPath = parseContainer(await zip.text('META-INF/container.xml'));
   if (!opfPath || !zip.has(opfPath)) throw new EpubError('This EPUB book is damaged: its list of chapters is missing.');
@@ -140,23 +161,50 @@ export async function readEpub(zip, { fallbackTitle = 'Untitled book' } = {}) {
     }
   }
 
-  const names = new Map();
-  for (const path of book.contents) {
-    if (names.size || !zip.has(path)) continue;
-    for (const [page, name] of parseContents(await zip.text(path).catch(() => ''), path)) names.set(page, name);
-  }
+  const parts = book.chapters.filter((path) => zip.has(path)).map((path) => ({ path, title: '', size: zip.size(path) }));
+  if (!parts.length) throw new EpubError('LingoLens found no pages in this book. The file may be damaged.');
+  const numbers = new Map(parts.map((part, i) => [part.path, i]));
 
-  const chapters = [];
-  for (const path of book.chapters) {
-    if (!zip.has(path)) continue;
-    const { heading, paragraphs } = pageText(await zip.text(path));
-    const title = (names.get(path) || heading).slice(0, 120);
-    // The title is shown above the chapter, so it is not repeated as its first line.
-    if (title && paragraphs[0] === title) paragraphs.shift();
-    // A page with only its title, or a few words, is a cover or a divider between parts.
-    if (paragraphs.join(' ').length < 40) continue;
-    chapters.push({ title: title || `Part ${chapters.length + 1}`, paragraphs });
+  let contents = [];
+  for (const path of book.contents) {
+    if (contents.length || !zip.has(path)) continue;
+    contents = parseContents(await zip.text(path).catch(() => ''), path)
+      .map((entry) => ({ ...entry, part: entry.path ? numbers.get(entry.path) ?? -2 : -1 }))
+      .filter((entry) => entry.part !== -2); // it leads to a page that is not in the book
+    if (!contents.some((entry) => entry.part >= 0)) contents = [];
   }
-  if (!chapters.length) throw new EpubError('LingoLens found no text in this book. It may consist of pictures only.');
-  return { title: book.title.slice(0, 160) || fallbackTitle, author: book.author.slice(0, 120), chapters };
+  if (!contents.length) {
+    // Without a table of contents, the first heading of each page names it.
+    for (const [part, { path }] of parts.entries()) {
+      const { heading, paragraphs } = pageText(await zip.text(path).catch(() => ''));
+      if (heading || paragraphs.length) contents.push({ label: (heading || `Part ${contents.length + 1}`).slice(0, 200), path, id: '', depth: 0, part });
+    }
+  }
+  for (const entry of contents) if (entry.part >= 0) parts[entry.part].title ||= entry.label.slice(0, 120);
+  for (let i = 1; i < parts.length; i++) parts[i].title ||= parts[i - 1].title;
+
+  return {
+    title: book.title.slice(0, 160) || fallbackTitle,
+    author: book.author.slice(0, 120),
+    parts,
+    contents,
+    markup: (part) => zip.text(parts[part].path),
+    bytes: zip.bytes,
+    has: zip.has,
+  };
+}
+
+/**
+ * The part that was chapter `index` before 2026-12-15, when pages with less than a line of text were left
+ * out of a book, so a book kept since then opens at the chapter the learner was reading.
+ */
+export async function partOfOldChapter(book, index) {
+  let seen = -1;
+  for (let part = 0; part < book.parts.length; part++) {
+    const { heading, paragraphs } = pageText(await book.markup(part).catch(() => ''));
+    const named = book.contents.find((entry) => entry.part === part);
+    if (paragraphs[0] === ((named && book.parts[part].title) || heading.slice(0, 120))) paragraphs.shift();
+    if (paragraphs.join(' ').length >= 40 && ++seen === index) return part;
+  }
+  return 0;
 }

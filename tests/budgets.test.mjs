@@ -19,7 +19,8 @@ test('the package stays within its size budget', (t) => {
   // And to 6.65 MB on the same day for Coursera, the text reader and the controls of the lecture bar.
   // Raised to 6.75 MB on 2026-12-10 for grammar from saved examples (the rules, the AI explanation and the Grammar page).
   // Raised to 6.8 MB on 2026-12-15 for translating long selections, with and without AI.
-  assert.ok(total < 6.8 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
+  // Raised to 6.85 MB on 2026-12-15 for the book reader, which shows EPUB books as they are instead of as plain text.
+  assert.ok(total < 6.85 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
   // Raised from 1050 KB on 2026-12-08 for the dark colours of the remaining pages and of the YouTube and Udemy panels,
   // and for the daily goal, the reminder, the checks of known words and the voice choice.
   // Raised again on 2026-12-08 for the My words page.
@@ -31,7 +32,9 @@ test('the package stays within its size budget', (t) => {
   // Raised to 1360 KB on 2026-12-15 for Amazon's own models in Amazon Bedrock: their regions and their own request format.
   // Raised to 1385 KB on 2026-12-15 for translating long selections: the AI translation that fits the context, the text around a selection
   // and the layout of the save form for reading a passage.
-  assert.ok(parts.src < 1385 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised to 1455 KB on 2026-12-15 for the book reader (src/book/): building and cleaning the pages of a book, its styles,
+  // the marks, the contents and the reading settings. None of it is loaded by websites, videos or PDFs.
+  assert.ok(parts.src < 1455 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {
