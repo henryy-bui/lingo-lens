@@ -69,11 +69,11 @@ describe('Lecture subtitle bar controls', { skip: skipReason }, () => {
   test('the transcript lists every line, marks the one playing and jumps to a clicked line', async () => {
     await page.eval(inBar(`root.querySelector('.script-btn').click()`));
     await page.waitFor(inBar(`root.querySelectorAll('.script button').length > 2`));
-    const lines = await page.eval(inBar(`[...root.querySelectorAll('.script button span')].map((s) => s.textContent)`));
+    const lines = await page.eval(inBar(`[...root.querySelectorAll('.script button .words')].map((s) => s.textContent)`));
     assert.deepEqual(lines.slice(0, 3), ['Hello and welcome to the course.', '[Music]', 'Today we practise a well-known method.']);
     assert.equal(await page.eval(inBar(`root.querySelector('.script time').textContent`)), '0:00');
     await page.eval(inBar(`root.querySelectorAll('.script button')[2].click()`));
-    await page.waitFor(inBar(`root.querySelector('.script button.now span')?.textContent === 'Today we practise a well-known method.'`));
+    await page.waitFor(inBar(`root.querySelector('.script button.now .words')?.textContent === 'Today we practise a well-known method.'`));
     assert.ok((await time()) >= 3.5);
     assert.equal(await line(), 'Today we practise a well-known method.');
     if (process.env.LINGOLENS_SHOTS) {
@@ -83,6 +83,18 @@ describe('Lecture subtitle bar controls', { skip: skipReason }, () => {
       await page.screenshot(`${process.env.LINGOLENS_SHOTS}/lecture-controls.png`);
     }
     await page.eval(`document.querySelector('video').pause(), true`);
+    // A word of the transcript opens the save form with its line, without jumping to it.
+    const before = await time();
+    const word = await page.eval(inBar(`(() => { const w = [...root.querySelectorAll('.script button')][0].querySelectorAll('.w')[3]; const r = w.getBoundingClientRect(); return [w.textContent, r.left + r.width / 2, r.top + r.height / 2]; })()`));
+    assert.equal(word[0], 'to');
+    const phraseEnd = await page.eval(inBar(`(() => { const w = [...root.querySelectorAll('.script button')][0].querySelectorAll('.w')[5]; const r = w.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
+    await page.drag([word[1], word[2]], phraseEnd, 3);
+    await page.waitFor(inBar(`!!root.querySelector('.sf-card') && !root.querySelector('.sf-card').hidden`));
+    assert.equal(await page.eval(inBar(`root.querySelector('.sf-word').value`)), 'to the course');
+    assert.match(await page.eval(inBar(`root.querySelector('.sf-card').innerText`)), /Hello and welcome to the course/);
+    assert.ok(Math.abs((await time()) - before) < 0.5, 'picking words does not jump in the video');
+    await page.key('Escape');
+    await page.waitFor(inBar(`root.querySelector('.sf-card').hidden`));
     await page.eval(inBar(`root.querySelector('.learn-btn').click()`));
     assert.equal(await page.eval(inBar(`[...root.querySelectorAll('.learn-panel')].filter((p) => !p.hidden).length`)), 1, 'one panel at a time');
     await page.eval(inBar(`root.querySelector('.learn-close').click()`));

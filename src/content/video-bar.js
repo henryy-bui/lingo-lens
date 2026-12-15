@@ -110,6 +110,18 @@
 [data-lv-theme="dark"] .script button:hover { background: #2c3245; }
 [data-lv-theme="dark"] .script button.now { background: #2a2d5a; }
 [data-lv-theme="dark"] .script time { color: #a9b1bf; }
+/* The words of the transcript can be saved: the marks of the bar, in the colours of a light panel. */
+.script .w:hover { background: #e0e7ff; }
+.script .w.sel { background: #4f46e5; color: #ffffff; }
+.script .w.lvl-b1 { text-decoration-color: #16a34a; }
+.script .w.lvl-b2 { text-decoration-color: #2563eb; }
+.script .w.lvl-c1 { text-decoration-color: #ea580c; }
+.script .w.lvl-c2 { text-decoration-color: #dc2626; }
+[data-lv-theme="dark"] .script .w:hover { background: #3a3f7a; }
+[data-lv-theme="dark"] .script .w.lvl-b1 { text-decoration-color: #4ade80; }
+[data-lv-theme="dark"] .script .w.lvl-b2 { text-decoration-color: #60a5fa; }
+[data-lv-theme="dark"] .script .w.lvl-c1 { text-decoration-color: #fb923c; }
+[data-lv-theme="dark"] .script .w.lvl-c2 { text-decoration-color: #f87171; }
 /* Dark colours (data-lv-theme, see themeFollower in video-shared.js). The --ll colours are for the Words to learn list. */
 .learn-panel[data-lv-theme="dark"] { color-scheme: dark; background: #1e2230; color: #f1f3f7; box-shadow: 0 0 0 1px #343a4d, 0 8px 30px rgba(0, 0, 0, 0.6); --ll-text: #f1f3f7; --ll-muted: #a9b1bf; --ll-line: #343a4d; --ll-bg: #1e2230; --ll-hover: #2c3245; --ll-accent: #a5b4fc; --ll-soft: #2a2d5a; --ll-soft-text: #dfe3ff; --ll-mark: #6b5d00; --ll-problem: #fca5a5; }
 [data-lv-theme="dark"] .learn-head { border-bottom-color: #343a4d; }
@@ -537,8 +549,10 @@
       ui.toast = h('div', { class: 'toast', role: 'status', hidden: true });
       ui.learnButton = h('button', { class: 'learn-btn', type: 'button', title: 'Harder words in this lecture that you have not saved yet', 'aria-pressed': 'false', hidden: true, onclick: () => toggleLearn() }, 'Words to learn');
       ui.practiceButton = h('button', { class: 'learn-btn', type: 'button', title: 'Dictation and shadowing: type or say the sentences of this lecture', 'aria-pressed': 'false', hidden: true, onclick: () => togglePractice() }, 'Practise');
-      ui.scriptButton = h('button', { class: 'learn-btn script-btn', type: 'button', title: 'Every line of this lecture. Click a line to play from there.', 'aria-pressed': 'false', hidden: true, onclick: () => toggleScript() }, 'Transcript');
+      ui.scriptButton = h('button', { class: 'learn-btn script-btn', type: 'button', title: 'Every line of this lecture. Click a line to play from there, or a word to save it.', 'aria-pressed': 'false', hidden: true, onclick: () => toggleScript() }, 'Transcript');
       ui.scriptBody = h('div', { class: 'learn-body' });
+      ui.scriptBody.addEventListener('mousedown', onScriptDown);
+      ui.scriptBody.addEventListener('mouseover', onScriptOver);
       ui.scriptPanel = h(
         'section',
         { class: 'learn-panel', 'aria-label': 'Transcript', hidden: true },
@@ -650,9 +664,11 @@
       }
     }
 
-    /* ---------- the transcript: every line of the lecture, to read and to jump from ---------- */
+    /* ---------- the transcript: every line of the lecture, to read, to jump from and to save words from ---------- */
 
-    let scriptCues = null; // the lines the list was drawn from
+    let scriptDrawn = null; // what the list was drawn from: the lines, the saved words and the level marks
+    let scriptPick = null; // words being picked in the transcript: { row, i, start, end }
+    let scriptPicked = false; // the click that ends a pick does not also play the line
 
     function toggleScript(open = !!ui.scriptPanel?.hidden) {
       if (!ui.scriptPanel || ui.scriptPanel.hidden === !open) return;
@@ -660,23 +676,84 @@
       ui.scriptButton.setAttribute('aria-pressed', String(open));
       if (!open) return;
       toggleLearn(false);
-      scriptCues = null;
+      scriptDrawn = null;
       renderScript();
+    }
+
+    function jumpTo(cue) {
+      if (!state.video) return;
+      state.autoPausedCue = -1;
+      seekTo(state.video, cue.start + 0.001);
+      state.video.play().catch(() => {});
     }
 
     function renderScript() {
       if (!ui.scriptPanel || ui.scriptPanel.hidden) return;
-      if (scriptCues !== state.cues) {
-        scriptCues = state.cues;
-        const jump = (cue) => {
-          if (!state.video) return;
-          state.autoPausedCue = -1;
-          seekTo(state.video, cue.start + 0.001);
-          state.video.play().catch(() => {});
-        };
-        ui.scriptBody.replaceChildren(h('ol', { class: 'script' }, state.cues.map((cue, i) => h('li', null, h('button', { type: 'button', 'data-i': i, title: 'Play from here', onclick: () => jump(cue) }, h('time', null, Captions.formatTime(cue.start)), h('span', null, cue.text))))));
+      const drawn = [state.cues, state.byKey, settings.levelMarks, !!globalThis.LVLevels];
+      if (!scriptDrawn || drawn.some((part, k) => part !== scriptDrawn[k])) {
+        scriptDrawn = drawn;
+        const row = (cue, i) =>
+          h(
+            'li',
+            null,
+            h(
+              'button',
+              { type: 'button', 'data-i': i, title: 'Play from here, or click a word to save it', onclick: () => (scriptPicked ? (scriptPicked = false) : jumpTo(cue)) },
+              h('time', null, Captions.formatTime(cue.start)),
+              h('span', { class: 'words' }, wordSpans(cue.tokens))
+            )
+          );
+        ui.scriptBody.replaceChildren(h('ol', { class: 'script' }, state.cues.map(row)));
       }
       markScriptLine(true);
+    }
+
+    /* A click on a word of the transcript saves it with its line, and a drag across the words of one line saves a phrase. */
+    function scriptWord(event) {
+      const word = event.target.closest?.('.script .w');
+      const row = word?.closest('button[data-i]');
+      return word && row ? { row, i: Number(row.dataset.i), w: Number(word.dataset.i) } : null;
+    }
+
+    function markScriptPick() {
+      const { row, start, end } = scriptPick;
+      for (const word of row.querySelectorAll('.w')) {
+        const w = Number(word.dataset.i);
+        word.classList.toggle('sel', w >= Math.min(start, end) && w <= Math.max(start, end));
+      }
+    }
+
+    function onScriptDown(event) {
+      const hit = event.button === 0 && scriptWord(event);
+      if (!hit) return;
+      event.preventDefault();
+      scriptPick = { row: hit.row, i: hit.i, start: hit.w, end: hit.w };
+      markScriptPick();
+    }
+
+    function onScriptOver(event) {
+      const hit = scriptPick && scriptWord(event);
+      if (!hit || hit.row !== scriptPick.row || hit.w === scriptPick.end) return;
+      scriptPick.end = hit.w;
+      markScriptPick();
+    }
+
+    function onScriptUp() {
+      if (!scriptPick) return;
+      const { row, i, start, end } = scriptPick;
+      scriptPick = null;
+      scriptPicked = true;
+      setTimeout(() => (scriptPicked = false), 0); // after the click that follows, if any
+      for (const word of row.querySelectorAll('.w.sel')) word.classList.remove('sel');
+      const cue = state.cues[i];
+      if (!cue) return;
+      if (state.formOpen) closeForm();
+      // The bar shows the line the words come from while the form is open.
+      state.line = { text: cue.text, tokens: cue.tokens, start: cue.start, index: i };
+      state.lineKey = `${i}|${cue.text}`;
+      state.selection = { start, end };
+      renderLine();
+      openForm().catch((err) => toast(err.message, 'error'));
     }
 
     /** Marks the line that is playing, and keeps it in view unless the learner is reading elsewhere in the list. */
@@ -776,6 +853,26 @@
     const knownMarks = (tokens) => Video.knownMarks(tokens, state.phraseIndex);
     const levelFor = (tokens, i) => Video.levelFor(tokens, i, settings.levelMarks);
 
+    /** The words of a line as spans, with saved words, harder words and the words being picked marked. */
+    function wordSpans(tokens, sel = null) {
+      const marks = knownMarks(tokens);
+      const fragment = document.createDocumentFragment();
+      tokens.forEach((token, i) => {
+        if (i) fragment.append(' ');
+        const mark = marks[i];
+        const classes = ['w'];
+        if (mark) classes.push('known');
+        if (mark && state.byKey.get(mark.key)?.status === 'known') classes.push('mastered');
+        const level = mark ? '' : levelFor(tokens, i);
+        if (level) classes.push('lvl', `lvl-${level.toLowerCase()}`);
+        if (sel && i >= Math.min(sel.start, sel.end) && i <= Math.max(sel.start, sel.end)) classes.push('sel');
+        const entry = mark && state.byKey.get(mark.key);
+        const title = entry ? `${entry.word}: ${entry.meaning || 'saved'}` : level ? globalThis.LVLevels.describeLevel(level) : null;
+        fragment.append(h('span', { class: classes.join(' '), 'data-i': i, title }, token.raw));
+      });
+      return fragment;
+    }
+
     function renderLine() {
       if (!ui.bar) return;
       const line = practising() ? null : state.line;
@@ -785,22 +882,7 @@
       ui.bar.classList.toggle('blurred', !!settings.blurSubtitles && !state.formOpen && !state.selection);
       for (const button of [ui.prev, ui.next]) button.disabled = !state.cues.length;
       if (!line) return ui.bar.replaceChildren();
-      const marks = knownMarks(line.tokens);
-      const sel = state.selection;
-      const fragment = document.createDocumentFragment();
-      line.tokens.forEach((token, i) => {
-        if (i) fragment.append(' ');
-        const mark = marks[i];
-        const classes = ['w'];
-        if (mark) classes.push('known');
-        if (mark && state.byKey.get(mark.key)?.status === 'known') classes.push('mastered');
-        const level = mark ? '' : levelFor(line.tokens, i);
-        if (level) classes.push('lvl', `lvl-${level.toLowerCase()}`);
-        if (sel && i >= Math.min(sel.start, sel.end) && i <= Math.max(sel.start, sel.end)) classes.push('sel');
-        const entry = mark && state.byKey.get(mark.key);
-        const title = entry ? `${entry.word}: ${entry.meaning || 'saved'}` : level ? globalThis.LVLevels.describeLevel(level) : null;
-        fragment.append(h('span', { class: classes.join(' '), 'data-i': i, title }, token.raw));
-      });
+      const fragment = wordSpans(line.tokens, state.selection);
       const translation = translationFor(line);
       const problem = !translation && translationLang() && state.translationProblem;
       const under = translation ? h('div', { class: 'trans', lang: settings.meaningLang }, translation) : problem ? h('div', { class: 'trans problem' }, problem) : null;
@@ -929,6 +1011,7 @@
       }
     }
     for (const type of ['keydown', 'keyup', 'keypress']) window.addEventListener(type, guardKeys, true);
+    window.addEventListener('mouseup', onScriptUp, true);
 
     /*
      * A self check for problem reports. When a lecture has played for half a minute and no subtitle

@@ -38,7 +38,9 @@ test('the scripts each page loads stay within their budgets', (t) => {
   // blur, pausing after each line, stepping through the lines and the transcript.
   // Netflix added on 2026-12-10, with its page hook counted in the same way as Udemy's.
   // All lowered by about 138 KB on 2026-12-15: the CEFR word list is now loaded only when "Mark harder words" is on.
-  const budgets = { website: 66, youtube: 134, udemy: 119, coursera: 113, netflix: 120 }; // KB
+  // Udemy, Coursera and Netflix raised by 5 KB on 2026-12-15 for the LingoLens keys they now share with YouTube and
+  // for saving words from the transcript.
+  const budgets = { website: 66, youtube: 134, udemy: 124, coursera: 118, netflix: 125 }; // KB
   const sizes = pageScriptBytes();
   for (const [page, budget] of Object.entries(budgets)) {
     t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);
