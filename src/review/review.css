@@ -15,7 +15,7 @@
 
 .sync.waiting { color: var(--lv-warn-text); }
 .sync.problem { color: var(--again); }
-.sync button { flex: none; margin-left: 6px; }
+.sync-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; padding: 9px 20px; border-bottom: 1px solid var(--lv-warn-line); background: var(--lv-warn-soft-2); color: var(--lv-warn-ink); font-size: 14px; text-align: center; }
 
 
 main { gap: 14px; max-width: 680px; padding-bottom: 40px; }

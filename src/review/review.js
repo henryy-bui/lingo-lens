@@ -693,6 +693,8 @@ async function renderSync() {
   const { outbox } = await chrome.storage.local.get('outbox');
   const el = $('sync');
   const count = outbox?.items?.length || 0;
+  const banner = $('sync-banner');
+  banner.hidden = true;
   el.className = 'sync';
   // One line, cut short with the whole message on hover, so the header never grows and moves the card.
   const show = (text, ...extra) => {
@@ -705,8 +707,11 @@ async function renderSync() {
   }
   const changes = `${count} ${count === 1 ? 'change' : 'changes'}`;
   if (outbox.error && outbox.error.code !== 'BUSY') {
+    // The bar says how many changes wait; the reason and what to do get a line of their own below it.
     el.classList.add('problem');
-    show(`${changes} waiting. ${outbox.error.message}`, outbox.error.code !== 'AUTH' ? button('Try again', syncNow) : null);
+    show(`${changes} waiting`);
+    banner.replaceChildren(h('span', {}, `${changes} could not be saved to your sheet yet. ${outbox.error.message}`), outbox.error.code !== 'AUTH' ? h('button', { class: 'btn small', type: 'button', onclick: syncNow }, 'Try again') : '');
+    banner.hidden = false;
   } else {
     el.classList.add('waiting');
     show(`Saving ${changes} to your sheet`);
