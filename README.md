@@ -177,9 +177,12 @@ Choose **Open an EPUB book** to read an e-book in the EPUB format from your comp
 
 The button at the left of the bar opens **Contents**, with every chapter and section of the book and the one on screen highlighted, and **Words** with the harder words of the whole chapter that you have not saved yet. **Show** goes to a word in the text, and pressing it again goes to the next place where it is used. The bar also shows how much of the book you have read and about how long the rest of the chapter takes. A note number opens its note in a small box, and after you follow a link in the text, **Back to where you were** returns to your place. Choose the magnifying glass to find a word or a phrase in the whole book: the places are listed under their chapter and section, and Enter goes from one to the next. The bookmark button keeps the place you are reading, and **Bookmarks** lists these places and leads back to them. Choose **Aa** to change the text size, the font, the space between the lines, the page width and the colours (light, sepia or dark). The book opens again at the paragraph where you stopped.
 
+You can scroll through a book or turn its pages: choose **Scroll** or **Pages** in the **Aa** menu. With pages, a wide window shows two of them side by side, and the arrows at the sides, the keys and the mouse wheel turn them. Wide program code is folded to fit the page. Your place, bookmarks and search work the same in both.
+
 | Key | What it does |
 | --- | --- |
-| **Right arrow**, **Left arrow** | Go to the next or the previous part of the book |
+| **Right arrow**, **Left arrow** | Go to the next or the previous part of the book, or turn the page |
+| **Space**, **Page Down**, **Page Up**, **Home**, **End** | Scroll, or turn the pages |
 | **S** | Save or translate the selected text |
 | **B** | Bookmark this place, or remove its bookmark |
 | **/** or **Ctrl+F** | Find in this book |
@@ -559,6 +562,7 @@ src/book/book-style.js      Keeps the useful and harmless part of a book's own s
 src/book/marks.js           Marks saved and harder words in a book without changing its text
 src/book/search-panel.js    Finding words and phrases in a whole book
 src/book/covers.js          Small pictures of the covers for the library
+src/book/flow.js            Scrolling or turning pages, and the place on screen
 src/book/keys.js            The keyboard shortcuts of the book reader and their list
 src/book/bookmarks.js       The bookmarks of a book: the button, the list and the line next to the text
 src/book/books.js           The books kept on this computer and the place in each

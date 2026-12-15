@@ -28,6 +28,11 @@
       <div class="menu-wrap">
         <button id="view-toggle" class="tool view-tool" type="button" title="Text size and colours" aria-label="Text size and colours" aria-haspopup="true" aria-expanded="false">Aa</button>
         <div id="view-menu" class="menu" role="group" aria-label="Text size and colours" hidden>
+          <div class="menu-label" id="flow-label">Move through the book</div>
+          <div class="choices" role="radiogroup" aria-labelledby="flow-label">
+            <button type="button" role="radio" data-view="flow" value="scroll">Scroll</button>
+            <button type="button" role="radio" data-view="flow" value="pages">Pages</button>
+          </div>
           <div class="menu-label">Text size</div>
           <div class="sizes">
             <button id="smaller" type="button" aria-label="Smaller text">A</button>
@@ -84,6 +89,9 @@
       <button id="prev-end" class="end" type="button"><small>Previous</small><span></span></button>
       <button id="next-end" class="end next" type="button"><small>Next</small><span></span></button>
     </nav>
+    <button id="turn-back" class="turn" type="button" title="Previous page" aria-label="Previous page"></button>
+    <button id="turn-on" class="turn on" type="button" title="Next page" aria-label="Next page"></button>
+    <p id="page-now" class="page-now"></p>
   </main>
 
   <button id="go-back" class="go-back" type="button" hidden>Back to where you were</button>

@@ -1,15 +1,15 @@
 /*
  * How the learner likes to read a book: the colours, the size of the text, the space between the lines,
- * the width of the page and the font (classic script, loaded in the head so a dark page never
+ * the width of the page, the font, and scrolling or turning pages (classic script, loaded in the head so a dark page never
  * flashes white). book.js changes the choices through LVBookView.
  *
  * Until the learner picks colours here, a book follows Appearance in the popup, or else the computer.
  */
 (() => {
   const KEY = 'lingolens-book-view';
-  const CHOICES = { theme: ['light', 'sepia', 'dark'], line: ['tight', 'normal', 'wide'], width: ['narrow', 'normal', 'wide'], font: ['sans', 'serif'] };
+  const CHOICES = { theme: ['light', 'sepia', 'dark'], line: ['tight', 'normal', 'wide'], width: ['narrow', 'normal', 'wide'], font: ['sans', 'serif'], flow: ['scroll', 'pages'] };
   const SIZES = [14, 15, 16, 17, 18, 20, 22, 24, 27, 30];
-  const DEFAULTS = { theme: '', size: 18, line: 'normal', width: 'normal', font: 'sans' };
+  const DEFAULTS = { theme: '', size: 18, line: 'normal', width: 'normal', font: 'sans', flow: 'scroll' };
   const root = document.documentElement;
 
   const stored = (key) => {
@@ -37,7 +37,7 @@
     const theme = view.theme || stored('lingolens-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     root.dataset.theme = theme;
     root.dataset.lvTheme = theme === 'dark' ? 'dark' : 'light'; // the save form follows the page colours
-    for (const name of ['line', 'width', 'font']) root.dataset[name] = view[name];
+    for (const name of ['line', 'width', 'font', 'flow']) root.dataset[name] = view[name];
     root.style.setProperty('--book-size', `${view.size}px`);
     return { ...view, theme };
   }

@@ -403,9 +403,113 @@ describe('EPUB books', { skip: skipReason }, () => {
     await page.waitFor(`!document.querySelector('#keys').open`);
   });
 
+  test('pages are turned instead of scrolled, with the same places, search, bookmarks and saving', async () => {
+    await openLibrary();
+    const LONG = { ...RICH_BOOK, 'OEBPS/content.opf': RICH_BOOK['OEBPS/content.opf'].replace('The Rich Garden', 'The Long Garden') };
+    const file = Object.keys(LONG).find((name) => String(LONG[name]).includes('A long walk</h1>'));
+    const filler = Array.from({ length: 60 }, (_, i) => `<p id="walk${i}">Walk number ${i} goes along the quiet river, over the old bridge and past the mill, where the path turns to the hills and the wind is always a little colder than before.</p>`).join('');
+    LONG[file] = String(LONG[file]).replace('</h1>', `</h1>${filler}`).replace('</body>', '<p>The zanzibar ends the walk.</p></body>');
+    await choose(makeZip(LONG), 'long.epub');
+    await bookShown();
+    await page.waitFor(`!document.querySelector('#bookmark').disabled`);
+    const pages = async () => (await page.eval(`document.querySelector('#page-now').textContent`)).match(/\d+/g).map(Number);
+    const onPage = (number) => page.waitFor(`document.querySelector('#page-now').textContent.startsWith('Page ${number} of')`);
+    const onSection = (name) => page.waitFor(`document.querySelector('#section').textContent === ${JSON.stringify(name)}`);
+    const choosePages = (value) => page.eval(`(document.querySelector('[data-view="flow"][value="${value}"]').click(), true)`);
+    /** The paragraphs of the walk that begin on the page on screen. */
+    const walks = () => page.eval(`(() => { const box = document.querySelector('#book-text').getBoundingClientRect(); return [...document.querySelectorAll('[id*="walk"], #book-text p')].filter((p) => /^Walk number/.test(p.textContent)).filter((p) => { const r = p.getClientRects()[0]; return r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom + 1; }).map((p) => Number(p.textContent.match(/\\d+/)[0])); })()`);
+
+    /** All paragraphs of the walk of which at least a line is on screen. */
+    const visible = () => page.eval(`(() => { const box = document.querySelector('#book-text').getBoundingClientRect(); return [...document.querySelectorAll('#book-text p')].filter((p) => /^Walk number/.test(p.textContent) && [...p.getClientRects()].some((r) => r.left >= box.left && r.right <= box.right)).map((p) => Number(p.textContent.match(/\\d+/)[0])); })()`);
+
+    await choosePages('pages');
+    await onPage(1);
+    await page.waitFor(`!document.querySelector('#book-text img.waiting')`);
+    await sleep(100);
+    await page.eval(`(document.querySelector('#book-text a[data-note]').click(), true)`);
+    await page.waitFor(`!document.querySelector('#note').hidden`);
+    assert.ok(await page.eval(`(() => { const r = document.querySelector('#note').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()`), 'a note opens next to its number');
+    await page.key('Escape');
+    for (let [at, all] = await pages(); at < all; at++) {
+      await page.key('PageDown');
+      await onPage(at + 1);
+    }
+    await onSection('Tables');
+    await page.key('PageDown');
+    await onSection('2. A long walk');
+    await onPage(1);
+    assert.equal(await page.eval(`scrollY`), 0);
+    const [, count] = await pages();
+    assert.ok(count > 2, `the long part has pages, and not ${count}`);
+
+    const seen = [];
+    for (let i = 1; i <= count; i++) {
+      await onPage(i);
+      seen.push(...(await walks()));
+      if (i < count) await page.key(i % 2 ? 'ArrowRight' : ' ');
+    }
+    assert.deepEqual([...new Set(seen)], Array.from({ length: 60 }, (_, i) => i), 'every paragraph is on a page, in order');
+    await page.key('Home');
+    await onPage(1);
+    await page.key('End');
+    await onPage(count);
+
+    // One movement of the wheel turns one page, however many small steps it sends.
+    await page.eval(`(() => { for (const deltaY of [-30, -60, -40, -20, -8, -3]) document.querySelector('#book-text').dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })); return true; })()`);
+    await onPage(count - 1);
+
+    // The place stays in another size, in the other way to read, and after the book is opened again.
+    await page.key('Home');
+    await page.key('ArrowRight');
+    await onPage(2);
+    const [held] = await walks();
+    const [reading] = await visible();
+    assert.ok(held > 0 && reading > 0);
+    await page.key('+');
+    assert.ok((await visible()).includes(reading));
+    await page.key('-');
+    await onPage(2);
+    assert.equal((await walks())[0], held);
+    await choosePages('scroll');
+    assert.ok(await page.eval(`scrollY > 200`));
+    assert.equal(await page.eval(`getComputedStyle(document.querySelector('#turn-on')).display`), 'none');
+    await choosePages('pages');
+    await onPage(2);
+    await sleep(600);
+    await page.reload();
+    await bookShown();
+    await onPage(2);
+    assert.equal((await walks())[0], held);
+    await shot('book-pages');
+
+    await page.key('b');
+    await page.waitFor(`document.querySelector('#bookmark').getAttribute('aria-pressed') === 'true'`);
+    await page.key('ArrowRight');
+    await page.waitFor(`document.querySelector('#bookmark').getAttribute('aria-pressed') === 'false'`);
+    await page.key('ArrowLeft');
+    await page.waitFor(`document.querySelector('#bookmark').getAttribute('aria-pressed') === 'true'`);
+    await page.key('b');
+
+    await page.key('/', { text: '/' });
+    await page.eval(`(() => { const box = document.querySelector('.find-box'); box.value = 'zanzibar'; box.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    await page.waitFor(`document.querySelector('#panel-find').innerText.includes('zanzibar')`);
+    await page.key('Enter');
+    await page.waitFor(`(() => { const [now, all] = document.querySelector('#page-now').textContent.match(/\\d+/g); return now === all; })()`);
+
+    // The arrow before the first page leads to the last page of the part before.
+    await page.eval(`document.activeElement.blur(), true`);
+    await page.key('Home');
+    await onPage(1);
+    await page.key('ArrowLeft');
+    await onSection('Tables');
+    const [at, all] = await pages();
+    assert.equal(at, all);
+    await choosePages('scroll');
+  });
+
   test('the library holds twenty books, never drops one by itself, and shows a title where there is no cover', async () => {
     await openLibrary();
-    const [mine] = (await page.eval(`chrome.storage.local.get('epubBooks')`)).epubBooks;
+    const mine = (await page.eval(`chrome.storage.local.get('epubBooks')`)).epubBooks.find((one) => one.title === 'The Rich Garden');
     const others = Array.from({ length: 19 }, (_, i) => ({ id: `other${i}`, title: `Book ${i}`, author: '', parts: 1, progress: i === 0 ? 1 : 0, at: '2026-12-01T08:00:00.000Z' }));
     await page.eval(`chrome.storage.local.set({ epubBooks: ${JSON.stringify([...others, mine])} })`);
     await openLibrary();

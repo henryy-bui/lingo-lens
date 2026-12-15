@@ -7,9 +7,8 @@
  * harder words are marked without changing the text (marks.js), any word or passage can be saved or
  * translated (word-picker.js), and the place in the book is kept.
  *
- * A place is { part, block, at, gap }: the first paragraph on screen (block), how far into it the top of
- * the window is (at, from 0 to 1) or how far above it (gap, in pixels). So it stays right when the
- * size of the text or of the window changes.
+ * The learner scrolls or turns pages (flow.js). A place is { part, block, at, gap }: the first paragraph on
+ * screen and how far into it the screen begins, so it stays right when the size of the text changes.
  */
 import '../ui/report-errors.js';
 import '../shared/common.js';
@@ -31,13 +30,13 @@ import { buildChapter, parsePage, rangeIn, stylesOf, withoutNoteBrackets } from 
 import { createMarks } from './marks.js';
 import { createBookmarks } from './bookmarks.js';
 import { createKeys } from './keys.js';
+import { createPaging, createScrolling, listenToWheel } from './flow.js';
 import { createSearch } from './search-panel.js';
 
 const $ = (id) => document.getElementById(id);
 const View = globalThis.LVBookView;
 const root = document.documentElement;
 const text = $('book-text');
-const TOP = 60; // the line under the bar where reading starts
 const WIDE = 1000; // from this width on, the sidebar stands next to the text (see book.css)
 const KEPT_PARTS = 3; // parts kept ready: the one on screen and its neighbours
 const LETTERS_PER_MINUTE = 1100; // about 190 words, a careful reader of a second language
@@ -125,7 +124,8 @@ const waiting = new WeakMap(); // an <img> -> its picture
 async function loadPicture(img) {
   watcher.unobserve(img);
   const picture = waiting.get(img);
-  if (!picture || picture.url) return;
+  if (!picture || picture.started) return;
+  picture.started = true;
   try {
     const type = picture.svg ? TYPES.svg : TYPES[picture.path.split('.').pop().toLowerCase()];
     if (!type) throw new Error('not a picture');
@@ -137,42 +137,42 @@ async function loadPicture(img) {
     if (img.alt) img.after(h('em', null, `[${img.alt}]`));
   }
   img.classList.remove('waiting');
+  if (flow === paging && now?.root.contains(img)) settleSoon();
+}
+
+let loading = null; // the part whose pictures are being loaded
+/** With pages, all pictures of the part are loaded, the nearest first, so that the number of pages is right soon. */
+async function loadPictures() {
+  const part = now;
+  const left = () => part.pictures.filter((picture) => !picture.started);
+  left().filter(({ img }) => paging.isNear(img)).forEach(({ img }) => loadPicture(img));
+  if (loading === part) return;
+  loading = part;
+  for (let more = left(); more.length && now === part && flow === paging; more = left()) await Promise.all(more.slice(0, 6).map(({ img }) => loadPicture(img)));
+  if (loading === part) loading = null;
+}
+
+let settling = 0;
+/** Pictures take their place when they are loaded, which can push the text to other pages. */
+function settleSoon() {
+  settling ||= requestAnimationFrame(() => {
+    settling = 0;
+    settle();
+  });
 }
 
 /* ---------- the place in the book ---------- */
 
-const blockTop = (i) => now.blocks[i].el.getBoundingClientRect().top;
+const scrolling = createScrolling({ now: () => now });
+const paging = createPaging({ now: () => now, main: document.querySelector('.page'), text });
+let flow = View.read().flow === 'pages' ? paging : scrolling;
 
-/** The number of the first block that is still on screen below the bar, or -1. */
-function blockOnTop() {
-  let low = 0;
-  let high = now.blocks.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (now.blocks[middle].el.getBoundingClientRect().bottom > TOP) high = middle;
-    else low = middle + 1;
-  }
-  return low < now.blocks.length ? low : -1;
-}
-
-function placeNow() {
-  const block = scrollY < 4 ? -1 : blockOnTop();
-  if (block < 0) return { part: now.part, block: -1, at: scrollY / Math.max(1, root.scrollHeight - innerHeight), gap: 0 };
-  const { top, height } = now.blocks[block].el.getBoundingClientRect();
-  return { part: now.part, block, at: top < TOP ? (TOP - top) / height : 0, gap: Math.max(0, Math.round(top - TOP)) };
-}
-
-function showPlace({ block = -1, at = 0, gap = 0 } = {}) {
-  const el = now.blocks[block]?.el;
-  if (!el) return window.scrollTo(0, at * (root.scrollHeight - innerHeight));
-  const { top, height } = el.getBoundingClientRect();
-  window.scrollTo(0, scrollY + top + at * height - gap - TOP);
-}
+const placeNow = () => ({ part: now.part, ...flow.place() });
 
 /** How much of the part is read, from 0 to 1. */
 function readOfPart() {
-  if (innerHeight + scrollY >= root.scrollHeight - 4) return 1;
-  const block = blockOnTop();
+  if (flow.isAtEnd()) return 1;
+  const block = flow.first();
   if (block < 0 || !now.letters) return 0;
   return now.blocks[block].before / now.letters;
 }
@@ -227,11 +227,18 @@ function headingOf(range) {
 let settled = null; // the place after the last scroll, to come back to when the window gets another width
 let widthThen = innerWidth;
 window.addEventListener('resize', () => {
-  if (innerWidth === widthThen) return;
+  if (innerWidth === widthThen && flow === scrolling) return;
   if (innerWidth < WIDE && widthThen >= WIDE) showSidebar(false); // there it would lie over the text
   widthThen = innerWidth;
-  if (now && settled) showPlace(settled);
+  settle();
 });
+
+/** Shows the same place again after the text got another shape. */
+function settle() {
+  if (!now || !settled) return;
+  flow.show(settled);
+  if (flow === paging) moved(false); // no scrolling tells the reader to look again
+}
 
 /** Shows the place in the bar and marks the section in the contents. */
 function updatePlace() {
@@ -245,9 +252,15 @@ function updatePlace() {
   $('place').replaceChildren(`${percent}%`, h('span', { class: 'left' }, left));
   $('place').title = $('place').textContent;
 
-  const block = blockOnTop();
-  const onTop = block < 0 ? (scrollY < 4 ? 0 : Infinity) : blockTop(block) - TOP > innerHeight / 3 ? block - 1 : block;
-  const section = sectionAt(onTop);
+  if (flow === paging) {
+    const { page, count } = paging.pages();
+    $('page-now').textContent = `Page ${page + 1} of ${count}`;
+    $('turn-back').disabled = page === 0 && now.part === 0;
+    $('turn-on').disabled = page === count - 1 && now.part === book.parts.length - 1;
+    loadPictures();
+  }
+
+  const section = sectionAt(flow.reading());
   if (section === sectionNow) return;
   sectionNow = section;
   $('section').textContent = section?.label || book.title;
@@ -255,19 +268,48 @@ function updatePlace() {
   markSection();
 }
 
-let landed = 0; // where the page stood after the last move
+let landed = 0; // where the text stood after the last move
 let frame = 0;
-window.addEventListener('scroll', () => {
+/** The text was scrolled or a page was turned. read: by the learner, who reads on from here. */
+function moved(read = true) {
   hideNote();
-  if (Math.abs(scrollY - landed) > innerHeight * 1.5) $('go-back').hidden = true; // the learner reads on from here
   tip.hide();
+  if (read && flow.isFarFrom(landed)) $('go-back').hidden = true;
   frame ||= requestAnimationFrame(() => {
     frame = 0;
     updatePlace();
   });
   clearTimeout(saveTimer);
   saveTimer = setTimeout(keepPlace, 400);
-}, { passive: true });
+}
+window.addEventListener('scroll', () => flow === scrolling && moved(), { passive: true });
+
+/** Turns the page, and goes on in the next or the previous part of the book at the end of this one. */
+function turn(by) {
+  if (!now) return;
+  picker.hide();
+  window.getSelection()?.removeAllRanges(); // what was selected is on the page before
+  const { page, count } = paging.pages();
+  if (paging.turn(Math.max(-page, Math.min(count - 1 - page, by)) || by)) return moved();
+  const part = now.part + Math.sign(by);
+  if (!Number.isFinite(by) || part < 0 || part >= book.parts.length) return;
+  keepPlace();
+  $('go-back').hidden = true;
+  const place = { block: -1, at: by < 0 ? 1 : 0 };
+  history.replaceState({ ...history.state, place: { part, ...place } }, '');
+  show(part, place);
+}
+$('turn-back').append(icon(ICONS.prev, 24));
+$('turn-on').append(icon(ICONS.next, 24));
+$('turn-back').addEventListener('click', () => turn(-1));
+$('turn-on').addEventListener('click', () => turn(1));
+listenToWheel(document.querySelector('.page'), (by) => !form.isOpen() && turn(by), () => flow === paging);
+text.addEventListener('focusin', ({ target }) => {
+  // The Tab key can lead to a link on another page.
+  if (flow !== paging || !now || paging.isOnPage(target)) return;
+  paging.showElement(target);
+  moved();
+});
 window.addEventListener('pagehide', keepPlace);
 
 /* ---------- moving through the book ---------- */
@@ -294,21 +336,22 @@ async function show(part, where = {}) {
     chapterNow = chapterOf(book, part);
     document.adoptedStyleSheets = [now.sheet];
     text.replaceChildren(now.root);
+    flow.layout();
     for (const picture of now.pictures) {
       waiting.set(picture.img, picture);
-      if (!picture.url) watcher.observe(picture.img);
+      if (!picture.started) watcher.observe(picture.img);
     }
   }
   const target = where.id && now.anchors.get(where.id);
   if (where.word) showWord(where.word);
-  else if (target) window.scrollTo(0, scrollY + target.getBoundingClientRect().top - TOP - 8);
-  else showPlace(where);
-  landed = scrollY;
+  else if (target) flow.showElement(target);
+  else flow.show(where);
+  landed = flow.spot();
   sectionNow = null; // so that the bar is filled again
   showEnds();
   updatePlace();
   if (learnFor !== chapterNow.first) showLearn(); // the list stays as it is inside a chapter, with its focus
-  marks.show(now.blocks, blockOnTop());
+  marks.show(now.blocks, flow.first());
   bookmarks.show();
   markFound();
   clearTimeout(saveTimer);
@@ -489,7 +532,10 @@ function showSidebar(open) {
   $('sidebar').hidden = !open;
   root.classList.toggle('sidebar-open', open);
   $('sidebar-toggle').setAttribute('aria-expanded', String(open));
-  if (place) showPlace(place);
+  if (place) {
+    settled = place;
+    settle();
+  }
   if (open) markSection();
   showLearn();
   markFound();
@@ -539,12 +585,11 @@ function stepLabel({ word, places }) {
   return step && places.length > 1 ? `${step} of ${places.length}` : 'Show';
 }
 
-/** Scrolls a word of the part on screen to the middle of the window and makes it stand out. */
+/** Shows a word of the part on screen and makes it stand out. */
 function showWord({ block: i, start, end }) {
   const block = now.blocks[i];
   if (!block) return;
-  const { top } = rangeIn(block, start, end).getBoundingClientRect();
-  window.scrollTo(0, scrollY + top - innerHeight / 2);
+  flow.showRange(rangeIn(block, start, end), i);
   marks.flash(block, start, end);
 }
 
@@ -619,17 +664,17 @@ const bookmarks = createBookmarks({
     let place = placeNow();
     const next = now.blocks[place.block + 1];
     // When only the end of a paragraph is left at the top, the learner means the next one.
-    if (place.block >= 0 && place.at > 0.5 && next && next.el.getBoundingClientRect().top < innerHeight / 2) place = { part: now.part, block: place.block + 1, at: 0, gap: 0 };
-    if (place.block < 0 && now.blocks[0]?.el.getBoundingClientRect().top < innerHeight) place = { part: now.part, block: 0, at: 0, gap: 0 };
+    if (place.block >= 0 && place.at > 0.5 && next && flow.sees(place.block + 1)) place = { part: now.part, block: place.block + 1, at: 0, gap: 0 };
+    if (place.block < 0 && now.blocks[0] && flow.sees(0)) place = { part: now.part, block: 0, at: 0, gap: 0 };
     const words = withoutNoteBrackets(now.blocks[place.block]?.text || '').replace(/\s+/g, ' ').trim();
     return { ...place, section: sectionAt(place.block)?.label || book.title, text: words.length > 120 ? `${words.slice(0, 120).replace(/\s\S*$/, '')}\u2026` : words, progress: progressNow() };
   },
   onScreen() {
     if (!now) return { part: -1, first: 0, last: 0 };
-    const first = blockOnTop();
-    if (first === 0 && blockTop(0) >= innerHeight) return { part: now.part, first: -1, last: 0 }; // only a picture is on screen
+    const first = flow.first();
+    if (first === 0 && !flow.sees(0)) return { part: now.part, first: -1, last: 0 }; // only a picture is on screen
     let last = first;
-    while (first >= 0 && last + 1 < now.blocks.length && blockTop(last + 1) < innerHeight) last++;
+    while (first >= 0 && last + 1 < now.blocks.length && flow.sees(last + 1)) last++;
     return { part: now.part, first, last };
   },
   blockOf: ({ part, block }) => (part === now?.part ? now.blocks[block]?.el : undefined),
@@ -658,8 +703,15 @@ function showView(view) {
 /** Changes how the text looks, and stays at the same sentence. */
 function setView(name, value) {
   const place = now && placeNow();
-  showView(View.set(name, value));
-  if (place) showPlace(place);
+  const view = View.set(name, value);
+  showView(view);
+  const next = view.flow === 'pages' ? paging : scrolling;
+  if (next !== flow) flow.leave();
+  flow = next;
+  if (!place) return;
+  settled = place;
+  settle();
+  updatePlace();
 }
 for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => setView(button.dataset.view, button.value));
 for (const [id, step] of [['smaller', -1], ['larger', 1]]) {
@@ -688,10 +740,15 @@ function toggleTab(name) {
   showSidebar(!isOpen);
 }
 /** The same as the arrows in the bar, with a way back for a key that was pressed by accident in the middle of a part. */
-const step = (by) => go(now.part + by, {}, { link: scrollY > innerHeight / 2 && readOfPart() < 1 });
+const step = (by) => (flow === paging ? turn(by) : go(now.part + by, {}, { link: scrollY > innerHeight / 2 && readOfPart() < 1 }));
 const keys = createKeys({
   dialog: $('keys'),
   busy: () => !now || form.isOpen(),
+  turnPages(by) {
+    if (flow !== paging) return false;
+    turn(by);
+    return true;
+  },
   actions: {
     next: () => step(1),
     previous: () => step(-1),

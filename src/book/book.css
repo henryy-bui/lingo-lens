@@ -229,6 +229,27 @@ button { color: inherit; font: inherit; }
 .end small { display: block; color: var(--muted); font-size: 12.5px; }
 .end span { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---------- pages instead of scrolling (see flow.js, which sets the sizes) ---------- */
+
+.turn, .page-now { display: none; }
+:root[data-flow="pages"], :root[data-flow="pages"] body { overflow: hidden; }
+:root[data-flow="pages"] .page { position: fixed; inset: var(--bar-h) 0 0; padding: 0; }
+:root[data-flow="pages"] .ends { display: none; }
+:root[data-flow="pages"] #book-text { width: calc(var(--columns, 100%) + 36px); max-width: 100%; height: calc(100% - 76px); margin: 28px auto 0; padding: 0 18px; overflow: clip; }
+:root[data-flow="pages"] #book-text > * { width: var(--columns); height: 100%; margin: 0; columns: var(--column) auto; column-fill: auto; column-gap: var(--column-gap); transform: translateX(var(--turned, 0)); orphans: 2; widows: 2; }
+:root[data-flow="pages"] #book-text :is(h1, h2, h3, h4, h5, h6, .like-heading) { break-after: avoid; break-inside: avoid; }
+:root[data-flow="pages"] #book-text :is(figure, img, tr) { break-inside: avoid; }
+:root[data-flow="pages"] #book-text img { max-height: calc(var(--column-height) - 5em); }
+/* A box that scrolls cannot go on in the next column, so wide code and tables are folded to fit instead. */
+:root[data-flow="pages"] #book-text pre { overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; }
+:root[data-flow="pages"] #book-text .wide { overflow: visible; }
+:root[data-flow="pages"] #book-text :is(th, td) { overflow-wrap: anywhere; }
+:root[data-flow="pages"] .turn { position: absolute; inset: 0 auto 0 0; display: grid; place-items: center; width: 48px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+:root[data-flow="pages"] .turn.on { inset: 0 0 0 auto; }
+:root[data-flow="pages"] .turn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.turn:disabled { opacity: 0.25; cursor: default; }
+:root[data-flow="pages"] .page-now { position: absolute; inset: auto 0 12px; display: block; margin: 0; color: var(--muted); font-size: 13px; text-align: center; pointer-events: none; }
+
 /* ---------- on top of the text ---------- */
 
 .go-back { position: fixed; bottom: 24px; left: 50%; z-index: 18; padding: 9px 18px; border: 0; border-radius: 999px; background: var(--accent); color: #ffffff; font-weight: 600; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.3); transform: translateX(-50%); cursor: pointer; }
@@ -257,6 +278,7 @@ button { color: inherit; font: inherit; }
 
 @media (min-width: 1000px) {
   .sidebar-open .page { padding-left: calc(var(--side-w) + 24px); }
+  :root[data-flow="pages"].sidebar-open .page { left: var(--side-w); }
 }
 @media (max-width: 999px) {
   .sidebar { box-shadow: 8px 0 24px rgba(0, 0, 0, 0.2); }
@@ -266,5 +288,6 @@ button { color: inherit; font: inherit; }
 @media (max-width: 640px) {
   .page { padding-right: 16px; padding-left: 16px; }
   .place .left { display: none; }
+  :root[data-flow="pages"] .turn, :root[data-flow="pages"] .turn.on { inset-block: auto 0; height: 44px; }
   .section { font-size: 13px; }
 }

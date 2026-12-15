@@ -3,13 +3,14 @@
  * the same as in the PDF reader, and + and - the same as on YouTube.
  *
  * actions: a function for each name below. busy(): true while the keys belong to something else, such as
- * the save form. A shortcut never works while the learner is typing.
+ * the save form. A shortcut never works while the learner is typing. turnPages(by): turns pages and answers
+ * true, or false while the learner scrolls.
  */
 import { h } from '../ui/dom.js';
 
 const KEYS = [
-  { keys: ['ArrowRight'], show: ['→'], action: 'next', does: 'Go to the next part of the book' },
-  { keys: ['ArrowLeft'], show: ['←'], action: 'previous', does: 'Go to the previous part of the book' },
+  { keys: ['ArrowRight'], show: ['→'], action: 'next', does: 'Go to the next part of the book, or to the next page' },
+  { keys: ['ArrowLeft'], show: ['←'], action: 'previous', does: 'Go to the previous part, or to the page before' },
   { keys: ['s'], show: ['S'], action: 'save', does: 'Save or translate the selected text' },
   { keys: ['b'], show: ['B'], action: 'bookmark', does: 'Bookmark this place, or remove its bookmark' },
   { keys: ['/'], show: ['/', 'Ctrl F'], action: 'find', does: 'Find in this book' },
@@ -21,9 +22,12 @@ const KEYS = [
   { keys: [], show: ['Esc'], does: 'Close what is open' },
 ];
 
+/* These move the text by themselves while scrolling. With pages, they turn them. */
+const PAGE_KEYS = { ' ': 1, PageDown: 1, PageUp: -1, End: Infinity, Home: -Infinity };
+
 const isTyping = (el) => !!el?.closest?.('input, textarea, select, [contenteditable]');
 
-export function createKeys({ dialog, actions, busy }) {
+export function createKeys({ dialog, actions, busy, turnPages }) {
   const isMac = /mac/i.test(navigator.userAgentData?.platform || navigator.platform);
   const name = (key) => (isMac ? key.replace('Ctrl', '⌘') : key);
   dialog.append(
@@ -43,6 +47,12 @@ export function createKeys({ dialog, actions, busy }) {
       return actions.find();
     }
     if (command || event.altKey || isTyping(event.target)) return;
+    if (event.key in PAGE_KEYS) {
+      if (event.target.closest?.('.sidebar, .note')) return; // these lists scroll by themselves
+      if (event.key === ' ' && event.target.closest?.('button, a, summary')) return; // presses the button
+      if (turnPages(PAGE_KEYS[event.key] * (event.key === ' ' && event.shiftKey ? -1 : 1))) event.preventDefault();
+      return;
+    }
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     // The arrows move the text inside wide tables and program code, and between choices in a menu.
     if (key.startsWith('Arrow') && (event.shiftKey || event.repeat || event.target.closest?.('pre, .wide, [role="radiogroup"], [role="tablist"]'))) return;
