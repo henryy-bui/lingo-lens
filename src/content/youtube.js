@@ -144,6 +144,13 @@
     state.settings = { ...DEFAULT_SETTINGS, ...(settings || {}) };
     // Level marks are drawn with the words, so the bar and the transcript are drawn again.
     if (before.levelMarks !== state.settings.levelMarks) state.vocabVersion += 1;
+    // The word list comes the first time the marks are on, and the words are drawn again with them.
+    if (state.settings.levelMarks && !globalThis.LVLevels) {
+      Video.loadLevels().then(() => {
+        state.vocabVersion += 1;
+        state.renderedKey = '';
+      }, () => {});
+    }
     if (ui.button) syncButton();
     if (before.meaningLang !== state.settings.meaningLang || (!before.dualSubtitles && state.settings.dualSubtitles)) loadTranslations();
     state.renderedKey = '';

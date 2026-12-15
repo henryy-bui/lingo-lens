@@ -24,6 +24,16 @@
   const FONT = 'Aptos, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
   const asset = (path) => chrome.runtime.getURL(path);
 
+  // The CEFR word list (138 KB) is loaded only when "Mark harder words" is on, so most pages never load it.
+  let levelsLoading = null;
+  function loadLevels() {
+    levelsLoading ||= Promise.all([import(asset('src/shared/cefr-data.js')), import(asset('src/shared/levels.js'))]).catch((err) => {
+      levelsLoading = null;
+      throw err;
+    });
+    return levelsLoading;
+  }
+
   const BASE_CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
@@ -572,6 +582,8 @@
     const { phraseIndex } = currentIndex();
     const from = settings.levelMarks;
     const levels = from ? globalThis.LVLevels : null;
+    // The page is marked without levels for now, and again with them once the word list is there.
+    if (from && !levels && !levelsLoading) loadLevels().then(() => isAlive() && highlighter.on && rescanSoon(0), () => {});
     const known = new Map(); // element -> whether its text is read, for this slice only
     let more = true;
     do {

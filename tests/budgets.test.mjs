@@ -37,7 +37,8 @@ test('the scripts each page loads stay within their budgets', (t) => {
   // Udemy and Coursera raised by 14 KB on 2026-12-08 for the controls they now share with YouTube: text size, place,
   // blur, pausing after each line, stepping through the lines and the transcript.
   // Netflix added on 2026-12-10, with its page hook counted in the same way as Udemy's.
-  const budgets = { website: 200, youtube: 266, udemy: 250, coursera: 244, netflix: 254 }; // KB
+  // All lowered by about 138 KB on 2026-12-15: the CEFR word list is now loaded only when "Mark harder words" is on.
+  const budgets = { website: 66, youtube: 134, udemy: 119, coursera: 113, netflix: 120 }; // KB
   const sizes = pageScriptBytes();
   for (const [page, budget] of Object.entries(budgets)) {
     t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);

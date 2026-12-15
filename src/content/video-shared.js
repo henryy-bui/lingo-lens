@@ -66,7 +66,7 @@
    */
   function levelFor(tokens, i, from) {
     const levels = globalThis.LVLevels;
-    if (!from || !levels) return '';
+    if (!from || !levels) return ''; // until loadLevels() has brought the word list
     const raw = String(tokens[i].raw || '');
     if (raw.length < 3) return '';
     const startsSentence = i === 0 || /[.!?]["”’)]?$/.test(tokens[i - 1].raw);
@@ -118,6 +118,12 @@
   }
 
   const asset = (path) => chrome.runtime.getURL(path);
+
+  /**
+   * The CEFR word list (138 KB), loaded only when "Mark harder words" is on, so a video page
+   * without the marks never pays for it. Resolves once globalThis.LVLevels is there.
+   */
+  const loadLevels = once(() => Promise.all([import(asset('src/shared/cefr-data.js')), import(asset('src/shared/levels.js'))]));
 
   /** The shared save form: `{ form, textTools, css }`. */
   async function loadSaveForm({ exampleLabel, onClose, onSaved }) {
@@ -247,5 +253,5 @@
     }
   }
 
-  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, themeFollower, toaster, nextChunk, translateNearFirst };
+  globalThis.LVVideo = { isAlive, h, tokenize, knownMarks, levelFor, loadLevels, isSavedWord, cleanExample, sentenceAround, once, loadSaveForm, loadLearnList, loadPracticePanel, themeFollower, toaster, nextChunk, translateNearFirst };
 })();

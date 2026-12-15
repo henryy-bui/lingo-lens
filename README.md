@@ -517,7 +517,7 @@ src/shared/export.js        Anki and CSV export files
 src/shared/common.js        Text normalisation and default settings shared by all parts
 src/shared/text-tools.js    Sentence detection, PDF text clean up and saved word matching
 src/shared/pdf-text.js      Finding saved words across PDF.js text runs and pages, and the recent PDFs list
-src/shared/cefr-data.js     CEFR word list (A1 to C2), made by scripts/make-cefr.mjs
+src/shared/cefr-data.js     CEFR word list (A1 to C2), made by scripts/make-cefr.mjs; video pages and websites load it only for level marks
 src/shared/levels.js        The CEFR level of any word or word form, and level marks for a piece of text
 src/shared/words-list.js    Search, filters and sorting for the My words page
 src/shared/pasted-text.js   Text reader: paragraphs, titles, marks and the list of kept texts

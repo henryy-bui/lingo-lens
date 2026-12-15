@@ -191,6 +191,15 @@
       renderLine();
       armAutoPause();
       loadTranslations();
+      // The word list comes the first time the marks are on, and the line is drawn again with them.
+      if (settings.levelMarks && !globalThis.LVLevels) {
+        Video.loadLevels().then(() => {
+          if (!isAlive()) return;
+          state.lineKey = '';
+          renderLine();
+          refreshLearn();
+        }, () => {});
+      }
     }
 
     async function saveSettings(next) {

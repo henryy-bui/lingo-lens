@@ -29,7 +29,8 @@ export function setupContextMenus() {
 
 // Named before the extension became LingoLens. Chrome keeps this registration, so a new id would add the script twice.
 const WEB_SCRIPT_ID = 'vocabtube-web';
-const WEB_SCRIPT_FILES = ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/content/web.js'];
+// The CEFR word list is not here: web.js loads it only when "Mark harder words" is on.
+const WEB_SCRIPT_FILES = ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/content/web.js'];
 export const ALL_SITES = ['<all_urls>'];
 const RESTRICTED_HOSTS = new Set(['chromewebstore.google.com', 'chrome.google.com']);
 
@@ -73,8 +74,8 @@ export async function openFormInPage(tabId, frameId = 0, selectionText = '') {
 export const UDEMY_MATCHES = ['https://*.udemy.com/*'];
 export const COURSERA_MATCHES = ['https://*.coursera.org/*'];
 export const NETFLIX_MATCHES = ['https://www.netflix.com/*'];
-/* The shared subtitle bar (video-bar.js) and what it needs, followed by the script of the site. */
-const barScripts = (site) => ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/cefr-data.js', 'src/shared/levels.js', 'src/shared/captions.js', 'src/content/video-shared.js', 'src/content/video-bar.js', site];
+/* The shared subtitle bar (video-bar.js) and what it needs, followed by the script of the site. The CEFR word list is loaded only when needed. */
+const barScripts = (site) => ['src/shared/common.js', 'src/shared/vocab-cache.js', 'src/shared/captions.js', 'src/content/video-shared.js', 'src/content/video-bar.js', site];
 
 /* One entry for each lecture site: the setting that turns it on, the pages it runs on and its scripts. */
 export const LECTURE_SITES = [
