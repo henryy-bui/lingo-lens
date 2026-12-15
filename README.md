@@ -445,6 +445,8 @@ This writes the ID into `src/config.js`. You can also edit that file by hand.
 
 The LingoLens button in the player controls (next to the settings icon) shows or hides the bar.
 
+**Finding your way around.** The popup has two tabs. **Home** holds your review, your sheet, a button to open a PDF and links to the other pages. **Settings** holds every setting, grouped by YouTube, Udemy, Coursera and Netflix, websites, PDFs, review, and language and appearance, with the export at the end. Every LingoLens page has the same top bar, with links to Review, My words, Sentence practice, Grammar, Stories, Text reader, My progress and Help, and the page you are on is marked.
+
 ## Project structure
 
 ```
@@ -488,8 +490,10 @@ src/ui/save-form.js         Save form shared by websites, YouTube, Udemy, the re
 src/ui/speak.js             Reads a word or a sentence aloud
 src/ui/vocab-store.js       Live view of the cached vocabulary for extension pages
 src/ui/theme.js             Light or dark colours for every LingoLens page, from Appearance in the popup
+src/ui/base.css             The shared look of every LingoLens page: colours for light and dark, top bar, buttons, panels
+src/ui/nav.js               The links of the top bar, the same on every page, with the open page marked
 src/ui/ai-settings.js       The AI settings window (service, key, model and AWS region) shared by the AI features
-src/popup/                  Sign in, sheet connection, review summary, sync status, PDF shortcuts and settings
+src/popup/                  Home (sign in, review, sheet, sync status, PDF shortcuts, links) and Settings tabs
 src/review/                 Flashcard review page
 src/sentences/              Sentence practice: translating saved sentences into your language and back into English
 src/stories/                Bilingual stories: writing stories around saved words, the library, and reading in two languages
