@@ -96,6 +96,21 @@ describe('YouTube subtitle bar', { skip: skipReason }, () => {
     assert.equal(await setting('subtitleShift'), 0);
   });
 
+  test('the subtitles of the next video are translated, even when they arrive before its address', async () => {
+    await setSettings(popup, { dualSubtitles: true, meaningLang: 'vi' });
+    // On YouTube the player can download the subtitles of the next video a moment before the bar sees the new address.
+    await page.eval(`(() => {
+      fetch('/yt-timedtext.json').then((res) => res.text()).then((body) => {
+        window.postMessage({ source: 'lingolens-hook', type: 'timedtext', url: location.origin + '/yt-timedtext.json?v=zyxwvutsrqp&lang=en&fmt=json3', body }, location.origin);
+        setTimeout(() => history.replaceState(null, '', '/watch?v=zyxwvutsrqp'), 50);
+      });
+      return true;
+    })()`);
+    await page.waitFor(inBar(`root.querySelector('.line')?.textContent === 'Learning a language takes time.'`));
+    await page.waitFor(inBar(`root.querySelector('.trans')?.textContent === 'Học một ngôn ngữ cần thời gian.'`), 5000);
+    await setSettings(popup, { dualSubtitles: false, meaningLang: 'en' });
+  });
+
   test("the panels follow YouTube's own dark theme, and Appearance wins over it", async () => {
     const theme = inBar(`root.querySelector('.wrap').dataset.lvTheme`);
     const card = inBar(`getComputedStyle(root.querySelector('.sf-card')).backgroundColor`);

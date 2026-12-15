@@ -72,9 +72,12 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf', 
 export async function startServer() {
   const requests = [];
   const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const url = new URL(req.url, 'http://x');
+    const path = decodeURIComponent(url.pathname);
     requests.push(path);
-    const file = path === '/sample.pdf' ? SAMPLE_PDF : normalize(join(FIXTURES, path));
+    // A subtitle file asked for in another language (YouTube's tlang) is served from the fixture of that language.
+    const tlang = url.searchParams.get('tlang');
+    const file = path === '/sample.pdf' ? SAMPLE_PDF : normalize(join(FIXTURES, tlang ? `${path}.${tlang}` : path));
     if (!file.startsWith(FIXTURES) && file !== SAMPLE_PDF) {
       res.writeHead(403).end();
       return;

@@ -1064,6 +1064,9 @@
     state.renderedKey = '';
     closeForm({ resume: false });
     practice?.close();
+    // The player may have sent this video's subtitles before the bar saw its address, when they could
+    // not be translated yet (loadTranslations does nothing when there is nothing new to translate).
+    loadTranslations();
   }
 
   /** After an extension reload this copy loses its connection to LingoLens. Remove everything it added. */
