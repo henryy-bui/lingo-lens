@@ -12,7 +12,7 @@
 .top > * { flex-shrink: 0; }
 .top > .spacer, .top > .focus-from, .top > .sync { flex-shrink: 1; }
 .progress { white-space: nowrap; }
-@media (max-width: 700px) { .top { flex-wrap: wrap; } }
+
 .sync.waiting { color: var(--lv-warn-text); }
 .sync.problem { color: var(--again); }
 .sync button { flex: none; margin-left: 6px; }

@@ -15,9 +15,11 @@
 <body>
   <header class="top">
     <img src="../../icons/icon-32.png" width="26" height="26" alt="">
-    <h1>Sentence practice</h1>
-    <span id="progress" class="progress" hidden></span>
+    <h1 class="visually-hidden">Sentence practice</h1>
+    <nav class="lv-nav" aria-label="LingoLens pages"></nav>
+    <script src="../ui/nav.js"></script>
     <span class="spacer"></span>
+    <span id="progress" class="progress" hidden></span>
     <label class="card-style" title="Translate your saved sentences into your language, write them in English, or both">
       <span>Practise</span>
       <select id="direction">
@@ -27,10 +29,6 @@
       </select>
     </label>
     <button id="ai-settings" class="ai-switch" type="button" title="Let Claude check your answers, with your own key from Anthropic or Amazon Bedrock">AI check: Off</button>
-    <a class="top-link" href="../stories/stories.html">Stories</a>
-    <a class="top-link" href="../grammar/grammar.html">Grammar</a>
-    <a class="top-link" href="../review/review.html">Review</a>
-    <a class="top-link" href="../progress/progress.html">My progress</a>
   </header>
 
   <main>
