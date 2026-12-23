@@ -31,8 +31,8 @@
   bottom: calc(40px + var(--lv-lift, 0px));
 }
 
-/* The save form opens above the bar, so the bar goes back to its usual place to leave it room. */
-#lv-host.lv-form-open {
+/* The practice panel takes the place of the bar, in its usual place. */
+#lv-host.lv-practising {
   --lv-lift: 0px !important;
   --lv-shift: 0px !important;
 }

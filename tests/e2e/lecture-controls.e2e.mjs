@@ -57,6 +57,46 @@ describe('Lecture subtitle bar controls', { skip: skipReason }, () => {
     assert.equal(await setting('subtitleLift'), 0);
   });
 
+  const rect = (selector) => page.eval(inBar(`(() => { const r = root.querySelector('${selector}').getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; })()`));
+  const videoRect = () => page.eval(`(() => { const r = document.querySelector('video').parentElement.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; })()`);
+  const isInside = (inner, outer) => inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
+
+  test('the save form fits on the video wherever the bar is, and the bar stays in its place', async () => {
+    const usual = await rect('.box');
+    const video = await videoRect();
+    for (const [lift, shift, side] of [[0, 0, 'above'], [0.4, 0, 'below'], [0.9, 0, 'below'], [0.9, 0.9, 'below'], [0.9, -0.9, 'below']]) {
+      const at = `lift ${lift}, shift ${shift}`;
+      await setSettings(popup, { subtitleLift: lift, subtitleShift: shift });
+      await page.waitFor(inBar(`(() => { const style = root.querySelector('.wrap').style; const number = (name) => parseFloat(style.getPropertyValue(name)) || 0; return Math.sign(number('--lv-lift')) === ${Math.sign(lift)} && Math.sign(number('--lv-shift')) === ${Math.sign(shift)}; })()`));
+      await sleep(100);
+      const placed = await rect('.box');
+      if (lift) assert.ok(placed.top < usual.top - 60, `the bar was moved (${at})`);
+      const word = await rect('.line .w');
+      await page.click((word.left + word.right) / 2, (word.top + word.bottom) / 2);
+      await page.waitFor(inBar(`!!root.querySelector('.sf-card') && !root.querySelector('.sf-card').hidden`));
+      const card = await rect('.sf-card');
+      assert.deepEqual(await rect('.box'), placed, `the bar stays where it is (${at})`);
+      assert.ok(isInside(card, video), `the form is on the video (${at}): ${JSON.stringify(card)}`);
+      assert.ok(card.bottom - card.top > 150, `the form has room (${at}): ${JSON.stringify(card)}`);
+      if (side === 'above') assert.ok(card.bottom <= placed.top, `the form is above the bar (${at})`);
+      else assert.ok(card.top >= placed.bottom, `the form is below the bar (${at})`);
+      await page.key('Escape');
+      await page.waitFor(inBar(`root.querySelector('.sf-card').hidden`));
+    }
+  });
+
+  test('the practice panel fits on the video when the bar was moved to the top', async () => {
+    await setSettings(popup, { subtitleLift: 0.9, subtitleShift: 0 });
+    await page.eval(inBar(`[...root.querySelectorAll('.learn-btn')].find((b) => b.textContent === 'Practise').click()`));
+    await page.waitFor(inBar(`!!root.querySelector('.lp') && !root.querySelector('.lp').hidden`));
+    const panel = await rect('.lp');
+    assert.ok(isInside(panel, await videoRect()), JSON.stringify(panel));
+    await page.eval(inBar(`[...root.querySelectorAll('.learn-btn')].find((b) => b.textContent === 'Practise').click()`));
+    await page.waitFor(inBar(`root.querySelector('.lp').hidden && !!root.querySelector('.bar:not(.empty) .line')`));
+    await setSettings(popup, { subtitleLift: 0 });
+    await page.waitFor(inBar(`root.querySelector('.wrap').style.getPropertyValue('--lv-lift') === '0px'`));
+  });
+
   test('blurred subtitles are for listening first', async () => {
     assert.equal(await page.eval(inBar(`root.querySelector('.bar').classList.contains('blurred')`)), false);
     await setSettings(popup, { blurSubtitles: true });

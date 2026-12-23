@@ -629,6 +629,7 @@
     },
     // The usual place already keeps clear of the player controls.
     liftRoom: (height, barHeight) => height - barHeight - 110,
+    slot: () => ui.formSlot,
     canMove: () => !state.form,
     onMoving(moving) {
       ui.host.classList.toggle('lv-moving', moving);
@@ -698,6 +699,8 @@
     // While practising, the panel takes the place of the bar, so the line is not on screen.
     ui.bar.hidden = practising();
     ui.host.classList.toggle('lv-form-open', !!state.form || practising());
+    ui.host.classList.toggle('lv-practising', practising());
+    if (state.form) look.placeForm();
     applySelection(line);
   }
 
@@ -938,6 +941,7 @@
       return;
     }
     api.form.open({ term, example: exampleFor(line, sel, api.textTools), context: Video.contextAround(state.cues, cueIndexOf(line)), source: sourceUrl(line.time) });
+    look.placeForm();
   }
 
   let suppressResume = false;

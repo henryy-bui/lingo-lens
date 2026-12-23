@@ -148,9 +148,11 @@ globalThis.LV_OVERLAY_CSS = `
 [data-lv-theme="dark"] .tip { background: #1e2230; color: #f1f3f7; box-shadow: 0 0 0 1px #343a4d, 0 8px 24px rgba(0, 0, 0, 0.5); }
 [data-lv-theme="dark"] .tip-type, [data-lv-theme="dark"] .tip-meta { color: #a9b1bf; }
 
-/* Slot for the shared save form */
-.form-slot { pointer-events: auto; display: flex; justify-content: center; width: 100%; }
-.form-slot .sf-card { max-height: calc(var(--lv-player-h, 480px) - 150px); overflow: auto; text-align: left; }
+/* Slot for the shared save form: above the bar, or under it when there is more room there (placeForm in video-shared.js) */
+.form-slot { pointer-events: none; display: flex; justify-content: center; width: 100%; }
+.form-slot > * { pointer-events: auto; }
+:host(:not(.lv-practising)) .form-slot.below { position: absolute; top: calc(100% + 8px); left: 0; }
+.form-slot .sf-card { position: relative; left: var(--lv-form-x, 0px); max-height: var(--lv-form-h, calc(var(--lv-player-h, 480px) - 150px)); overflow: auto; text-align: left; }
 /* The practice panel (src/ui/line-practice.js) takes the place of the bar while it is open. */
 .form-slot .lp { max-height: calc(var(--lv-player-h, 480px) - 110px); overflow: auto; }
 

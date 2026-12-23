@@ -135,6 +135,10 @@
 
   const TEXT_SIZES = [70, 80, 90, 100, 115, 130, 150, 175];
   const MARGIN = 8;
+  /** With this much room above the bar, in pixels, the save form opens there. */
+  const FORM_ROOM = 360;
+  /** Room kept free under the save form for the player controls. */
+  const CONTROLS = 56;
 
   /**
    * The text size of the bar, and its place on the video. The place is kept as a share of the
@@ -147,11 +151,12 @@
    *   settings()                   the current settings; save(next) stores new ones
    *   liftRoom(height, barHeight)  the highest the bar may be lifted on this site's player
    *   topGap                       room kept free above the bar while it is dragged
+   *   slot()                       the element around the save form, placed by placeForm
    *   canMove()                    false while the save form is open
    *   onMoving(moving)             the bar starts or stops moving
    *   toast(text, kind)            a short message on the video
    */
-  function barLook({ target, area, bar, settings, save, liftRoom, topGap = MARGIN, canMove = () => true, onMoving = () => {}, toast }) {
+  function barLook({ target, area, bar, settings, save, liftRoom, topGap = MARGIN, slot, canMove = () => true, onMoving = () => {}, toast }) {
     let moving = null;
     const current = (name) => parseFloat(target()?.style.getPropertyValue(name)) || 0;
 
@@ -184,6 +189,28 @@
       if (moving) return;
       const { lift, shift } = savedPosition();
       setPosition(lift, shift);
+    }
+
+    /**
+     * Fits the open save form on the video while the bar stays in its place: above the bar when
+     * there is room, otherwise on the side with the most room.
+     */
+    function placeForm() {
+      const el = slot();
+      const player = area();
+      const form = el?.querySelector(':scope > :not([hidden])');
+      if (!form || !player) return;
+      const around = player.getBoundingClientRect();
+      const rect = bar().getBoundingClientRect();
+      const above = rect.top - around.top - 2 * MARGIN;
+      const below = around.bottom - rect.bottom - 2 * MARGIN - CONTROLS;
+      const under = above < FORM_ROOM && below > above;
+      const centre = (rect.left + rect.right) / 2;
+      const half = form.offsetWidth / 2 + MARGIN;
+      const inside = Math.max(around.left + half, Math.min(around.right - half, centre));
+      el.classList.toggle('below', under);
+      el.style.setProperty('--lv-form-h', `${under ? below : above}px`);
+      el.style.setProperty('--lv-form-x', `${inside - centre}px`);
     }
 
     function onDown(event) {
@@ -257,7 +284,7 @@
       grip.addEventListener('dblclick', reset);
     }
 
-    return { place, bindGrip, stepTextSize, isMoving: () => !!moving };
+    return { place, placeForm, bindGrip, stepTextSize, isMoving: () => !!moving };
   }
 
   /* ---------- the LingoLens keys on a video page ---------- */

@@ -1,6 +1,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sleep } from './chrome.mjs';
 import { seedWords, setSettings, skipReason, startBrowser, startServer } from './setup.mjs';
 
 /*
@@ -94,6 +95,31 @@ describe('YouTube subtitle bar', { skip: skipReason }, () => {
     await page.waitFor(`${place} === '0px 0px'`);
     await popup.waitFor(`chrome.storage.sync.get('settings').then(({ settings }) => settings.subtitleLift === 0)`);
     assert.equal(await setting('subtitleShift'), 0);
+  });
+
+  test('the save form opens under a bar that was moved to the top, and the bar stays in its place', async () => {
+    const css = readFileSync(new URL('../../src/content/youtube.css', import.meta.url), 'utf8');
+    await page.eval(`(() => { const style = document.createElement('style'); style.id = 'test-youtube-css'; style.textContent = ${JSON.stringify(css)}; document.head.append(style); })()`);
+    const rect = (selector) => page.eval(inBar(`(() => { const r = root.querySelector('${selector}').getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; })()`));
+    for (const [lift, side] of [[0, 'above'], [0.9, 'below']]) {
+      await setSettings(popup, { subtitleLift: lift });
+      await page.waitFor(`(parseFloat(document.querySelector('#lv-host').style.getPropertyValue('--lv-lift')) > 0) === ${lift > 0}`);
+      await sleep(400); // the bar glides to its place
+      const bar = await rect('.bar');
+      const word = await rect('.line .w');
+      await page.click((word.left + word.right) / 2, (word.top + word.bottom) / 2);
+      await page.waitFor(inBar(`!!root.querySelector('.sf-card') && !root.querySelector('.sf-card').hidden`));
+      await sleep(400);
+      const card = await rect('.sf-card');
+      assert.deepEqual(await rect('.bar'), bar, 'the bar stays where it is');
+      assert.ok(card.top >= 0 && card.bottom <= 540 && card.left >= 0 && card.right <= 960, `the form is on the video: ${JSON.stringify(card)}`);
+      assert.ok(card.bottom - card.top > 150, `the form has room: ${JSON.stringify(card)}`);
+      assert.ok(side === 'above' ? card.bottom <= bar.top : card.top >= bar.bottom, `the form is ${side} the bar: ${JSON.stringify({ card, bar })}`);
+      await page.key('Escape');
+      await page.waitFor(inBar(`root.querySelector('.sf-card').hidden`));
+    }
+    await setSettings(popup, { subtitleLift: 0 });
+    await page.eval(`document.querySelector('#test-youtube-css').remove()`);
   });
 
   test('the subtitles of the next video are translated, even when they arrive before its address', async () => {

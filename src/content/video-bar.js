@@ -87,8 +87,14 @@
 .w.lvl-b2 { text-decoration-color: #60a5fa; }
 .w.lvl-c1 { text-decoration-color: #fb923c; }
 .w.lvl-c2 { text-decoration-color: #f87171; }
-.form-slot { pointer-events: auto; }
-.form-slot .sf-card { position: relative; max-height: 60vh; overflow: auto; text-align: left; }
+.form-slot { display: flex; justify-content: center; min-height: 0; max-width: 100%; pointer-events: none; }
+.form-slot > * { pointer-events: auto; }
+/* The save form opens above the bar, or under it when there is more room there (placeForm in video-shared.js). */
+.form-slot.below { position: absolute; top: calc(100% + 8px); left: 0; right: 0; }
+.form-slot .sf-card { position: relative; left: var(--lv-form-x, 0px); max-height: var(--lv-form-h, 60vh); overflow: auto; text-align: left; }
+.form-slot:has(.sf-card:not([hidden])) ~ .box .handle { display: none; }
+/* The practice panel takes the place of the bar in its usual place, and stays on the video. */
+.wrap:has(.lp:not([hidden])) { --lv-lift: 0px !important; --lv-shift: 0px !important; top: 8px; justify-content: flex-end; }
 .toast { padding: 8px 14px; border-radius: 10px; background: #14532d; color: #ffffff; font-size: 14px; pointer-events: none; }
 .toast.info { background: #1f2937; }
 .toast.error { background: #991b1b; }
@@ -233,6 +239,7 @@
       save: saveSettings,
       liftRoom: (height, barHeight) => height * 0.88 - barHeight - 40,
       topGap: 38,
+      slot: () => ui.formSlot,
       canMove: () => !state.formOpen,
       onMoving: (moving) => ui.wrap.classList.toggle('moving', moving),
       toast: (text, kind) => toast(text, kind),
@@ -965,6 +972,7 @@
       const term = api.textTools.tidyTerm(line.tokens.slice(from, to + 1).map((t) => t.raw).join(' '));
       if (!term) return closeForm();
       api.form.open({ term, example: exampleFor(line, sel, api.textTools), context: Video.contextAround(state.cues, line.index), source: sourceUrl(line.start) });
+      look.placeForm();
     }
 
     function closeForm() {
@@ -1068,6 +1076,7 @@
         chooseTrack();
       }
       mount();
+      if (state.formOpen) look.placeForm(); // the player may have changed size
       if (state.video) readVideoTracks(state.video);
       if (state.video && !state.video.paused) updateLine();
       checkForSubtitles();
