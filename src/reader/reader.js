@@ -20,9 +20,9 @@ import { h, icon, ICONS, send } from '../ui/dom.js';
 import { createVocabStore } from '../ui/vocab-store.js';
 import { createSaveForm } from '../ui/save-form.js';
 import { textWithOffsets } from '../ui/dom-text.js';
-import { pageTextFromItems } from '../shared/pdf-text.js';
+import { MAX_PDFS, pageTextFromItems } from '../shared/pdf-text.js';
 import { CONTEXT_CHARS, capPassage, cleanPdfText, contextOf, extractSentence, isPassage, tidyTerm } from '../shared/text-tools.js';
-import { addRecent, listRecent, loadLocalFile, removeRecent, updateRecentPage } from './recent.js';
+import { addRecent, keepPdfCover, loadLocalFile, pageStorageKey, pdfCover, takeHandedOver, updateRecentPage } from './recent.js';
 import { createThumbnails } from './thumbnails.js';
 import { renderOutline } from './outline.js';
 import { createDocWords } from './doc-words.js';
@@ -100,6 +100,8 @@ els.wordsToggle.prepend(icon(READER_ICONS.words));
 els.displayToggle.append(icon(READER_ICONS.display));
 
 const doc = { url: null, name: '', key: '', kind: 'url', pdf: null, task: null };
+const COVER_WIDTH = 320; // twice the width in the library, for sharp screens
+const COVER_HEIGHT = 480;
 let pending = null;
 let toastTimer = null;
 
@@ -461,14 +463,9 @@ els.container.addEventListener(
 
 /* ---------- remembering where the learner was ---------- */
 
-/* Named before the extension became LingoLens. Kept, so the reader still opens each PDF at the page left last time. */
-function pageStorageKey() {
-  return `vocabtube-reader-page:${doc.key}`;
-}
-
 function readSavedPage() {
   try {
-    return Number(localStorage.getItem(pageStorageKey())) || 0;
+    return Number(localStorage.getItem(pageStorageKey(doc.key))) || 0;
   } catch {
     return 0;
   }
@@ -477,7 +474,7 @@ function readSavedPage() {
 let recentPageTimer = 0;
 function savePage(page) {
   try {
-    localStorage.setItem(pageStorageKey(), String(page));
+    localStorage.setItem(pageStorageKey(doc.key), String(page));
   } catch {
     /* storage not available */
   }
@@ -511,90 +508,15 @@ function setProgress(ratio) {
   if (ratio != null) els.progress.firstElementChild.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
 }
 
-function navigateTo(raw) {
-  const value = raw.trim();
-  if (!value) return;
-  const url = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`;
-  location.assign(`${location.pathname}?file=${encodeURIComponent(url)}`);
-}
+/** The list of PDFs is part of the library, next to the books and the texts. */
+const openLibrary = () => location.replace('../text/text.html');
 
-function timeAgo(time) {
-  const days = Math.floor((Date.now() - time) / 86_400_000);
-  if (days <= 0) return 'today';
-  if (days === 1) return 'yesterday';
-  if (days < 30) return `${days} days ago`;
-  return new Date(time).toLocaleDateString();
-}
-
-function recentMeta(entry) {
-  const parts = [];
-  if (entry.kind === 'local') parts.push(entry.stored ? 'On this computer' : 'On this computer, choose it again to open');
-  else {
-    try {
-      parts.push(new URL(entry.url).hostname || 'On this computer');
-    } catch {
-      /* keep the list readable */
-    }
-  }
-  if (entry.page && entry.pages) parts.push(`page ${entry.page} of ${entry.pages}`);
-  if (entry.openedAt) parts.push(timeAgo(entry.openedAt));
-  return parts.join(', ');
-}
-
-async function openRecent(entry) {
-  if (entry.kind === 'url') return navigateTo(entry.url);
-  const file = entry.stored ? await loadLocalFile(entry.id) : null;
-  if (file) return openFile(file, { stored: true });
-  toast('LingoLens no longer keeps a copy of this PDF. Please choose it again.', 'info');
-  els.fileInput.click();
-}
-
-async function recentSection() {
-  const list = await listRecent().catch(() => []);
-  if (!list.length) return null;
-  const section = h('div', { class: 'recent' }, h('h2', null, 'Recently opened'));
-  const ul = h('ul', { class: 'recent-list' });
-  for (const entry of list) {
-    const li = h(
-      'li',
-      { class: 'recent-item' },
-      h('button', { class: 'recent-open', type: 'button', title: entry.url || entry.name, onclick: () => openRecent(entry) },
-        h('span', { class: 'recent-title' }, entry.title || entry.name || 'Untitled PDF'),
-        h('span', { class: 'recent-meta' }, recentMeta(entry))
-      ),
-      h('button', {
-        class: 'tb-btn recent-remove',
-        type: 'button',
-        title: 'Remove from this list',
-        'aria-label': `Remove ${entry.title || entry.name} from this list`,
-        onclick: async () => {
-          await removeRecent(entry.id).catch(() => {});
-          li.remove();
-          if (!ul.children.length) section.remove();
-        },
-      }, icon(ICONS.close, 16))
-    );
-    ul.append(li);
-  }
-  section.append(ul);
-  return section;
-}
-
-async function showEmpty() {
-  const input = h('input', { type: 'text', placeholder: 'Paste a link to a PDF', 'aria-label': 'PDF link', autocomplete: 'off' });
-  input.addEventListener('keydown', (event) => event.key === 'Enter' && navigateTo(input.value));
-  const card = showScreen(
-    h('h1', null, 'Read a PDF with LingoLens'),
-    h('p', null, 'Open a PDF, then double-click any word, or select a phrase, to save it together with the sentence it came from.'),
-    h('div', { class: 'url-row' }, input, h('button', { class: 'btn primary', type: 'button', onclick: () => navigateTo(input.value) }, 'Open')),
-    h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: () => els.fileInput.click() }, 'Choose a PDF on this computer')),
-    h('p', { class: 'small' }, 'You can also drop a PDF file anywhere on this page.')
+function showMissing() {
+  showScreen(
+    h('h1', null, 'Please choose this PDF again'),
+    h('p', null, 'LingoLens no longer keeps a copy of this PDF. Choose the file on this computer and it opens at the page where you stopped.'),
+    h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => els.fileInput.click() }, 'Choose the file'))
   );
-  card.addEventListener('dragenter', () => card.classList.add('drag-over'));
-  card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
-  input.focus();
-  const recent = await recentSection();
-  if (recent && card.isConnected) card.append(recent);
 }
 
 function showPermission(url, origins) {
@@ -734,12 +656,16 @@ async function openSample() {
   await openFile(new File([blob], 'LingoLens sample.pdf', { type: 'application/pdf' }));
 }
 
+/** A PDF chosen or dropped in the library. After a reload there is nothing left to open. */
+async function openHandedOver() {
+  const file = await takeHandedOver();
+  return file ? openFile(file) : openLibrary();
+}
+
 async function openLocal(id) {
   const file = await loadLocalFile(id);
   if (file) return openFile(file, { stored: true });
-  history.replaceState(null, '', location.pathname);
-  await showEmpty();
-  toast('LingoLens no longer keeps a copy of this PDF. Please choose it again.', 'info');
+  showMissing();
 }
 
 function resetDocumentUi() {
@@ -751,6 +677,20 @@ function resetDocumentUi() {
   thumbnails.clear();
   docWords.clear();
   clearMarks();
+}
+
+/** Keeps a small picture of the first page as the cover in the library. */
+async function makeCover(pdf, id) {
+  if (await pdfCover(id)) return;
+  const page = await pdf.getPage(1);
+  const base = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: Math.min(COVER_WIDTH / base.width, COVER_HEIGHT / base.height) });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
+  const cover = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  if (cover) await keepPdfCover(id, cover);
 }
 
 /**
@@ -820,7 +760,13 @@ async function loadDocument(source, info, file = null) {
     else if (sidebarOpen()) selectTab(activeTab);
 
     const entry = { id: info.key, kind: info.kind, url: info.url, name: info.name, title, pages: pdf.numPages, page: readSavedPage() || 1 };
-    return await addRecent(entry, file).catch(() => entry);
+    const added = await addRecent(entry, file).catch(() => entry);
+    if (!added) {
+      toast(`Your library holds ${MAX_PDFS} PDFs, which is the most LingoLens keeps, so this one is not added. Remove a PDF you have finished to make room.`, 'info');
+      return entry;
+    }
+    makeCover(pdf, info.key).catch(() => {}); // without one, the library shows the title
+    return added;
   } catch (err) {
     if (doc.task === task) showLoadError(err);
     return null;
@@ -1008,4 +954,5 @@ const params = new URLSearchParams(location.search);
 if (fileParam()) openUrl(fileParam());
 else if (params.get('local')) openLocal(params.get('local'));
 else if (params.get('sample')) openSample();
-else showEmpty();
+else if (params.get('open')) openHandedOver();
+else openLibrary();

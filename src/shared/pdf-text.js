@@ -107,36 +107,18 @@ export function collectDocWords(pageTexts, phraseIndex) {
 
 /* ---------- recently opened PDFs ---------- */
 
-export const RECENT_LIMIT = 15;
-/* PDFs from this computer are kept in the browser so they can be opened again with one click. */
-export const LOCAL_LIMIT = 6;
+/* As many as EPUB books (src/book/books.js). PDFs from this computer are kept in the browser so they can be opened again with one click. */
+export const MAX_PDFS = 20;
 export const LOCAL_MAX_BYTES = 100 * 1024 * 1024;
 
 /**
- * Puts a PDF at the top of the recent list, keeping what was known about it (such as the page),
- * and trims the list. Returns { list, dropped }, where dropped holds the ids of local files that
- * fell off the list, so their stored copies can be deleted.
+ * Puts a PDF at the top of the list, keeping what was known about it (such as the page). A PDF is
+ * never removed by itself, so a new one does not fit in a full list: null is returned.
  */
 export function rememberRecent(list, item, now = Date.now()) {
   const old = (list || []).find((entry) => entry.id === item.id);
-  const merged = { ...old, ...item, openedAt: now };
-  return trimRecent([merged, ...(list || []).filter((entry) => entry.id !== item.id)]);
-}
-
-export function trimRecent(list) {
-  const kept = [];
-  const dropped = [];
-  let local = 0;
-  for (const entry of list) {
-    const isLocal = entry.kind === 'local';
-    if (kept.length >= RECENT_LIMIT || (isLocal && local >= LOCAL_LIMIT)) {
-      if (isLocal && entry.stored) dropped.push(entry.id);
-      continue;
-    }
-    if (isLocal) local += 1;
-    kept.push(entry);
-  }
-  return { list: kept, dropped };
+  if (!old && (list || []).length >= MAX_PDFS) return null;
+  return [{ ...old, ...item, openedAt: now }, ...(list || []).filter((entry) => entry.id !== item.id)];
 }
 
 export function forgetRecent(list, id) {

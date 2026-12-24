@@ -10,7 +10,7 @@
     ['sentences', 'Sentence practice', 'Translate the sentences you saved, both ways'],
     ['grammar', 'Grammar', 'Learn the grammar used in the sentences you saved'],
     ['stories', 'Stories', 'Read short bilingual stories written around your words'],
-    ['text', 'Text reader', 'Paste any English text or open an EPUB book, with your saved words marked'],
+    ['text', 'Library', 'Read your PDFs, EPUB books and pasted texts, with your saved words marked'],
     ['progress', 'My progress', 'Your streak, your reviews and the words you saved over time'],
     ['help', 'Help', 'Back up your words, restore them and report a problem'],
   ];

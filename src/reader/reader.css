@@ -122,11 +122,12 @@ kbd {
 .tb-start, .tb-end { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .tb-end { justify-content: flex-end; }
 .tb-center { display: flex; align-items: center; gap: 10px; }
-.logo { flex: none; }
+.library { flex: none; padding: 6px 10px; border-radius: 8px; color: var(--accent-text); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.library:hover { background: var(--hover); }
 .doc-title {
   min-width: 0;
   overflow: hidden;
-  font-weight: 600;
+  color: var(--muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -151,7 +152,7 @@ kbd {
 .tb-btn:hover:not(:disabled) { background: var(--hover); }
 .tb-btn:disabled { opacity: 0.35; cursor: default; }
 .tb-btn[aria-expanded="true"], .tb-btn.active { background: var(--accent-soft); color: var(--accent-text); }
-.tb-btn:focus-visible, .tab:focus-visible, .thumb:focus-visible, .word-main:focus-visible, .outline-link:focus-visible {
+.tb-btn:focus-visible, .library:focus-visible, .tab:focus-visible, .thumb:focus-visible, .word-main:focus-visible, .outline-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -185,18 +186,6 @@ kbd {
   line-height: 14px;
   text-align: center;
 }
-
-.tb-file {
-  flex: none;
-  padding: 7px 14px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.tb-file:hover { background: var(--accent-dark); }
 
 /* Display menu */
 .menu-wrap { position: relative; }
@@ -496,19 +485,6 @@ summary.panel-heading { cursor: pointer; }
 .screen-card h1 { margin: 0 0 8px; font-size: 20px; }
 .screen-card p { margin: 0 0 16px; color: var(--text); line-height: 1.5; }
 .screen-card .small { color: var(--muted); font-size: 12.5px; }
-.screen-card.drag-over { border-color: var(--accent); background: var(--accent-soft); }
-.url-row { display: flex; gap: 8px; margin: 0 0 12px; }
-.url-row input {
-  flex: 1;
-  min-width: 0;
-  padding: 9px 11px;
-  border: 1px solid var(--input-line);
-  border-radius: 8px;
-  background: var(--input);
-  color: var(--text);
-  outline: none;
-}
-.url-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2); }
 .btn {
   padding: 9px 16px;
   border: 1px solid var(--input-line);
@@ -535,31 +511,6 @@ summary.panel-heading { cursor: pointer; }
   animation: spin 0.9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-
-/* Recent PDFs on the start screen */
-.recent { margin-top: 22px; text-align: left; }
-.recent h2 { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
-.recent-list { margin: 0; padding: 0; list-style: none; }
-.recent-item { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
-.recent-open {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 9px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.recent-open:hover { background: var(--hover); }
-.recent-title { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.recent-meta { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
-.recent-remove { opacity: 0.6; }
-.recent-item:hover .recent-remove { opacity: 1; }
 
 /* ---------- floating UI ---------- */
 
@@ -630,18 +581,25 @@ summary.panel-heading { cursor: pointer; }
   .tb-center { justify-content: center; min-width: 0; }
   .find-opt { display: none; }
 }
+@media (max-width: 999px) {
+  .doc-title, #center-divider { display: none; }
+}
 @media (max-width: 900px) {
-  .doc-title, .logo, #center-divider { display: none; }
   .sidebar-open #viewerContainer, .sidebar-open .progress { left: 0; }
   .sidebar { box-shadow: 8px 0 24px rgba(0, 0, 0, 0.2); }
 }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .zoom-select { display: none; }
   .toolbar { gap: 6px; padding: 0 8px; }
 }
+@media (max-width: 640px) {
+  #zoom-controls { display: none; }
+}
 @media (max-width: 560px) {
-  #zoom-controls, .tb-file { display: none; }
   .find-input { width: 150px; }
+}
+@media (max-width: 440px) {
+  .page-count { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .toolbar, #viewerContainer, .outline-list summary::before { transition: none; }

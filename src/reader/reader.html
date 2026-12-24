@@ -14,7 +14,7 @@
   <header class="toolbar" id="toolbar">
     <div class="tb-start">
       <button id="sidebar-toggle" class="tb-btn" type="button" title="Show pages, contents and your words" aria-label="Show the sidebar" aria-controls="sidebar" aria-expanded="false" disabled></button>
-      <img src="../../icons/icon-32.png" class="logo" width="24" height="24" alt="">
+      <a class="library" href="../text/text.html" title="All texts and books">Library</a>
       <div class="doc-title" id="doc-title">LingoLens Reader</div>
     </div>
 
@@ -60,9 +60,9 @@
           <a id="open-original" class="menu-item" target="_blank" rel="noopener" role="menuitem" hidden>Open in the Chrome viewer</a>
         </div>
       </div>
-      <label class="tb-file" title="Open a PDF from this computer">Open PDF<input id="file-input" type="file" accept="application/pdf,.pdf" hidden></label>
     </div>
   </header>
+  <input id="file-input" type="file" accept="application/pdf,.pdf" aria-label="Choose a PDF" hidden>
 
   <div id="findbar" class="findbar" role="search" hidden>
     <input id="find-input" class="find-input" type="text" placeholder="Find in this PDF" aria-label="Find in this PDF" autocomplete="off" spellcheck="false">

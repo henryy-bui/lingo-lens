@@ -21,3 +21,7 @@ test('every page in the top bar shows the shared links and the shared styles', (
     assert.doesNotMatch(html, /class="top-link" href="\.\.\/(review|words|sentences|grammar|stories|text|progress|help)\//, `${page} has no links of its own to the pages of the bar`);
   }
 });
+
+test('the PDF reader and the book reader lead back to the same library', () => {
+  for (const page of ['reader/reader.html', 'book/book.html']) assert.match(read(page), /<a class="library" href="\.\.\/text\/text\.html" title="All texts and books">Library<\/a>/, page);
+});

@@ -1,8 +1,9 @@
 /*
- * The text reader page.
+ * The library, and the reader of pasted texts.
  *
- *   Library  paste a new text or open an EPUB book, and open the texts and books read before,
- *            which are kept on this computer. A book opens in the book reader (src/book/)
+ *   Library  open an EPUB book or a PDF or paste a new text, and open the ones read before, which are
+ *            kept on this computer. A book opens in the book reader (src/book/), a PDF in the PDF
+ *            reader (src/reader/)
  *   Reader   one text as clean paragraphs. Saved words are marked, harder words are underlined when
  *            level marks are on, and any word, phrase or passage can be saved or translated. "Words to
  *            learn" lists the harder words that are not saved yet.
@@ -24,6 +25,7 @@ import { EpubError } from '../shared/epub.js';
 import { ZipError } from '../shared/zip.js';
 import { addBook, listBookmarks, listBooks, removeBook } from '../book/books.js';
 import { coverOf } from '../book/covers.js';
+import { handOver, listRecent, pageStorageKey, pdfCover, removeRecent } from '../reader/recent.js';
 import { MAX_TEXT_CHARS, addText, cleanText, makeText, markParts, paragraphsOf, removeText, sourceOf } from '../shared/pasted-text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,6 +36,7 @@ const STORE_KEY = 'pastedTexts';
 const store = createVocabStore();
 let texts = []; // the texts kept on this computer, the newest first
 let books = []; // the EPUB books kept on this computer, the one read last first
+let pdfs = []; // the PDFs opened last, see src/reader/recent.js
 let reading = null; // the text on screen: { item, paragraphs }
 let phraseIndex = new Map();
 let toastTimer = 0;
@@ -50,41 +53,67 @@ function toast(message, kind = '') {
 const shortDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const wordsText = (n) => `${n.toLocaleString()} ${n === 1 ? 'word' : 'words'}`;
 const bookPage = (id) => `../book/book.html?id=${encodeURIComponent(id)}`;
+const pdfPage = (query) => `../reader/reader.html?${query}`;
 const saveTexts = () => chrome.storage.local.set({ [STORE_KEY]: texts });
 
 /* ---------- the library ---------- */
 
-const covers = new Map(); // book id -> promise of the address of its cover, or of '' without one
+const covers = new Map(); // id of a book or PDF -> promise of the address of its cover, or of '' without one
 
-function coverBox(book) {
-  const box = h('span', { class: 'cover' }, h('span', { class: 'no-cover', 'aria-hidden': 'true' }, book.title));
-  if (!covers.has(book.id)) covers.set(book.id, Promise.all(covers.values()).then(() => coverOf(book.id)).then((blob) => (blob ? URL.createObjectURL(blob) : ''), () => '')); // one after another
-  covers.get(book.id).then((src) => src && box.replaceChildren(h('img', { src, alt: '' })));
+function coverBox({ id, title, cover }) {
+  const box = h('span', { class: 'cover' }, h('span', { class: 'no-cover', 'aria-hidden': 'true' }, title));
+  if (!covers.has(id)) covers.set(id, Promise.all(covers.values()).then(() => cover(id)).then((blob) => (blob ? URL.createObjectURL(blob) : ''), () => '')); // one after another
+  covers.get(id).then((src) => src && box.replaceChildren(h('img', { src, alt: '' })));
   return box;
 }
 
-function bookCard(book) {
+function dropCover(id) {
+  covers.get(id)?.then((src) => src && URL.revokeObjectURL(src));
+  covers.delete(id);
+}
+
+/* A book and a PDF are kept in their own ways, and look the same on the shelf. */
+function bookItem(book) {
   const progress = book.progress || 0;
   const read = progress >= 0.995 ? 'Finished' : progress >= 0.005 ? `${Math.round(progress * 100)}% read` : book.chapter || book.place?.part > 0 ? 'Started' : 'Not started yet';
+  return { id: book.id, kind: 'EPUB', title: book.title, by: book.author, href: bookPage(book.id), cover: coverOf, progress, read, at: Date.parse(book.read || book.at) || 0, remove: () => removeBookItem(book) };
+}
+
+function siteOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+function pdfItem(pdf) {
+  const page = Number(localStorage.getItem(pageStorageKey(pdf.id))) || pdf.page || 1;
+  const title = pdf.title || pdf.name || 'Untitled PDF';
+  const href = pdfPage(pdf.kind === 'url' ? `file=${encodeURIComponent(pdf.url)}` : `local=${encodeURIComponent(pdf.id)}`);
+  return { id: pdf.id, kind: 'PDF', title, by: pdf.kind === 'url' ? siteOf(pdf.url) : '', href, cover: pdfCover, progress: pdf.pages ? Math.min(1, page / pdf.pages) : 0, read: pdf.pages ? `Page ${page} of ${pdf.pages}` : '', at: pdf.openedAt || 0, remove: () => removePdfItem(pdf, title) };
+}
+
+function bookCard(item) {
   return h(
     'li',
     { class: 'book' },
     h(
       'a',
-      { class: 'book-open', href: bookPage(book.id), title: book.title },
-      coverBox(book),
-      h('span', { class: 'book-name' }, book.title),
-      book.author ? h('span', { class: 'book-author' }, book.author) : null
+      { class: 'book-open', href: item.href, title: item.title },
+      coverBox(item),
+      h('span', { class: 'book-name' }, item.title),
+      h('span', { class: 'book-author' }, h('span', { class: 'book-kind' }, item.kind), item.by ? ` ${item.by}` : null)
     ),
-    h('div', { class: 'book-progress', 'aria-hidden': 'true' }, h('div', { style: `width: ${Math.round(progress * 100)}%` })),
-    h('div', { class: 'book-foot' }, h('span', null, read), h('button', { class: 'link danger', type: 'button', 'aria-label': `Remove ${book.title}`, onclick: () => removeBookItem(book) }, 'Remove'))
+    h('div', { class: 'book-progress', 'aria-hidden': 'true' }, h('div', { style: `width: ${Math.round(item.progress * 100)}%` })),
+    h('div', { class: 'book-foot' }, h('span', null, item.read), h('button', { class: 'link danger', type: 'button', 'aria-label': `Remove ${item.title}`, onclick: item.remove }, 'Remove'))
   );
 }
 
 function renderLibrary() {
-  $('book-list').replaceChildren(...books.map(bookCard));
-  $('book-title').textContent = books.length ? 'Your books' : 'Read an EPUB book';
-  $('book-intro').hidden = books.length > 0;
+  const shelf = [...books.map(bookItem), ...pdfs.map(pdfItem)].sort((a, b) => b.at - a.at);
+  $('book-list').replaceChildren(...shelf.map(bookCard));
+  $('book-intro').hidden = shelf.length > 0;
   $('recent').hidden = texts.length === 0;
   $('recent-list').replaceChildren(
     ...texts.map((item) =>
@@ -109,26 +138,64 @@ async function removeBookItem(book) {
   const marks = (await listBookmarks(book.id)).length;
   if (marks && !confirm(`Remove "${book.title}"? Its ${marks === 1 ? 'bookmark is' : `${marks} bookmarks are`} removed too.`)) return;
   await removeBook(book.id);
-  covers.get(book.id)?.then((src) => src && URL.revokeObjectURL(src));
-  covers.delete(book.id);
+  dropCover(book.id);
   books = await listBooks();
   renderLibrary();
   toast(`Removed "${book.title}" from this computer. The words you saved from it stay in your sheet.`);
 }
 
-$('book-input').addEventListener('change', async () => {
-  const file = $('book-input').files?.[0];
-  $('book-input').value = '';
-  if (!file) return;
+async function removePdfItem(pdf, title) {
+  await removeRecent(pdf.id);
+  dropCover(pdf.id);
+  pdfs = await listRecent();
+  renderLibrary();
+  toast(`Removed "${title}" from your library. The words you saved from it stay in your sheet.`);
+}
+
+async function openChosen(file) {
   $('book-note').textContent = `Opening ${file.name}`;
   try {
+    if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) {
+      await handOver(file);
+      $('book-note').textContent = '';
+      location.href = pdfPage('open=1');
+      return;
+    }
     const entry = await addBook(file);
     $('book-note').textContent = '';
     location.href = bookPage(entry.id);
   } catch (err) {
     // The reasons a book cannot be read are written for the learner. Anything else is a fault.
-    $('book-note').textContent = err instanceof EpubError ? err.message : err instanceof ZipError ? 'This file is not an EPUB book, or it is damaged.' : 'This book could not be opened. Please try again.';
+    $('book-note').textContent = err instanceof EpubError ? err.message : err instanceof ZipError ? 'This file is not an EPUB book or a PDF, or it is damaged.' : 'This file could not be opened. Please try again.';
   }
+}
+
+$('book-input').addEventListener('change', () => {
+  const file = $('book-input').files?.[0];
+  $('book-input').value = '';
+  if (file) openChosen(file);
+});
+
+$('link-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const value = $('pdf-link').value.trim();
+  if (value) location.href = pdfPage(`file=${encodeURIComponent(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`)}`);
+});
+
+// A book or PDF can be dropped anywhere on the library.
+const bringsFile = (event) => !reading && [...(event.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragover', (event) => {
+  if (!bringsFile(event)) return;
+  event.preventDefault();
+  document.body.classList.add('dropping');
+});
+document.addEventListener('dragleave', (event) => !event.relatedTarget && document.body.classList.remove('dropping'));
+document.addEventListener('drop', (event) => {
+  document.body.classList.remove('dropping');
+  if (!bringsFile(event)) return;
+  event.preventDefault();
+  const file = event.dataTransfer.files[0];
+  if (file) openChosen(file);
 });
 
 $('paste-text').addEventListener('input', () => {
@@ -266,7 +333,7 @@ function route() {
   reading = item && { item, paragraphs: paragraphsOf(item.text) };
   $('library-view').hidden = !!item;
   $('reader-view').hidden = !item;
-  document.title = item ? `${item.title} | LingoLens Text reader` : 'LingoLens Text reader';
+  document.title = item ? `${item.title} | LingoLens` : 'LingoLens Library';
   if (item) {
     renderText();
     window.scrollTo(0, 0);
@@ -279,16 +346,16 @@ function route() {
 $('back').addEventListener('click', () => (location.hash = ''));
 window.addEventListener('hashchange', route);
 chrome.storage.onChanged.addListener((changes, area) => {
-  // Another tab of the text reader added or removed a text.
+  // Another tab of the library added or removed a text.
   if (area !== 'local' || !changes[STORE_KEY]) return;
   texts = changes[STORE_KEY].newValue || [];
   if (!reading) renderLibrary();
 });
 store.onChange(() => reading && !form.isOpen() && renderText());
 
-Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), store.ready]).then(([saved, kept]) => {
+Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), listRecent(), store.ready]).then(([saved, kept, opened]) => {
   texts = Array.isArray(saved[STORE_KEY]) ? saved[STORE_KEY] : [];
   books = kept;
-  if (books.length) $('library-view').prepend($('books')); // a learner with books comes here to go on reading
+  pdfs = opened;
   route();
 });

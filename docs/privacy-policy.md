@@ -1,6 +1,6 @@
 # LingoLens Privacy Policy
 
-Last updated: 10 December 2026
+Last updated: 24 December 2026
 
 LingoLens is a Chrome extension that helps you learn English words from YouTube, Udemy, PDFs and web pages, and saves them to a Google Sheet that you own. This policy explains what LingoLens reads, where it sends it, and what it keeps. In short, your words go to your own Google Sheet and nowhere else, LingoLens has no servers of its own, and nothing is sold, shared for advertising or used to track you.
 
@@ -23,10 +23,10 @@ LingoLens is published by **[publisher name]**. If you have a question about thi
 | Bilingual stories: the stories you ask Claude to write, with their translation and the saved words they use, and your choices for the next story | Chrome's local extension storage | So you can read your stories again. Up to 60 are kept, and you can delete any of them. |
 | Grammar: the grammar explanations you ask Claude or your own AI chat for (the newest 300), each with its sentence | Chrome's local extension storage | So you can read an explanation again without asking twice, and so the Grammar page can group your sentences by grammar point. |
 | Grammar practice: how many answers you gave for each grammar point and how many were right (from the Grammar page and the questions on review cards) | Chrome's local extension storage | To show your progress and suggest the points to practise next. The sentences you write on the Grammar page are not kept. |
-| Text reader: the texts you paste (the newest twelve), with the title and the link you gave | Chrome's local extension storage | So you can read them again. They are never uploaded. |
-| Text reader: the EPUB books you open (up to 20), as a copy of each file with a small picture of its cover, its title, its author, the place where you stopped, how much you have read and your bookmarks with the first words of their paragraph | The browser's local storage for the extension (IndexedDB and Chrome's local extension storage) | So a book opens again where you stopped. Books are never uploaded. |
+| Library: the texts you paste (the newest twelve), with the title and the link you gave | Chrome's local extension storage | So you can read them again. They are never uploaded. |
+| Library: the EPUB books you open (up to 20), as a copy of each file with a small picture of its cover, its title, its author, the place where you stopped, how much you have read and your bookmarks with the first words of their paragraph | The browser's local storage for the extension (IndexedDB and Chrome's local extension storage) | So a book opens again where you stopped. Books are never uploaded. |
 | Only if you turn on the AI check, Bilingual stories or grammar explanations: your API key for the service you chose (Anthropic or Amazon Bedrock), the model and, for Amazon Bedrock, the AWS region | Chrome's local extension storage on your computer | So the AI model you chose (Claude or one of Amazon's models) can check your answers, write stories and explain grammar with your own Anthropic or AWS account. The key is read only by the extension's background worker and sent only to the service you chose. It is deleted when you choose Remove my key or remove the extension. |
-| PDFs you open from your computer, and a list of recent PDFs | The reader's own storage inside your browser | So you can reopen them with one click. They are never uploaded. |
+| Library: the PDFs you open from your computer, and a list of the PDFs you opened (up to 20) with a small picture of their first page | The reader's own storage inside your browser | So you can reopen them with one click. They are never uploaded. |
 | A short list of recent problems, with email addresses, links, sheet IDs and file paths removed | Chrome's local extension storage | So you can copy it into a problem report from the Help page if you choose to. It is never sent anywhere by LingoLens. |
 
 Changes that could not reach your sheet yet (for example while you are offline) wait in local storage and are sent to your sheet as soon as possible.

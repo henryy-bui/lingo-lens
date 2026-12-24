@@ -10,10 +10,10 @@ describe('PDF reader', { skip: skipReason }, () => {
   before(async () => {
     session = await startBrowser();
     page = await session.page('src/reader/reader.html');
-    await page.waitFor(`!!document.querySelector('.screen-card h1')`);
+    await page.waitFor(`document.querySelector('#library-view')?.hidden === false`);
     await seedWords(page);
     await page.reload();
-    await page.waitFor(`!!document.querySelector('.screen-card h1')`);
+    await page.waitFor(`document.querySelector('#library-view')?.hidden === false`);
     await dropSamplePdf(page);
     await sleep(500);
   });
@@ -150,6 +150,45 @@ describe('PDF reader', { skip: skipReason }, () => {
     await page.waitFor(`!!${card}.querySelector('.sf-chip')`, 15000);
     assert.equal(await page.eval(`${card}.querySelector('textarea').value`), 'my own meaning', 'a suggestion does not replace what the learner typed');
     await page.key('Escape');
+  });
+
+  test('the library shows the PDF with its cover, and opens it again at the page left last time', async () => {
+    const pageNumber = `document.querySelector('#page-input').value`;
+    await page.eval(`document.querySelector('#next-page').click(), true`);
+    await page.waitFor(`${pageNumber} === '2'`);
+    await page.eval(`document.querySelector('.library').click(), true`);
+    await page.waitFor(`location.pathname.endsWith('/text.html') && !!document.querySelector('#book-list .cover img')`);
+    const card = await page.eval(`document.querySelector('#book-list .book').innerText`);
+    assert.match(card, /Learning Words from Real English/);
+    assert.match(card, /PDF/);
+    assert.match(card, /Page 2 of 2/);
+
+    await page.eval(`document.querySelector('.book-open').click(), true`);
+    await page.waitFor(`document.querySelector('#screen').hidden && document.querySelectorAll('.page .textLayer span').length > 10`, 20000);
+    await page.waitFor(`${pageNumber} === '2'`);
+  });
+
+  test('a PDF without a kept copy asks for the file, and a removed one leaves nothing behind', async () => {
+    const list = page.eval(`chrome.storage.local.get('readerRecent')`);
+    const { id } = (await list).readerRecent[0];
+    await page.goto((await page.eval(`location.href.split('?')[0]`)) + '?local=gone');
+    await page.waitFor(`/Please choose this PDF again/.test(document.querySelector('.screen-card')?.innerText)`);
+    await page.eval(`document.querySelector('.library').click(), true`);
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 1`);
+    await page.eval(`document.querySelector('#book-list .danger').click(), true`);
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 0`);
+    const left = await page.eval(`import('/src/reader/recent.js').then(async (m) => [await m.loadLocalFile(${JSON.stringify(id)}), (await m.pdfCover(${JSON.stringify(id)})) ?? null, (await m.listRecent()).length])`);
+    assert.deepEqual(left, [null, null, 0]);
+  });
+
+  test('a new PDF opens when the library is full, and is not added in place of another', async () => {
+    const full = Array.from({ length: 20 }, (_, i) => ({ id: `https://example.com/${i}.pdf`, kind: 'url', url: `https://example.com/${i}.pdf`, name: `${i}.pdf`, title: `PDF ${i}`, page: 1, pages: 3, openedAt: i }));
+    await page.eval(`chrome.storage.local.set({ readerRecent: ${JSON.stringify(full)} })`);
+    await dropSamplePdf(page);
+    await page.waitFor(`/Your library holds 20 PDFs/.test(document.querySelector('#toast').textContent)`);
+    const { readerRecent } = await page.eval(`chrome.storage.local.get('readerRecent')`);
+    assert.deepEqual(readerRecent.map((pdf) => pdf.id), full.map((pdf) => pdf.id));
+    assert.equal(await page.eval(`import('/src/reader/recent.js').then((m) => m.listRecent().then(() => new Promise((resolve) => { const open = indexedDB.open('lingolens-reader'); open.onsuccess = () => { const all = open.result.transaction('files').objectStore('files').getAllKeys(); all.onsuccess = () => resolve(all.result.length); }; })))`), 0, 'no copy is left behind');
   });
 
   test('no errors were logged', () => {

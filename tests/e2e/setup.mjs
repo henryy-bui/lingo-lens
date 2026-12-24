@@ -191,6 +191,7 @@ export function setSettings(page, patch) {
 }
 
 /** Opens the sample PDF in the reader by dropping it on the page, as a learner would. */
+/** Drops the sample PDF on the library, which opens it in the PDF reader. */
 export async function dropSamplePdf(page) {
   const b64 = readFileSync(SAMPLE_PDF).toString('base64');
   await page.eval(`(async () => {

@@ -1,12 +1,18 @@
 /*
- * The reader's list of recently opened PDFs (chrome.storage.local), and copies of the PDFs opened
- * from this computer (IndexedDB), so the learner can open them again with one click.
+ * The recently opened PDFs (chrome.storage.local), and copies of the PDFs opened from this computer
+ * with small pictures of the first pages (IndexedDB). The library (src/text/) shows them, and the
+ * learner opens them again with one click.
  */
 import { forgetRecent, LOCAL_MAX_BYTES, rememberRecent, setRecentPage } from '../shared/pdf-text.js';
 
 const LIST_KEY = 'readerRecent';
 const DB_NAME = 'lingolens-reader';
 const STORE = 'files';
+const HANDED_OVER = 'handed-over';
+const coverKey = (id) => `cover-${id}`;
+
+/* Named before the extension became LingoLens. Kept, so the reader still opens each PDF at the page left last time. */
+export const pageStorageKey = (id) => `vocabtube-reader-page:${id}`;
 
 let dbPromise = null;
 
@@ -43,25 +49,33 @@ async function saveList(list) {
 async function deleteFiles(ids) {
   if (!ids.length) return;
   await withStore('readwrite', (store) => {
-    for (const id of ids) store.delete(id);
+    for (const id of ids) {
+      store.delete(id);
+      store.delete(coverKey(id));
+    }
   }).catch(() => {});
 }
 
 /**
  * Adds a PDF to the top of the list. For a local file, pass the File so a copy is kept (unless it
- * is very large). Returns the stored entry.
+ * is very large). Returns the stored entry, or null when the library is full.
  */
 export async function addRecent(item, file = null) {
+  if (!rememberRecent(await listRecent(), item)) return null;
   let stored = false;
   if (file && file.size <= LOCAL_MAX_BYTES) {
     stored = await withStore('readwrite', (store) => store.put(file, item.id))
       .then(() => true)
       .catch(() => false);
+    navigator.storage?.persist?.().catch(() => {}); // asks Chrome not to clear the PDFs when the disk is nearly full
   }
   const entry = file ? { ...item, stored } : item;
-  const { list, dropped } = rememberRecent(await listRecent(), entry);
+  const list = rememberRecent(await listRecent(), entry);
+  if (!list) {
+    await deleteFiles([item.id]); // another tab took the last place
+    return null;
+  }
   await saveList(list);
-  await deleteFiles(dropped);
   return entry;
 }
 
@@ -78,3 +92,17 @@ export async function updateRecentPage(id, page) {
 export async function loadLocalFile(id) {
   return (await withStore('readonly', (store) => store.get(id)).catch(() => null)) || null;
 }
+
+/** Hands a PDF chosen in the library to the reader, which opens it with ?open=1. */
+export const handOver = (file) => withStore('readwrite', (store) => store.put(file, HANDED_OVER));
+
+/** The PDF chosen in the library, once, or null. */
+export async function takeHandedOver() {
+  const file = await withStore('readonly', (store) => store.get(HANDED_OVER)).catch(() => null);
+  if (file) await withStore('readwrite', (store) => store.delete(HANDED_OVER)).catch(() => {});
+  return file || null;
+}
+
+/** The small picture of the first page, or undefined for a PDF not opened since the library shows them. */
+export const pdfCover = (id) => withStore('readonly', (store) => store.get(coverKey(id))).catch(() => undefined);
+export const keepPdfCover = (id, cover) => withStore('readwrite', (store) => store.put(cover, coverKey(id))).catch(() => {});

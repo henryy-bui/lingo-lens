@@ -10,7 +10,7 @@ describe('EPUB books', { skip: skipReason }, () => {
   let page;
   let library;
 
-  /** Hands a file to the "Open an EPUB book" button, as if the learner had chosen it. */
+  /** Hands a file to the "Open a book or PDF" button, as if the learner had chosen it. */
   const choose = (buffer, name) =>
     page.eval(`(() => {
       const bytes = Uint8Array.from(atob('${Buffer.from(buffer).toString('base64')}'), (c) => c.charCodeAt(0));
@@ -67,7 +67,7 @@ describe('EPUB books', { skip: skipReason }, () => {
 
   test('a file that is not a book and a protected book are refused with a clear reason', async () => {
     await choose(new TextEncoder().encode('just some words').buffer, 'notes.epub');
-    await page.waitFor(`document.querySelector('#book-note').textContent === 'This file is not an EPUB book, or it is damaged.'`);
+    await page.waitFor(`document.querySelector('#book-note').textContent === 'This file is not an EPUB book or a PDF, or it is damaged.'`);
     const locked = { ...BOOK, 'META-INF/encryption.xml': '<encryption><EncryptedData><CipherData><CipherReference URI="OEBPS/text/ch%201.xhtml"/></CipherData></EncryptedData></encryption>' };
     await choose(makeZip(locked), 'locked.epub');
     await page.waitFor(`document.querySelector('#book-note').textContent.startsWith('This book is copy protected')`);
@@ -321,7 +321,7 @@ describe('EPUB books', { skip: skipReason }, () => {
     await sleep(600);
     const { id } = await place();
     await openLibrary();
-    assert.match(await page.eval(`document.querySelector('#book-list .book').innerText`), /^The Rich Garden\nAda Reader\n\d+% read\s+Remove$/);
+    assert.match(await page.eval(`document.querySelector('#book-list .book').innerText`), /^The Rich Garden\nEPUB Ada Reader\n\d+% read\s+Remove$/);
     await page.waitFor(`document.querySelector('#book-list .cover img')?.naturalWidth === 40`);
     assert.equal(await page.eval(`document.querySelector('#library-view').firstElementChild.id`), 'books', 'a learner with books finds them at the top');
     await shot('library');

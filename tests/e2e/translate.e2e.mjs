@@ -287,8 +287,8 @@ describe('Translating a longer passage', { skip: skipReason }, () => {
   });
 
   test('a long selection in the PDF reader and in a pasted text is translated in the form', async () => {
-    const reader = await session.page('src/reader/reader.html');
-    await reader.waitFor(`!!document.querySelector('.screen-card h1')`);
+    const reader = await session.page('src/text/text.html');
+    await reader.waitFor(`document.querySelector('#library-view')?.hidden === false`);
     await dropSamplePdf(reader);
     // A real drag from the start of one line to the end of another, then a click on the round button.
     const select = async (page, ends, button) => {

@@ -77,7 +77,7 @@ async function handlePending(item) {
   $('open-this-pdf').onclick = () => send('OPEN_READER', { file: pageUrl }).catch((err) => showMessage(err.message, 'error'));
 }
 
-$('open-reader').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/reader/reader.html') }));
+$('open-reader').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('src/text/text.html') }));
 
 chrome.storage.session.get('pendingSelection').then(({ pendingSelection }) => handlePending(pendingSelection));
 chrome.storage.onChanged.addListener((changes, area) => {

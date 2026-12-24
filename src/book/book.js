@@ -1,6 +1,6 @@
 /*
- * The book reader: one EPUB book from the learner's own computer, opened from the library of the
- * Text reader (book.html?id=...).
+ * The book reader: one EPUB book from the learner's own computer, opened from the library
+ * (book.html?id=...).
  *
  * A book is shown one part at a time (a part is one page file of the book, mostly a chapter). Only that
  * part is read and built (chapter.js), and the next one is prepared while the learner reads. Saved and

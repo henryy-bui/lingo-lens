@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LingoLens Text reader</title>
+  <title>LingoLens Library</title>
   <link rel="icon" href="../../icons/icon-32.png">
   <link rel="stylesheet" href="../ui/base.css">
   <link rel="stylesheet" href="../review/review.css">
@@ -14,17 +14,31 @@
 <body>
   <header class="top">
     <img src="../../icons/icon-32.png" width="26" height="26" alt="">
-    <h1 class="visually-hidden">Text reader</h1>
+    <h1 class="visually-hidden">Library</h1>
     <nav class="lv-nav" aria-label="LingoLens pages"></nav>
     <script src="../ui/nav.js"></script>
     <span class="spacer"></span>
   </header>
 
   <main class="text-main">
-    <p id="loading" class="muted center">Opening the text reader</p>
+    <p id="loading" class="muted center">Opening your library</p>
 
-    <!-- The library: paste a new text, and the texts read before -->
+    <!-- The library: books and PDFs, a new text, and the texts read before -->
     <div id="library-view" hidden>
+      <section id="books" class="panel" aria-labelledby="book-title">
+        <h2 id="book-title">Your books and PDFs</h2>
+        <p id="book-intro" class="muted">Open an EPUB book or a PDF. LingoLens marks your saved words in it, and opens it again where you stopped. Books with copy protection, as most shops sell them, cannot be opened.</p>
+        <div class="paste-actions">
+          <label class="btn primary file-btn">Open a book or PDF<input id="book-input" type="file" accept=".epub,application/epub+zip,.pdf,application/pdf" hidden></label>
+          <form id="link-form" class="link-form" autocomplete="off">
+            <input id="pdf-link" class="text-input" type="text" maxlength="2000" placeholder="Or paste a link to a PDF" aria-label="Link to a PDF" required>
+            <button class="btn" type="submit">Open</button>
+          </form>
+        </div>
+        <p id="book-note" class="muted small" role="status"></p>
+        <ul id="book-list" class="book-grid"></ul>
+      </section>
+
       <section class="panel" aria-labelledby="paste-title">
         <h2 id="paste-title">Read a text</h2>
         <p class="muted">Paste any English text: an article, an email, a transcript or a message. LingoLens shows it with your saved words marked, and you can save new words together with their sentence.</p>
@@ -50,16 +64,6 @@
         </form>
       </section>
 
-      <section id="books" class="panel" aria-labelledby="book-title">
-        <h2 id="book-title">Read an EPUB book</h2>
-        <p id="book-intro" class="muted">Open an e-book in the EPUB format from this computer. LingoLens shows it with its pictures, tables and links, marks your saved words, and opens it again where you stopped. Books with copy protection, as most shops sell them, cannot be opened.</p>
-        <div class="paste-actions">
-          <label class="btn file-btn">Open an EPUB book<input id="book-input" type="file" accept=".epub,application/epub+zip" hidden></label>
-          <span id="book-note" class="muted small" role="status"></span>
-        </div>
-        <ul id="book-list" class="book-grid"></ul>
-      </section>
-
       <section id="recent" class="panel" aria-labelledby="recent-title" hidden>
         <h2 id="recent-title">Your texts</h2>
         <p class="muted">The newest twelve texts are kept on this computer only.</p>
@@ -70,7 +74,7 @@
     <!-- The reader: one text -->
     <div id="reader-view" hidden>
       <div class="reader-top">
-        <button id="back" class="btn small" type="button">All texts and books</button>
+        <button id="back" class="btn small" type="button">Library</button>
         <span class="spacer"></span>
         <button id="learn-toggle" class="btn small" type="button" aria-pressed="false">Words to learn</button>
       </div>

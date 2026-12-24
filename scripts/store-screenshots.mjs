@@ -76,8 +76,8 @@ try {
   await setup.waitFor(`chrome.scripting.getRegisteredContentScripts().then((s) => s.length > 0)`);
 
   // 1. The reader with the Words panel.
-  const reader = await session.page('src/reader/reader.html');
-  await reader.waitFor(`!!document.querySelector('.screen-card h1')`);
+  const reader = await session.page('src/text/text.html');
+  await reader.waitFor(`document.querySelector('#library-view')?.hidden === false`);
   await dropSamplePdf(reader);
   await reader.eval(`document.querySelector('#words-toggle').click(), true`);
   await reader.waitFor(`!document.querySelector('#panel-words .scanning') && document.querySelectorAll('.word-item').length >= 4`);

@@ -25,7 +25,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Every form of a word counts.** Save "run" and LingoLens also finds "runs", "running" and "ran". Phrasal verbs work too ("gave up" for "give up"), as do plurals ("companies") and comparatives ("bigger"). When you pick "running" and "run" is already saved, the form offers to add the example to "run", so you do not get two rows for one word.
 * **Comfortable learning:** the video pauses while you pick a word and resumes when you finish. Optional settings let you pause on hover, turn on subtitles automatically and hide YouTube's own subtitles.
 * **LingoLens Reader for PDFs.** Double-click any word, or select a phrase, and the save form opens with the whole sentence already filled in, even when the sentence runs across several lines. Saved words are highlighted on the page, and the source is saved as the PDF link with its page number.
-* **A comfortable PDF reader.** Search the whole PDF with **Ctrl+F**, move around with page thumbnails and the PDF's own contents, read in light, sepia or dark colours, and press **F** for a full screen focus mode. The start page lists your recent PDFs, including the ones from your computer, so you can carry on where you stopped with one click.
+* **A comfortable PDF reader.** Search the whole PDF with **Ctrl+F**, move around with page thumbnails and the PDF's own contents, read in light, sepia or dark colours, and press **F** for a full screen focus mode. The library lists your recent PDFs, including the ones from your computer, so you can carry on where you stopped with one click.
 * **Your words in each PDF.** The reader's **Words** panel lists the saved words that appear in the PDF, with the pages they are on. Click one to jump to it, or review just those words before you read.
 * **Save from any website.** Select a word and press **Alt+Shift+S**, or right click and choose **Save to LingoLens**. The save form opens right on the page with the sentence filled in. You can also turn on a small round save button (a bookmark with a plus sign) that appears next to the mouse whenever you select text.
 * **Translate a longer passage.** Select more than eight words, on a website, in a PDF or in a text you pasted, and the save form shows the translation of the whole passage at once. With your own AI key, **Translate with AI** gives a translation that fits the text around it, and suggests a few phrases worth learning.
@@ -163,9 +163,13 @@ LingoLens reads the list of subtitle files that Netflix's player gets for each t
 
 For a word that is already in your sheet, the saved meaning and type are locked so they are never overwritten by accident. Choose **Edit** next to "Already in your sheet" to unlock them, type a new meaning or click one of the suggestions, and press **Save changes**. The new meaning replaces the old one in your sheet, and the example is added as usual. **Cancel** puts the saved meaning back.
 
-## Text reader
+## Library
 
-**Text reader** (in the popup) is for any English text that is not a video, a PDF or a web page you can open in Chrome: an email, a chapter you copied from an e-book, a transcript or a message from a colleague. Paste the text, add a title and a link to where it comes from if you like, and choose **Read this text**.
+The **Library** (in the popup and the top bar of every page) keeps everything you read in one place: EPUB books and PDFs on one shelf with their covers, the one you read last first, and your pasted texts below them. Choose **Open a book or PDF**, drop a file anywhere on the page, or paste a link to a PDF. In both readers, **Library** in the bar brings you back.
+
+### Pasted texts
+
+**Read a text** is for any English text that is not a video, a PDF or a web page you can open in Chrome: an email, a chapter you copied from an e-book, a transcript or a message from a colleague. Paste the text, add a title and a link to where it comes from if you like, and choose **Read this text**.
 
 The text is shown as clean paragraphs. Your saved words are marked, words you marked as known get a faint line, and harder words are underlined by level when level marks are on. To save a word, double click it. To save a phrase, select up to eight words and press the round button. Select more to see the passage translated. The example is the sentence around the word, and the source is the link you gave, or else the title of the text. Click a marked word to see what you saved for it or to mark it as known. **Words to learn** lists the harder words of the text that you have not saved yet, so you can save several at once.
 
@@ -173,7 +177,7 @@ Your newest twelve texts are kept on this computer only, so you can come back to
 
 ### EPUB books
 
-Choose **Open an EPUB book** to read an e-book in the EPUB format from your computer. The book opens on a page of its own and looks like the book: headings, pictures, tables, program code, lists, quotes and links. Your saved words are marked and harder words are underlined, and you save or translate a word, a phrase or a passage in the same ways as in a pasted text, also when the passage goes over several paragraphs. The AI translation is told the title of the book and the headings the passage stands under, so it fits the subject. Point at a marked word to see its meaning. The source saved with a word is the title of the book and its chapter, and the Progress page counts those words under the title of the book.
+Choose **Open a book or PDF** to read an e-book in the EPUB format from your computer. The book opens on a page of its own and looks like the book: headings, pictures, tables, program code, lists, quotes and links. Your saved words are marked and harder words are underlined, and you save or translate a word, a phrase or a passage in the same ways as in a pasted text, also when the passage goes over several paragraphs. The AI translation is told the title of the book and the headings the passage stands under, so it fits the subject. Point at a marked word to see its meaning. The source saved with a word is the title of the book and its chapter, and the Progress page counts those words under the title of the book.
 
 The button at the left of the bar opens **Contents**, with every chapter and section of the book and the one on screen highlighted, and **Words** with the harder words of the whole chapter that you have not saved yet. **Show** goes to a word in the text, and pressing it again goes to the next place where it is used. The bar also shows how much of the book you have read and about how long the rest of the chapter takes. A note number opens its note in a small box, and after you follow a link in the text, **Back to where you were** returns to your place. Choose the magnifying glass to find a word or a phrase in the whole book: the places are listed under their chapter and section, and Enter goes from one to the next. The bookmark button keeps the place you are reading, and **Bookmarks** lists these places and leads back to them. Choose **Aa** to change the text size, the font, the space between the lines, the page width and the colours (light, sepia or dark). The book opens again at the paragraph where you stopped.
 
@@ -357,7 +361,7 @@ The reader is built on [PDF.js](https://github.com/mozilla/pdf.js), the same eng
 * Right click a link to a PDF and choose **Open PDF in LingoLens Reader**.
 * Switch on **Open PDF links in the LingoLens Reader automatically** in the popup. Links that end in .pdf then open in the reader. **Open in the Chrome viewer** in the reader menu opens the same PDF in Chrome's own viewer when you need it.
 * Right click on an open PDF and choose **Open this PDF in LingoLens Reader** (when Chrome shows the menu for that page).
-* Click **Open a PDF** in the popup, then paste a link, choose a file on your computer, or drop a file onto the page.
+* Click **Open a PDF** in the popup. The library opens, where you paste a link, choose a file on your computer, or drop a file onto the page.
 
 Inside the reader:
 
@@ -370,7 +374,7 @@ Inside the reader:
 * Click the sidebar button at the top left to see **Pages** (thumbnails), **Contents** (when the PDF has a table of contents) and **Words**. The **Words** panel lists every saved word that appears in the PDF, learning words first, with the pages it is on. Click a word or a page number to jump there, and the word flashes on the page. The **Review** button above the list opens a review of just the words that are due or new. Below your words, **Words worth learning** lists the harder words of the PDF that you have not saved yet, with their sentences. Tick some and press **Save** to add them all at once, each with the meaning the save form would have chosen first.
 * Choose **Light**, **Sepia** or **Dark** page colours from the display button, and press **F** (or choose **Focus mode**) to read in full screen. In focus mode the toolbar slides in when you move the mouse to the top of the screen.
 * Zoom with **Ctrl and plus or minus**, **Ctrl+0** to fit again, or hold **Ctrl** and scroll. The pages are redrawn sharply at every zoom.
-* The start page lists the PDFs you opened recently. LingoLens keeps a copy of the last six PDFs you opened from your computer (up to 100 MB each) inside the browser, so you can open them again with one click, even after a restart. Remove one from the list to delete its copy.
+* The library shows the PDFs you opened recently next to your books. While you read, choose **Library** in the toolbar to go back to it and open another one. Each PDF opens again at the page you left. The library holds up to 20 PDFs and never removes one by itself. When it is full, a new PDF still opens but is not added until you remove another. LingoLens keeps a copy of the PDFs you opened from your computer (up to 100 MB each) inside the browser, so you can open them again with one click, even after a restart. Remove one from the library to delete its copy.
 
 The first time you open a PDF from a website, Chrome asks for permission to read files from that site. Choose **Allow for all websites** if you read PDFs from many places, so you are not asked again. To open PDFs from your computer by their file link, switch on **Allow access to file URLs** on the LingoLens details page in `chrome://extensions`, or simply use **Choose a PDF on this computer**.
 
@@ -499,7 +503,7 @@ This writes the ID into `src/config.js`. You can also edit that file by hand.
 
 The LingoLens button in the player controls (next to the settings icon) shows or hides the bar.
 
-**Finding your way around.** The popup has two tabs. **Home** holds your review, your sheet, a button to open a PDF and links to the other pages. **Settings** holds every setting, grouped by YouTube, Udemy, Coursera and Netflix, websites, PDFs, review, and language and appearance, with the export at the end. Every LingoLens page has the same top bar, with links to Review, My words, Sentence practice, Grammar, Stories, Text reader, My progress and Help, and the page you are on is marked.
+**Finding your way around.** The popup has two tabs. **Home** holds your review, your sheet, a button to open a PDF and links to the other pages. **Settings** holds every setting, grouped by YouTube, Udemy, Coursera and Netflix, websites, PDFs, review, and language and appearance, with the export at the end. Every LingoLens page has the same top bar, with links to Review, My words, Sentence practice, Grammar, Stories, Library, My progress and Help, and the page you are on is marked.
 
 ## Project structure
 
@@ -555,7 +559,7 @@ src/review/                 Flashcard review page
 src/sentences/              Sentence practice: translating saved sentences into your language and back into English
 src/stories/                Bilingual stories: writing stories around saved words, the library, and reading in two languages
 src/words/                  My words page: the list of saved words with search, filters, editing and deleting
-src/text/                   Text reader: the library of texts and books, and reading a pasted text with saved words marked
+src/text/                   The library of books, PDFs and texts, and reading a pasted text with saved words marked
 src/book/                   Book reader: one EPUB book with its contents, pictures, notes and reading settings
 src/book/chapter.js         Builds a page of a book from safe elements only, and finds its pieces of text
 src/book/book-style.js      Keeps the useful and harmless part of a book's own styles

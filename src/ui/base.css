@@ -108,6 +108,7 @@ body {
 @media (max-width: 1080px) {
   .top { flex-wrap: wrap; row-gap: 6px; }
   .lv-nav { order: 10; flex-basis: 100%; margin: 0 -10px; }
+  .lv-nav a { padding: 5px 8px; }
 }
 
 /* Read by screen readers, not shown: the page title, which the marked link already shows. */

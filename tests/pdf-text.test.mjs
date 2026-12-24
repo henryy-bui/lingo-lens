@@ -6,10 +6,9 @@ import {
   findTermsInRuns,
   forgetRecent,
   joinRuns,
-  LOCAL_LIMIT,
   marksInRuns,
+  MAX_PDFS,
   pageTextFromItems,
-  RECENT_LIMIT,
   rememberRecent,
   runAt,
   setRecentPage,
@@ -65,27 +64,23 @@ test('saved words in a document are counted with the pages they appear on', () =
 });
 
 test('the recent list puts the latest PDF first and keeps what it knew', () => {
-  let { list } = rememberRecent([], { id: 'a', kind: 'url', name: 'a.pdf' }, 1);
+  let list = rememberRecent([], { id: 'a', kind: 'url', name: 'a.pdf' }, 1);
   list = setRecentPage(list, 'a', 12);
-  ({ list } = rememberRecent(list, { id: 'b', kind: 'url', name: 'b.pdf' }, 2));
-  ({ list } = rememberRecent(list, { id: 'a', kind: 'url', name: 'a.pdf', pages: 40 }, 3));
+  list = rememberRecent(list, { id: 'b', kind: 'url', name: 'b.pdf' }, 2);
+  list = rememberRecent(list, { id: 'a', kind: 'url', name: 'a.pdf', pages: 40 }, 3);
   assert.deepEqual(list.map((e) => e.id), ['a', 'b']);
   assert.deepEqual(list[0], { id: 'a', kind: 'url', name: 'a.pdf', page: 12, pages: 40, openedAt: 3 });
   assert.deepEqual(forgetRecent(list, 'a').map((e) => e.id), ['b']);
 });
 
-test('the recent list is trimmed, and stored local files that fall off are reported', () => {
+test('a full list never drops a PDF by itself: a new one does not fit, a kept one still moves to the top', () => {
   let list = [];
-  let dropped = [];
-  for (let i = 0; i < LOCAL_LIMIT + 2; i++) {
-    ({ list, dropped } = rememberRecent(list, { id: `file${i}`, kind: 'local', stored: i !== 0 }, i));
-  }
-  assert.equal(list.filter((e) => e.kind === 'local').length, LOCAL_LIMIT);
-  assert.deepEqual(dropped, ['file1'], 'file0 was not stored, so only file1 needs deleting');
-
-  for (let i = 0; i < RECENT_LIMIT + 3; i++) ({ list } = rememberRecent(list, { id: `url${i}`, kind: 'url' }, 100 + i));
-  assert.equal(list.length, RECENT_LIMIT);
-  assert.equal(list[0].id, `url${RECENT_LIMIT + 2}`);
+  for (let i = 0; i < MAX_PDFS; i++) list = rememberRecent(list, { id: `pdf${i}`, kind: i % 2 ? 'local' : 'url' }, i);
+  assert.equal(list.length, MAX_PDFS);
+  assert.equal(rememberRecent(list, { id: 'new', kind: 'url' }, 100), null);
+  list = rememberRecent(list, { id: 'pdf0', kind: 'url' }, 101);
+  assert.equal(list.length, MAX_PDFS);
+  assert.equal(list[0].id, 'pdf0');
 });
 
 test('level marks skip saved words and map back to the runs', () => {

@@ -8,7 +8,8 @@ import { logError } from './log.js';
 const READER_PAGE = 'src/reader/reader.html';
 const PDF_URL_PATTERNS = ['*://*/*.pdf', '*://*/*.pdf?*', '*://*/*.PDF', '*://*/*.PDF?*', 'file:///*.pdf', 'file:///*.PDF'];
 
-export const readerUrl = (file) => chrome.runtime.getURL(READER_PAGE) + (file ? `?file=${encodeURIComponent(file)}` : '');
+/** The PDF reader with a PDF, or the library to choose one. */
+export const readerUrl = (file) => chrome.runtime.getURL(file ? `${READER_PAGE}?file=${encodeURIComponent(file)}` : 'src/text/text.html');
 
 export function setupContextMenus() {
   chrome.contextMenus.removeAll(() => {
