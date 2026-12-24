@@ -23,7 +23,10 @@ describe('Text reader', { skip: skipReason }, () => {
   after(() => session?.close());
 
   test('an empty text is refused, and a pasted text opens as paragraphs with saved and harder words marked', async () => {
-    assert.equal(await page.eval(`document.querySelector('#recent').hidden`), true);
+    assert.equal(await page.eval(`document.querySelectorAll('#book-list .book').length`), 0);
+    await page.eval(`document.querySelector('#paste-open').click(), true`);
+    assert.equal(await page.eval(`document.querySelector('#paste-dialog').open`), true);
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/paste.png`);
     await fill('paste-text', '   ');
     await page.eval(`document.querySelector('#paste-form').noValidate = true, document.querySelector('#paste-form').requestSubmit(), true`);
     await page.waitFor(`document.querySelector('#paste-note').textContent === 'Please paste some text first.'`);
@@ -65,13 +68,18 @@ describe('Text reader', { skip: skipReason }, () => {
 
   test('the text is kept in the library and can be removed', async () => {
     await page.eval(`document.querySelector('#back').click(), true`);
-    await page.waitFor(`!document.querySelector('#library-view').hidden && document.querySelectorAll('.recent-item').length === 1`);
-    assert.match(await page.eval(`document.querySelector('.recent-open').innerText`), /^Good learners remember new vocabulary by reading a\.\.\.\n27 words, added on /);
+    await page.waitFor(`!document.querySelector('#library-view').hidden && document.querySelectorAll('#book-list .book').length === 1`);
+    assert.match(await page.eval(`document.querySelector('#book-list .book').innerText`), /\nGood learners remember new vocabulary by reading a\.\.\.\nText example\.com\n27 words\nRemove$/);
     await page.reload();
-    await page.waitFor(`document.querySelectorAll('.recent-item').length === 1`);
-    await page.eval(`document.querySelector('.recent-item .danger').click(), true`);
-    await page.waitFor(`document.querySelector('#recent').hidden`);
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 1`);
+    await page.eval(`document.querySelector('#book-list .danger').click(), true`);
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 0`);
     assert.deepEqual((await page.eval(`chrome.storage.local.get('pastedTexts')`)).pastedTexts, []);
+    await page.eval(`document.querySelector('#toast-undo').click(), true`);
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 1`);
+    assert.equal((await page.eval(`chrome.storage.local.get('pastedTexts')`)).pastedTexts[0].words, 27, 'Undo brings the text back');
+    await page.eval(`document.querySelector('#book-list .danger').click(), true`);
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 0`);
   });
 
   test('the shelf is searched, filtered by type and sorted by status and progress, and remembers the order', async () => {
@@ -85,6 +93,9 @@ describe('Text reader', { skip: skipReason }, () => {
     await page.reload();
     await page.waitFor(`document.querySelectorAll('#book-list .book').length === 4`);
     assert.deepEqual(await names(), ['Finished Garden', 'New Manual', 'Garden Manual', 'Quiet Garden']);
+
+    assert.match(await page.eval(`document.querySelector('#continue').innerText`), /New Manual/, 'the one read last that is not finished');
+    assert.match(await page.eval(`document.querySelector('#continue a').href`), /reader\.html\?file=/);
 
     await pick('shelf-query', 'garden');
     assert.deepEqual(await names(), ['Finished Garden', 'Garden Manual', 'Quiet Garden']);

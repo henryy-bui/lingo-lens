@@ -22,7 +22,8 @@ test('the package stays within its size budget', (t) => {
   // Raised to 6.85 MB on 2026-12-15 for the book reader, which shows EPUB books as they are instead of as plain text.
   // Raised to 6.88 MB on the same day for the search inside a book and its bookmarks.
   // Raised to 6.9 MB on 2026-12-24 for the search, the type filter and the sorting of the library.
-  assert.ok(total < 6.9 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
+  // And to 6.92 MB on the same day for texts on the shelf, Continue reading and Undo.
+  assert.ok(total < 6.92 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
   // Raised from 1050 KB on 2026-12-08 for the dark colours of the remaining pages and of the YouTube and Udemy panels,
   // and for the daily goal, the reminder, the checks of known words and the voice choice.
   // Raised again on 2026-12-08 for the My words page.
@@ -39,7 +40,8 @@ test('the package stays within its size budget', (t) => {
   // Raised to 1480 KB on 2026-12-15 for the search inside a book and its bookmarks.
   // And to 1495 KB for the library with covers and the keyboard shortcuts of the book reader.
   // And to 1510 KB for turning pages in the book reader.
-  assert.ok(parts.src < 1510 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised to 1525 KB on 2026-12-24 for the library: PDFs and texts on the shelf, search, sorting, Continue reading and Undo.
+  assert.ok(parts.src < 1525 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {

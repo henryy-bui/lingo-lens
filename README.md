@@ -165,13 +165,13 @@ For a word that is already in your sheet, the saved meaning and type are locked 
 
 ## Library
 
-The **Library** (in the popup and the top bar of every page) keeps everything you read in one place: EPUB books and PDFs on one shelf with their covers, the one you read last first, and your pasted texts below them. Choose **Open a book or PDF**, drop a file anywhere on the page, or paste a link to a PDF in the search box. In both readers, **Library** in the bar brings you back.
+The **Library** (in the popup and the top bar of every page) keeps everything you read in one place: EPUB books, PDFs and pasted texts on one shelf, the one you read last first. **Continue reading** at the top opens the book or PDF you read last and have not finished. Choose **Open a book or PDF** or **Paste a text**, drop a file anywhere on the page, or paste a link to a PDF in the search box. In both readers, **Library** in the bar brings you back.
 
-Search by title or author (accents do not matter, and **/** leads to the search box), choose **EPUB** or **PDF** to see one type, and sort by the one read last, by reading status (reading, then not started, then finished) or by progress. The order you choose is remembered, and the bar with these controls stays in view while you scroll the shelf. A PDF counts as started from its second page and as finished on its last page.
+Search by title or author (accents do not matter, and **/** leads to the search box), choose **EPUB**, **PDF** or **Text** to see one type, and sort by the one read last, by reading status (reading, then not started, then finished) or by progress. The order you choose is remembered, and the bar with these controls stays in view while you scroll the shelf. A PDF counts as started from its second page and as finished on its last page. Pasted texts have no progress, so they come last in those orders. After **Remove**, choose **Undo** in the message to bring back a book, PDF or text with everything that was kept with it.
 
 ### Pasted texts
 
-**Read a text** is for any English text that is not a video, a PDF or a web page you can open in Chrome: an email, a chapter you copied from an e-book, a transcript or a message from a colleague. Paste the text, add a title and a link to where it comes from if you like, and choose **Read this text**.
+**Paste a text** is for any English text that is not a video, a PDF or a web page you can open in Chrome: an email, a chapter you copied from an e-book, a transcript or a message from a colleague. Paste the text, add a title and a link to where it comes from if you like, and choose **Read this text**.
 
 The text is shown as clean paragraphs. Your saved words are marked, words you marked as known get a faint line, and harder words are underlined by level when level marks are on. To save a word, double click it. To save a phrase, select up to eight words and press the round button. Select more to see the passage translated. The example is the sentence around the word, and the source is the link you gave, or else the title of the text. Click a marked word to see what you saved for it or to mark it as known. **Words to learn** lists the harder words of the text that you have not saved yet, so you can save several at once.
 

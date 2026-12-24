@@ -177,6 +177,11 @@ describe('PDF reader', { skip: skipReason }, () => {
     await page.waitFor(`document.querySelectorAll('#book-list .book').length === 1`);
     await page.eval(`document.querySelector('#book-list .danger').click(), true`);
     await page.waitFor(`document.querySelectorAll('#book-list .book').length === 0`);
+    await page.eval(`document.querySelector('#toast-undo').click(), true`);
+    await page.waitFor(`!!document.querySelector('#book-list .cover img')`);
+    assert.equal(await page.eval(`import('/src/reader/recent.js').then(async (m) => (await (await m.loadLocalFile(${JSON.stringify(id)})).slice(0, 5).text()))`), '%PDF-', 'Undo brings the copy back');
+    await page.eval(`document.querySelector('#book-list .danger').click(), true`);
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 0`);
     const left = await page.eval(`import('/src/reader/recent.js').then(async (m) => [await m.loadLocalFile(${JSON.stringify(id)}), (await m.pdfCover(${JSON.stringify(id)})) ?? null, (await m.listRecent()).length])`);
     assert.deepEqual(left, [null, null, 0]);
   });

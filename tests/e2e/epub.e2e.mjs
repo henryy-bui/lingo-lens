@@ -323,7 +323,7 @@ describe('EPUB books', { skip: skipReason }, () => {
     await openLibrary();
     assert.match(await page.eval(`document.querySelector('#book-list .book').innerText`), /^The Rich Garden\nEPUB Ada Reader\n\d+% read\s+Remove$/);
     await page.waitFor(`document.querySelector('#book-list .cover img')?.naturalWidth === 40`);
-    assert.equal(await page.eval(`document.querySelector('#library-view').firstElementChild.id`), 'books', 'a learner with books finds them at the top');
+    assert.equal(await page.eval(`document.querySelector('#library-view > :not([hidden])').id`), 'books', 'a learner with books finds them at the top');
     await shot('library');
     await click('#book-list .book-open');
     await bookShown();
@@ -345,6 +345,17 @@ describe('EPUB books', { skip: skipReason }, () => {
     await page.waitFor(`!!window.asked`);
     assert.equal(await page.eval(`window.asked`), 'Remove "The Rich Garden"? Its bookmark is removed too.');
     assert.equal(await page.eval(`document.querySelectorAll('#book-list li').length`), 1);
+    await page.eval(`(window.confirm = () => true, true)`);
+    await click('#book-list .danger');
+    await page.waitFor(`document.querySelectorAll('#book-list li').length === 0`);
+    assert.equal(await page.eval(files), 0);
+    await click('#toast-undo');
+    await page.waitFor(`document.querySelectorAll('#book-list li').length === 1`);
+    assert.equal(await page.eval(kept), 1, 'Undo brings the bookmarks back');
+    await click('#book-list .book-open');
+    await bookShown();
+    assert.equal((await place()).id, id, 'and the book opens at the same place');
+    await openLibrary();
     await page.eval(`(window.confirm = () => true, true)`);
     await click('#book-list .danger');
     await page.waitFor(`document.querySelectorAll('#book-list li').length === 0`);

@@ -23,14 +23,17 @@
   <main class="text-main">
     <p id="loading" class="muted center">Opening your library</p>
 
-    <!-- The library: books and PDFs, a new text, and the texts read before -->
+    <!-- The library: what to go on with, and the shelf of books, PDFs and texts -->
     <div id="library-view" hidden>
+      <section id="continue" class="panel continue" aria-label="Continue reading" hidden></section>
+
       <section id="books" class="panel" aria-labelledby="book-title">
-        <h2 id="book-title">Your books and PDFs</h2>
-        <p id="book-intro" class="muted">Open an EPUB book or a PDF. LingoLens marks your saved words in it, and opens it again where you stopped. Books with copy protection, as most shops sell them, cannot be opened.</p>
+        <h2 id="book-title">Your library</h2>
+        <p id="book-intro" class="muted">Open an EPUB book or a PDF, or paste any English text. LingoLens marks your saved words in it, and a book or PDF opens again where you stopped. Books with copy protection, as most shops sell them, cannot be opened.</p>
         <form id="shelf-bar" class="shelf-bar" role="search" autocomplete="off">
           <label class="btn primary file-btn">Open a book or PDF<input id="book-input" type="file" accept=".epub,application/epub+zip,.pdf,application/pdf" hidden></label>
-          <input id="shelf-query" class="text-input" type="search" maxlength="2000" aria-label="Search your books and PDFs, or paste a link to a PDF" aria-keyshortcuts="/" title="Press / to search" spellcheck="false">
+          <button id="paste-open" class="btn" type="button">Paste a text</button>
+          <input id="shelf-query" class="text-input" type="search" maxlength="2000" aria-label="Search your library, or paste a link to a PDF" aria-keyshortcuts="/" title="Press / to search" spellcheck="false">
           <div id="shelf-kinds" class="shelf-kinds" role="group" aria-label="Type" hidden></div>
           <select id="shelf-sort" aria-label="Sort" title="Sort" hidden>
             <option value="recent">Last read first</option>
@@ -48,9 +51,9 @@
         <ul id="book-list" class="book-grid"></ul>
       </section>
 
-      <section class="panel" aria-labelledby="paste-title">
+      <dialog id="paste-dialog" class="paste-dialog" aria-labelledby="paste-title">
         <h2 id="paste-title">Read a text</h2>
-        <p class="muted">Paste any English text: an article, an email, a transcript or a message. LingoLens shows it with your saved words marked, and you can save new words together with their sentence.</p>
+        <p class="muted">Paste an article, an email, a transcript or a message. Your newest twelve texts are kept, on this computer only.</p>
         <form id="paste-form" class="paste-form" autocomplete="off">
           <label class="field">
             <span>Text</span>
@@ -68,16 +71,11 @@
           </div>
           <div class="paste-actions">
             <button class="btn primary" type="submit">Read this text</button>
+            <button id="paste-cancel" class="btn" type="button">Cancel</button>
             <span id="paste-note" class="muted small" role="status"></span>
           </div>
         </form>
-      </section>
-
-      <section id="recent" class="panel" aria-labelledby="recent-title" hidden>
-        <h2 id="recent-title">Your texts</h2>
-        <p class="muted">The newest twelve texts are kept on this computer only.</p>
-        <ul id="recent-list" class="recent-list"></ul>
-      </section>
+      </dialog>
     </div>
 
     <!-- The reader: one text -->

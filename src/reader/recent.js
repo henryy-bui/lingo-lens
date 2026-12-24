@@ -79,9 +79,18 @@ export async function addRecent(item, file = null) {
   return entry;
 }
 
+/** Removes a PDF. Returns a function that brings it back with its copy and cover while the page is open. */
 export async function removeRecent(id) {
-  await saveList(forgetRecent(await listRecent(), id));
+  const before = await listRecent();
+  const entry = before.find((item) => item.id === id);
+  const [file, cover] = [await loadLocalFile(id), await pdfCover(id)];
+  await saveList(forgetRecent(before, id));
   await deleteFiles([id]);
+  return async () => {
+    if (file) await withStore('readwrite', (store) => store.put(file, id));
+    if (cover) await keepPdfCover(id, cover);
+    await saveList([entry, ...forgetRecent(await listRecent(), id)]);
+  };
 }
 
 export async function updateRecentPage(id, page) {

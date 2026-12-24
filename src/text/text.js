@@ -26,7 +26,7 @@ import { ZipError } from '../shared/zip.js';
 import { addBook, listBookmarks, listBooks, removeBook } from '../book/books.js';
 import { coverOf } from '../book/covers.js';
 import { handOver, listRecent, pageStorageKey, pdfCover, removeRecent } from '../reader/recent.js';
-import { arrangeShelf, linkIn, pdfStatus } from '../shared/shelf.js';
+import { arrangeShelf, linkIn, nextToRead, pdfStatus } from '../shared/shelf.js';
 import { MAX_TEXT_CHARS, addText, cleanText, makeText, markParts, paragraphsOf, removeText, sourceOf } from '../shared/pasted-text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,13 +42,28 @@ let reading = null; // the text on screen: { item, paragraphs }
 let phraseIndex = new Map();
 let toastTimer = 0;
 
-function toast(message, kind = '') {
+function toast(message, kind = '', undo = null) {
   const el = $('toast');
-  el.textContent = message;
+  el.replaceChildren(message, ...(undo ? [h('button', { id: 'toast-undo', type: 'button', onclick: undo }, 'Undo')] : []));
   el.className = `toast${kind === 'error' || kind === 'problem' ? ' problem' : ''}`;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.hidden = true), 5000);
+  toastTimer = setTimeout(() => (el.hidden = true), undo ? 10000 : 5000);
+}
+
+/** Says what was removed and offers to bring it back. restore puts it back where it is kept. */
+function removed(title, restore) {
+  renderLibrary();
+  toast(`Removed "${title}". Its saved words stay in your sheet.`, '', async () => {
+    try {
+      await restore();
+      [books, pdfs] = [await listBooks(), await listRecent()];
+      renderLibrary();
+      toast(`"${title}" is back in your library.`);
+    } catch {
+      toast(`"${title}" could not be brought back. Please open it again.`, 'error');
+    }
+  });
 }
 
 const shortDate = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -61,7 +76,8 @@ const saveTexts = () => chrome.storage.local.set({ [STORE_KEY]: texts });
 
 const covers = new Map(); // id of a book or PDF -> promise of the address of its cover, or of '' without one
 
-function coverBox({ id, title, cover }) {
+function coverBox({ id, title, cover, excerpt }) {
+  if (excerpt) return h('span', { class: 'cover' }, h('span', { class: 'text-cover', 'aria-hidden': 'true' }, excerpt));
   const box = h('span', { class: 'cover' }, h('span', { class: 'no-cover', 'aria-hidden': 'true' }, title));
   if (!covers.has(id)) covers.set(id, Promise.all(covers.values()).then(() => cover(id)).then((blob) => (blob ? URL.createObjectURL(blob) : ''), () => '')); // one after another
   covers.get(id).then((src) => src && box.replaceChildren(h('img', { src, alt: '' })));
@@ -73,7 +89,7 @@ function dropCover(id) {
   covers.delete(id);
 }
 
-/* A book and a PDF are kept in their own ways, and look the same on the shelf. */
+/* Books, PDFs and texts are kept in their own ways, and look the same on the shelf. */
 function bookItem(book) {
   const progress = book.progress || 0;
   const read = progress >= 0.995 ? 'Finished' : progress >= 0.005 ? `${Math.round(progress * 100)}% read` : book.chapter || book.place?.part > 0 ? 'Started' : 'Not started yet';
@@ -95,6 +111,12 @@ function pdfItem(pdf) {
   return { id: pdf.id, kind: 'PDF', title, by: pdf.kind === 'url' ? siteOf(pdf.url) : '', href, cover: pdfCover, progress: pdf.pages ? Math.min(1, page / pdf.pages) : 0, read: pdf.pages ? `Page ${page} of ${pdf.pages}` : '', status: pdfStatus(page, pdf.pages), at: pdf.openedAt || 0, remove: () => removePdfItem(pdf, title) };
 }
 
+function textItem(text) {
+  return { id: text.id, kind: 'TEXT', title: text.title, by: siteOf(text.link), href: `#read=${text.id}`, excerpt: text.text.slice(0, 400), read: wordsText(text.words), at: Date.parse(text.read || text.at) || 0, remove: () => removeItem(text) };
+}
+
+const progressBar = ({ progress }) => h('div', { class: 'book-progress', 'aria-hidden': 'true' }, h('div', { style: `width: ${Math.round(progress * 100)}%` }));
+
 function bookCard(item) {
   return h(
     'li',
@@ -104,24 +126,38 @@ function bookCard(item) {
       { class: 'book-open', href: item.href, title: item.title },
       coverBox(item),
       h('span', { class: 'book-name' }, item.title),
-      h('span', { class: 'book-author' }, h('span', { class: 'book-kind' }, item.kind), item.by ? ` ${item.by}` : null)
+      h('span', { class: 'book-author' }, h('span', { class: 'book-kind' }, item.kind === 'TEXT' ? 'Text' : item.kind), item.by ? ` ${item.by}` : null)
     ),
-    h('div', { class: 'book-progress', 'aria-hidden': 'true' }, h('div', { style: `width: ${Math.round(item.progress * 100)}%` })),
+    item.kind === 'TEXT' ? null : progressBar(item),
     h('div', { class: 'book-foot' }, h('span', null, item.read), h('button', { class: 'link danger', type: 'button', 'aria-label': `Remove ${item.title}`, onclick: item.remove }, 'Remove'))
   );
 }
 
 const SORT_KEY = 'lingolens-library-sort';
 
-const KINDS = [['all', 'All'], ['EPUB', 'EPUB'], ['PDF', 'PDF']];
+const KINDS = [['all', 'All'], ['EPUB', 'EPUB'], ['PDF', 'PDF'], ['TEXT', 'Text']];
 let shelfKind = 'all';
 
+const everything = () => [...books.map(bookItem), ...pdfs.map(pdfItem), ...texts.map(textItem)];
+
+function renderContinue() {
+  const item = nextToRead(everything());
+  $('continue').hidden = !item;
+  if (!item) return;
+  $('continue').replaceChildren(
+    coverBox(item),
+    h('div', { class: 'continue-about' }, h('h2', null, 'Continue reading'), h('strong', { title: item.title }, item.title), h('span', { class: 'muted small' }, item.read), progressBar(item)),
+    h('a', { class: 'btn primary', href: item.href, 'aria-label': `Continue ${item.title}` }, 'Continue')
+  );
+}
+
 function renderShelf() {
-  const all = [...books.map(bookItem), ...pdfs.map(pdfItem)];
+  const all = everything();
   const link = linkIn($('shelf-query').value);
   const query = link ? '' : $('shelf-query').value.trim();
-  const mixed = books.length > 0 && pdfs.length > 0; // with one type there is nothing to choose
-  if (!mixed) shelfKind = 'all';
+  const has = (kind) => all.some((item) => item.kind === kind);
+  const mixed = KINDS.filter(([kind]) => has(kind)).length > 1; // with one type there is nothing to choose
+  if (!mixed || !has(shelfKind)) shelfKind = 'all';
   const sort = localStorage.getItem(SORT_KEY) || 'recent';
   const shown = arrangeShelf(all, { query, kind: shelfKind, sort });
   $('book-list').replaceChildren(...shown.map(bookCard));
@@ -132,6 +168,7 @@ function renderShelf() {
   $('shelf-sort').value = sort;
   $('shelf-kinds').hidden = !mixed;
   for (const button of $('shelf-kinds').children) {
+    button.hidden = button.dataset.kind !== 'all' && !has(button.dataset.kind);
     button.setAttribute('aria-pressed', String(button.dataset.kind === shelfKind));
     button.lastChild.textContent = arrangeShelf(all, { query, kind: button.dataset.kind }).length;
   }
@@ -140,7 +177,7 @@ function renderShelf() {
   $('shelf-info').hidden = !link && !narrowed;
   $('shelf-open-link').hidden = !link;
   $('shelf-clear').hidden = !narrowed || !!link;
-  $('shelf-count').textContent = link ? 'This is a link. Press Enter to open it.' : !narrowed ? '' : shown.length ? `Showing ${shown.length} of ${all.length}` : all.length ? 'Nothing in your library matches.' : 'Your library is empty. Open a book or PDF first.';
+  $('shelf-count').textContent = link ? 'This is a link. Press Enter to open it.' : !narrowed ? '' : shown.length ? `Showing ${shown.length} of ${all.length}` : all.length ? 'Nothing in your library matches.' : 'Your library is empty.';
 }
 
 /* The bar over the shelf stays under the top bar while the learner scrolls. */
@@ -182,50 +219,41 @@ $('shelf-bar').addEventListener('submit', (event) => {
 });
 // The same key as in the book reader.
 document.addEventListener('keydown', (event) => {
-  if (event.key !== '/' || reading || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, textarea, select')) return;
+  if (event.key !== '/' || reading || $('paste-dialog').open || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, textarea, select')) return;
   event.preventDefault();
   $('shelf-query').focus();
   $('shelf-query').select();
 });
 
 function renderLibrary() {
+  renderContinue();
   renderShelf();
-  $('recent').hidden = texts.length === 0;
-  $('recent-list').replaceChildren(
-    ...texts.map((item) =>
-      h(
-        'li',
-        { class: 'recent-item' },
-        h('button', { class: 'recent-open', type: 'button', onclick: () => (location.hash = `read=${item.id}`) }, h('strong', null, item.title), h('span', null, `${wordsText(item.words)}, added on ${shortDate(item.at)}`)),
-        h('button', { class: 'btn small danger', type: 'button', 'aria-label': `Remove ${item.title}`, onclick: () => removeItem(item) }, 'Remove')
-      )
-    )
-  );
 }
 
 async function removeItem(item) {
+  const at = texts.findIndex((text) => text.id === item.id);
   texts = removeText(texts, item.id);
   await saveTexts();
-  renderLibrary();
-  toast(`Removed "${item.title}" from this computer. The words you saved from it stay in your sheet.`);
+  removed(item.title, () => {
+    texts = removeText(texts, item.id).toSpliced(at, 0, item);
+    return saveTexts();
+  });
 }
 
 async function removeBookItem(book) {
   const marks = (await listBookmarks(book.id)).length;
   if (marks && !confirm(`Remove "${book.title}"? Its ${marks === 1 ? 'bookmark is' : `${marks} bookmarks are`} removed too.`)) return;
-  await removeBook(book.id);
+  const restore = await removeBook(book.id);
   dropCover(book.id);
   books = await listBooks();
-  renderLibrary();
-  toast(`Removed "${book.title}" from this computer. The words you saved from it stay in your sheet.`);
+  removed(book.title, restore);
 }
 
 async function removePdfItem(pdf, title) {
-  await removeRecent(pdf.id);
+  const restore = await removeRecent(pdf.id);
   dropCover(pdf.id);
   pdfs = await listRecent();
-  renderLibrary();
-  toast(`Removed "${title}" from your library. The words you saved from it stay in your sheet.`);
+  removed(title, restore);
 }
 
 async function openChosen(file) {
@@ -268,6 +296,9 @@ document.addEventListener('drop', (event) => {
   if (file) openChosen(file);
 });
 
+$('paste-open').addEventListener('click', () => $('paste-dialog').showModal());
+$('paste-cancel').addEventListener('click', () => $('paste-dialog').close()); // what was typed is still there next time
+
 $('paste-text').addEventListener('input', () => {
   const length = cleanText($('paste-text').value).length;
   $('paste-note').textContent = $('paste-text').value.trim().length > MAX_TEXT_CHARS ? `This text is long. The first ${MAX_TEXT_CHARS.toLocaleString()} characters are kept.` : length ? `${wordsText(makeText({ text: $('paste-text').value }).words)}` : '';
@@ -285,6 +316,7 @@ $('paste-form').addEventListener('submit', async (event) => {
   await saveTexts();
   $('paste-form').reset();
   $('paste-note').textContent = '';
+  $('paste-dialog').close();
   location.hash = `read=${item.id}`;
 });
 
@@ -405,6 +437,8 @@ function route() {
   $('reader-view').hidden = !item;
   document.title = item ? `${item.title} | LingoLens` : 'LingoLens Library';
   if (item) {
+    item.read = new Date().toISOString(); // the shelf puts what was read last first
+    saveTexts();
     renderText();
     window.scrollTo(0, 0);
   } else {

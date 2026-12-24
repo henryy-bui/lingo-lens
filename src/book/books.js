@@ -103,10 +103,21 @@ export async function openBook(id) {
   return file ? open(file) : null;
 }
 
+/** Removes a book. Returns a function that brings it back with its file, cover, place and bookmarks while the page is open. */
 export async function removeBook(id) {
-  await saveList((await listBooks()).filter((book) => book.id !== id));
+  const list = await listBooks();
+  const entry = list.find((book) => book.id === id);
+  const file = await withStore('readonly', (store) => store.get(id)).catch(() => null);
+  const [cover, bookmarks] = [await keptCover(id), await listBookmarks(id)];
+  await saveList(list.filter((book) => book.id !== id));
   await chrome.storage.local.remove(bookmarksKey(id));
   await forget([id]);
+  return async () => {
+    if (file) await withStore('readwrite', (store) => store.put(file, id));
+    if (cover) await keepCover(id, cover);
+    await saveBookmarks(id, bookmarks);
+    await saveList([entry, ...(await listBooks()).filter((book) => book.id !== id)]);
+  };
 }
 
 /** Remembers where the learner is in a book. */

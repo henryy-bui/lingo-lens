@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrangeShelf, linkIn, pdfStatus } from '../src/shared/shelf.js';
+import { arrangeShelf, linkIn, nextToRead, pdfStatus } from '../src/shared/shelf.js';
 
 const ITEMS = [
   { kind: 'EPUB', title: 'Đắc nhân tâm', by: 'Dale Carnegie', status: 'finished', progress: 1, at: 4 },
@@ -48,4 +48,16 @@ test('a link is told from a search', () => {
   assert.equal(linkIn('file:///home/me/a.pdf'), 'file:///home/me/a.pdf');
   assert.equal(linkIn('example.com/a.pdf'), 'https://example.com/a.pdf');
   for (const text of ['', 'garden', 'example.com', 'and/or', 'https://', 'Node.js in action', 'javascript:alert(1)']) assert.equal(linkIn(text), '', text);
+});
+
+test('a pasted text comes last by status and by progress, either way', () => {
+  const items = [{ kind: 'TEXT', title: 'Email', at: 9 }, ...ITEMS];
+  for (const sort of ['status', 'most', 'least']) assert.equal(arrangeShelf(items, { sort }).at(-1).title, 'Email', sort);
+  assert.equal(arrangeShelf(items)[0].title, 'Email');
+});
+
+test('the one to go on with was opened last and is not finished or a text', () => {
+  assert.equal(nextToRead([{ kind: 'TEXT', title: 'Email', at: 9 }, ...ITEMS]).title, 'Clean Code');
+  assert.equal(nextToRead([ITEMS[2]]), null, 'a single book is already in view');
+  assert.equal(nextToRead([ITEMS[0], ITEMS[0]]), null);
 });
