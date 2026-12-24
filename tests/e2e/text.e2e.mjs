@@ -74,6 +74,71 @@ describe('Text reader', { skip: skipReason }, () => {
     assert.deepEqual((await page.eval(`chrome.storage.local.get('pastedTexts')`)).pastedTexts, []);
   });
 
+  test('the shelf is searched, filtered by type and sorted by status and progress, and remembers the order', async () => {
+    const names = () => page.eval(`[...document.querySelectorAll('#book-list .book-name')].map((el) => el.textContent)`);
+    const pick = (id, value) => page.eval(`(() => { const el = document.querySelector('#${id}'); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); return true; })()`);
+    assert.equal(await page.eval(`document.querySelector('#shelf-kinds').hidden && document.querySelector('#shelf-sort').hidden`), true, 'an empty shelf has nothing to filter');
+    const kind = (name) => page.eval(`document.querySelector('#shelf-kinds [data-kind="${name}"]').click(), true`);
+    const epub = (id, title, progress, day) => ({ id, title, author: 'Ada Reader', parts: 3, progress, at: `2026-12-${day}T08:00:00.000Z` });
+    const pdf = (id, title, at, pages, day) => ({ id, kind: 'url', url: `https://example.com/${id}.pdf`, title, page: at, pages, openedAt: Date.parse(`2026-12-${day}T08:00:00.000Z`) });
+    await page.eval(`chrome.storage.local.set(${JSON.stringify({ epubBooks: [epub('e1', 'Finished Garden', 1, 20), epub('e2', 'Quiet Garden', 0.3, 11)], readerRecent: [pdf('p1', 'New Manual', 1, 50, 19), pdf('p2', 'Garden Manual', 40, 50, 12)] })})`);
+    await page.reload();
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 4`);
+    assert.deepEqual(await names(), ['Finished Garden', 'New Manual', 'Garden Manual', 'Quiet Garden']);
+
+    await pick('shelf-query', 'garden');
+    assert.deepEqual(await names(), ['Finished Garden', 'Garden Manual', 'Quiet Garden']);
+    assert.equal(await page.eval(`document.querySelector('#shelf-kinds').innerText.replace(/\\s+/g, '')`), 'All3EPUB2PDF1', 'the types count what matches');
+    await kind('PDF');
+    assert.deepEqual(await names(), ['Garden Manual']);
+    assert.equal(await page.eval(`document.querySelector('#shelf-count').textContent`), 'Showing 1 of 4');
+    await pick('shelf-query', 'zebra');
+    assert.match(await page.eval(`document.querySelector('#shelf-count').textContent`), /^Nothing in your library matches/);
+    await page.eval(`document.querySelector('#shelf-clear').click(), true`);
+    assert.equal((await names()).length, 4, 'one click shows everything again');
+    assert.equal(await page.eval(`document.querySelector('#shelf-info').hidden`), true);
+
+    await pick('shelf-sort', 'status');
+    assert.deepEqual(await names(), ['Garden Manual', 'Quiet Garden', 'New Manual', 'Finished Garden']);
+    await pick('shelf-sort', 'most');
+    assert.deepEqual(await names(), ['Finished Garden', 'Garden Manual', 'Quiet Garden', 'New Manual']);
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/shelf.png`);
+    await page.reload();
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 4`);
+    assert.deepEqual(await names(), ['Finished Garden', 'Garden Manual', 'Quiet Garden', 'New Manual'], 'the order is remembered');
+    assert.equal(await page.eval(`document.querySelector('#shelf-sort').value`), 'most');
+  });
+
+  test('the search box opens a link to a PDF, and / leads to it', async () => {
+    await page.eval(`document.activeElement.blur(), true`);
+    await page.key('/', { text: '/' });
+    assert.deepEqual(await page.eval(`[document.activeElement.id, document.activeElement.value]`), ['shelf-query', '']);
+    await page.eval(`(() => { const el = document.querySelector('#shelf-query'); el.value = 'example.com/a book.pdf'.replace(' ', '%20'); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    assert.equal(await page.eval(`document.querySelectorAll('#book-list .book').length`), 4, 'a link does not empty the shelf');
+    const library = await page.eval('location.href');
+    await page.eval(`document.querySelector('#shelf-open-link').click(), true`);
+    await page.waitFor(`location.pathname.endsWith('/reader.html') && document.readyState === 'complete'`);
+    assert.equal(await page.eval(`new URLSearchParams(location.search).get('file')`), 'https://example.com/a%20book.pdf');
+    await page.goto(library);
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 4`);
+  });
+
+  test('the bar over the shelf stays in view while scrolling, also when a search leaves few books', async () => {
+    const many = Array.from({ length: 20 }, (_, i) => ({ id: `m${i}`, title: `Volume ${i}`, author: '', parts: 3, progress: 0, at: '2026-12-10T08:00:00.000Z' }));
+    await page.eval(`chrome.storage.local.set({ epubBooks: ${JSON.stringify(many)} })`);
+    await page.reload();
+    await page.waitFor(`document.querySelectorAll('#book-list .book').length === 22`);
+    const gap = () => page.eval(`Math.round(document.querySelector('.shelf-bar').getBoundingClientRect().top - document.querySelector('.top').getBoundingClientRect().bottom) || 0`); // -0 does not come through
+    await page.eval(`window.scrollTo(0, 900), true`);
+    await page.waitFor(`document.querySelector('.shelf-bar').classList.contains('stuck')`);
+    assert.ok(Math.abs(await gap()) <= 1, `right under the top bar: ${await gap()}`);
+    if (process.env.LINGOLENS_SHOTS) await page.screenshot(`${process.env.LINGOLENS_SHOTS}/shelf-stuck.png`);
+    await page.eval(`(() => { const el = document.querySelector('#shelf-query'); el.value = 'volume 19'; el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    assert.equal(await page.eval(`document.querySelectorAll('#book-list .book').length`), 1);
+    assert.ok((await gap()) >= -1, 'the bar is still on screen');
+    assert.equal(await page.eval(`(() => { const r = document.querySelector('#book-list .book').getBoundingClientRect(); return r.top >= document.querySelector('.shelf-bar').getBoundingClientRect().bottom - 1 && r.top < innerHeight; })()`), true, 'and so is the book');
+  });
+
   test('no errors were logged', async () => {
     assert.deepEqual(page.errors(), []);
   });

@@ -1,6 +1,8 @@
 /* Library: the review page styles (../review/review.css) plus these. */
 
 .text-main { max-width: 860px; }
+/* The shelf uses more of a wide window than a text, which is easier to read in short lines. */
+.text-main:has(#library-view:not([hidden])) { max-width: 1120px; }
 .text-main h2 { margin: 0 0 6px; font-size: 19px; }
 
 .paste-form { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
@@ -23,11 +25,24 @@
 
 #library-view { display: flex; flex-direction: column; gap: 16px; }
 #library-view .panel { margin: 0; }
-.link-form { display: flex; flex: 1 1 300px; gap: 8px; min-width: 0; }
-.link-form .text-input { flex: 1; min-width: 0; }
 #book-note { margin: 8px 0 0; }
 #book-note:empty { display: none; }
 .dropping #books { outline: 2px dashed var(--accent); outline-offset: -6px; }
+/* Stays under the top bar while the shelf is scrolled. text.js keeps --top-h at the height of the top bar. */
+.shelf-bar { position: sticky; top: var(--top-h, 51px); z-index: 4; display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 0 -10px; padding: 10px; background: var(--lv-surface); }
+.shelf-bar .file-btn { flex: none; }
+.shelf-bar .text-input { flex: 1 1 240px; min-width: 0; }
+.shelf-bar.stuck { border-bottom: 1px solid var(--line); box-shadow: 0 6px 10px -8px rgba(15, 23, 42, 0.35); }
+.book-open, .book .link { scroll-margin-top: calc(var(--top-h, 51px) + 80px); }
+/* A low or narrow window has no room to spare for it. */
+@media (max-height: 420px), (max-width: 480px) { .shelf-bar { position: static; } }
+.shelf-kinds { display: flex; flex: none; gap: 2px; padding: 3px; border-radius: 10px; background: var(--lv-hover); }
+.shelf-kinds button { padding: 4px 11px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.shelf-kinds button:hover { color: var(--text); }
+.shelf-kinds button[aria-pressed="true"] { background: var(--lv-surface); color: var(--lv-accent-ink); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2); }
+.shelf-kinds span { margin-left: 5px; font-weight: 400; }
+.shelf-bar select { flex: none; padding: 6px 10px; border: 1px solid var(--lv-line-3); border-radius: 8px; background: var(--lv-surface); color: var(--text); font: inherit; font-size: 14.5px; }
+.shelf-info { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; }
 .book-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 20px; margin: 18px 0 0; padding: 0; list-style: none; }
 .book-grid:empty { display: none; }
 .book { display: flex; flex-direction: column; min-width: 0; }
@@ -44,6 +59,9 @@
 .book-progress { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .book-progress div { height: 100%; background: var(--accent); }
 .book-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 4px; color: var(--muted); font-size: 13px; }
+/* Remove stays quiet until it is pointed at, so the titles stand out. */
+.book-foot .link.danger { color: var(--muted); }
+.book-foot .link.danger:hover, .book-foot .link.danger:focus-visible { color: var(--again); }
 @media (prefers-reduced-motion: reduce) { .cover img, .no-cover { transition: none; } }
 .file-btn { cursor: pointer; }
 .file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

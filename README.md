@@ -165,7 +165,9 @@ For a word that is already in your sheet, the saved meaning and type are locked 
 
 ## Library
 
-The **Library** (in the popup and the top bar of every page) keeps everything you read in one place: EPUB books and PDFs on one shelf with their covers, the one you read last first, and your pasted texts below them. Choose **Open a book or PDF**, drop a file anywhere on the page, or paste a link to a PDF. In both readers, **Library** in the bar brings you back.
+The **Library** (in the popup and the top bar of every page) keeps everything you read in one place: EPUB books and PDFs on one shelf with their covers, the one you read last first, and your pasted texts below them. Choose **Open a book or PDF**, drop a file anywhere on the page, or paste a link to a PDF in the search box. In both readers, **Library** in the bar brings you back.
+
+Search by title or author (accents do not matter, and **/** leads to the search box), choose **EPUB** or **PDF** to see one type, and sort by the one read last, by reading status (reading, then not started, then finished) or by progress. The order you choose is remembered, and the bar with these controls stays in view while you scroll the shelf. A PDF counts as started from its second page and as finished on its last page.
 
 ### Pasted texts
 
@@ -593,6 +595,7 @@ src/shared/pdf-text.js      Finding saved words across PDF.js text runs and page
 src/shared/cefr-data.js     CEFR word list (A1 to C2), made by scripts/make-cefr.mjs; video pages and websites load it only for level marks
 src/shared/levels.js        The CEFR level of any word or word form, and level marks for a piece of text
 src/shared/words-list.js    Search, filters and sorting for the My words page
+src/shared/shelf.js         Library: searching, filtering and sorting books and PDFs
 src/shared/pasted-text.js   Text reader: paragraphs, titles, marks and the list of kept texts
 src/shared/zip.js           Reads the files of a ZIP archive, which is what an EPUB book is
 src/shared/find-text.js     Matching what the learner searches for, whatever the case, quotes, dashes and spaces

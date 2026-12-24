@@ -28,14 +28,23 @@
       <section id="books" class="panel" aria-labelledby="book-title">
         <h2 id="book-title">Your books and PDFs</h2>
         <p id="book-intro" class="muted">Open an EPUB book or a PDF. LingoLens marks your saved words in it, and opens it again where you stopped. Books with copy protection, as most shops sell them, cannot be opened.</p>
-        <div class="paste-actions">
+        <form id="shelf-bar" class="shelf-bar" role="search" autocomplete="off">
           <label class="btn primary file-btn">Open a book or PDF<input id="book-input" type="file" accept=".epub,application/epub+zip,.pdf,application/pdf" hidden></label>
-          <form id="link-form" class="link-form" autocomplete="off">
-            <input id="pdf-link" class="text-input" type="text" maxlength="2000" placeholder="Or paste a link to a PDF" aria-label="Link to a PDF" required>
-            <button class="btn" type="submit">Open</button>
-          </form>
-        </div>
+          <input id="shelf-query" class="text-input" type="search" maxlength="2000" aria-label="Search your books and PDFs, or paste a link to a PDF" aria-keyshortcuts="/" title="Press / to search" spellcheck="false">
+          <div id="shelf-kinds" class="shelf-kinds" role="group" aria-label="Type" hidden></div>
+          <select id="shelf-sort" aria-label="Sort" title="Sort" hidden>
+            <option value="recent">Last read first</option>
+            <option value="status">Reading status</option>
+            <option value="most">Most progress first</option>
+            <option value="least">Least progress first</option>
+          </select>
+        </form>
         <p id="book-note" class="muted small" role="status"></p>
+        <div id="shelf-info" class="shelf-info" hidden>
+          <span id="shelf-count" class="muted" role="status"></span>
+          <button id="shelf-open-link" class="btn small primary" type="button">Open this PDF</button>
+          <button id="shelf-clear" class="btn small" type="button">Show everything</button>
+        </div>
         <ul id="book-list" class="book-grid"></ul>
       </section>
 

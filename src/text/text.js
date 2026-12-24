@@ -26,6 +26,7 @@ import { ZipError } from '../shared/zip.js';
 import { addBook, listBookmarks, listBooks, removeBook } from '../book/books.js';
 import { coverOf } from '../book/covers.js';
 import { handOver, listRecent, pageStorageKey, pdfCover, removeRecent } from '../reader/recent.js';
+import { arrangeShelf, linkIn, pdfStatus } from '../shared/shelf.js';
 import { MAX_TEXT_CHARS, addText, cleanText, makeText, markParts, paragraphsOf, removeText, sourceOf } from '../shared/pasted-text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -76,7 +77,7 @@ function dropCover(id) {
 function bookItem(book) {
   const progress = book.progress || 0;
   const read = progress >= 0.995 ? 'Finished' : progress >= 0.005 ? `${Math.round(progress * 100)}% read` : book.chapter || book.place?.part > 0 ? 'Started' : 'Not started yet';
-  return { id: book.id, kind: 'EPUB', title: book.title, by: book.author, href: bookPage(book.id), cover: coverOf, progress, read, at: Date.parse(book.read || book.at) || 0, remove: () => removeBookItem(book) };
+  return { id: book.id, kind: 'EPUB', title: book.title, by: book.author, href: bookPage(book.id), cover: coverOf, progress, read, status: progress >= 0.995 ? 'finished' : read === 'Not started yet' ? 'new' : 'reading', at: Date.parse(book.read || book.at) || 0, remove: () => removeBookItem(book) };
 }
 
 function siteOf(url) {
@@ -91,7 +92,7 @@ function pdfItem(pdf) {
   const page = Number(localStorage.getItem(pageStorageKey(pdf.id))) || pdf.page || 1;
   const title = pdf.title || pdf.name || 'Untitled PDF';
   const href = pdfPage(pdf.kind === 'url' ? `file=${encodeURIComponent(pdf.url)}` : `local=${encodeURIComponent(pdf.id)}`);
-  return { id: pdf.id, kind: 'PDF', title, by: pdf.kind === 'url' ? siteOf(pdf.url) : '', href, cover: pdfCover, progress: pdf.pages ? Math.min(1, page / pdf.pages) : 0, read: pdf.pages ? `Page ${page} of ${pdf.pages}` : '', at: pdf.openedAt || 0, remove: () => removePdfItem(pdf, title) };
+  return { id: pdf.id, kind: 'PDF', title, by: pdf.kind === 'url' ? siteOf(pdf.url) : '', href, cover: pdfCover, progress: pdf.pages ? Math.min(1, page / pdf.pages) : 0, read: pdf.pages ? `Page ${page} of ${pdf.pages}` : '', status: pdfStatus(page, pdf.pages), at: pdf.openedAt || 0, remove: () => removePdfItem(pdf, title) };
 }
 
 function bookCard(item) {
@@ -110,10 +111,85 @@ function bookCard(item) {
   );
 }
 
+const SORT_KEY = 'lingolens-library-sort';
+
+const KINDS = [['all', 'All'], ['EPUB', 'EPUB'], ['PDF', 'PDF']];
+let shelfKind = 'all';
+
+function renderShelf() {
+  const all = [...books.map(bookItem), ...pdfs.map(pdfItem)];
+  const link = linkIn($('shelf-query').value);
+  const query = link ? '' : $('shelf-query').value.trim();
+  const mixed = books.length > 0 && pdfs.length > 0; // with one type there is nothing to choose
+  if (!mixed) shelfKind = 'all';
+  const sort = localStorage.getItem(SORT_KEY) || 'recent';
+  const shown = arrangeShelf(all, { query, kind: shelfKind, sort });
+  $('book-list').replaceChildren(...shown.map(bookCard));
+
+  $('book-intro').hidden = all.length > 0;
+  $('shelf-query').placeholder = all.length ? 'Search, or paste a link to a PDF' : 'Paste a link to a PDF';
+  $('shelf-sort').hidden = all.length < 2;
+  $('shelf-sort').value = sort;
+  $('shelf-kinds').hidden = !mixed;
+  for (const button of $('shelf-kinds').children) {
+    button.setAttribute('aria-pressed', String(button.dataset.kind === shelfKind));
+    button.lastChild.textContent = arrangeShelf(all, { query, kind: button.dataset.kind }).length;
+  }
+
+  const narrowed = !!query || shelfKind !== 'all';
+  $('shelf-info').hidden = !link && !narrowed;
+  $('shelf-open-link').hidden = !link;
+  $('shelf-clear').hidden = !narrowed || !!link;
+  $('shelf-count').textContent = link ? 'This is a link. Press Enter to open it.' : !narrowed ? '' : shown.length ? `Showing ${shown.length} of ${all.length}` : all.length ? 'Nothing in your library matches.' : 'Your library is empty. Open a book or PDF first.';
+}
+
+/* The bar over the shelf stays under the top bar while the learner scrolls. */
+const topBar = document.querySelector('.top');
+const shelfBar = $('shelf-bar');
+const topHeight = () => Math.floor(topBar.getBoundingClientRect().height);
+const markStuck = () => shelfBar.classList.toggle('stuck', getComputedStyle(shelfBar).position === 'sticky' && $('book-list').getBoundingClientRect().top < shelfBar.getBoundingClientRect().bottom);
+new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', `${topHeight()}px`)).observe(topBar);
+window.addEventListener('scroll', markStuck, { passive: true });
+
+/** Shows the shelf again from its first row, as a shorter shelf could end above the screen and take the bar with it. */
+function refilter() {
+  renderShelf();
+  const above = $('books').getBoundingClientRect().top - topHeight();
+  if (above < 0) window.scrollBy(0, above);
+  markStuck();
+}
+
+$('shelf-query').addEventListener('input', refilter);
+$('shelf-kinds').append(...KINDS.map(([kind, label]) => h('button', { type: 'button', 'data-kind': kind, onclick: () => ((shelfKind = kind), refilter()) }, label, h('span'))));
+$('shelf-clear').addEventListener('click', () => {
+  $('shelf-query').value = '';
+  shelfKind = 'all';
+  refilter();
+  $('shelf-query').focus();
+});
+$('shelf-sort').addEventListener('change', () => {
+  localStorage.setItem(SORT_KEY, $('shelf-sort').value); // the order is remembered, the search and the type are not
+  refilter();
+});
+function openLink() {
+  const link = linkIn($('shelf-query').value);
+  if (link) location.href = pdfPage(`file=${encodeURIComponent(link)}`);
+}
+$('shelf-open-link').addEventListener('click', openLink);
+$('shelf-bar').addEventListener('submit', (event) => {
+  event.preventDefault();
+  openLink();
+});
+// The same key as in the book reader.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== '/' || reading || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, textarea, select')) return;
+  event.preventDefault();
+  $('shelf-query').focus();
+  $('shelf-query').select();
+});
+
 function renderLibrary() {
-  const shelf = [...books.map(bookItem), ...pdfs.map(pdfItem)].sort((a, b) => b.at - a.at);
-  $('book-list').replaceChildren(...shelf.map(bookCard));
-  $('book-intro').hidden = shelf.length > 0;
+  renderShelf();
   $('recent').hidden = texts.length === 0;
   $('recent-list').replaceChildren(
     ...texts.map((item) =>
@@ -174,12 +250,6 @@ $('book-input').addEventListener('change', () => {
   const file = $('book-input').files?.[0];
   $('book-input').value = '';
   if (file) openChosen(file);
-});
-
-$('link-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const value = $('pdf-link').value.trim();
-  if (value) location.href = pdfPage(`file=${encodeURIComponent(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`)}`);
 });
 
 // A book or PDF can be dropped anywhere on the library.

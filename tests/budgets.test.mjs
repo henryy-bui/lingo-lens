@@ -21,7 +21,8 @@ test('the package stays within its size budget', (t) => {
   // Raised to 6.8 MB on 2026-12-15 for translating long selections, with and without AI.
   // Raised to 6.85 MB on 2026-12-15 for the book reader, which shows EPUB books as they are instead of as plain text.
   // Raised to 6.88 MB on the same day for the search inside a book and its bookmarks.
-  assert.ok(total < 6.88 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
+  // Raised to 6.9 MB on 2026-12-24 for the search, the type filter and the sorting of the library.
+  assert.ok(total < 6.9 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
   // Raised from 1050 KB on 2026-12-08 for the dark colours of the remaining pages and of the YouTube and Udemy panels,
   // and for the daily goal, the reminder, the checks of known words and the voice choice.
   // Raised again on 2026-12-08 for the My words page.
