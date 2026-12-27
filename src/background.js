@@ -13,10 +13,11 @@ import { ApiError, AuthError } from './lib/auth.js';
 import { VocabError, syncOutbox } from './lib/vocabulary.js';
 import { withStorageLock } from './lib/outbox.js';
 import { AiError } from './lib/ai-check.js';
+import { touchesAccount } from './lib/account-sync.js';
 import { looksLikePdfUrl } from './shared/text-tools.js';
 import { logError } from './background/log.js';
 import { canRunOn, openFormInPage, openSidePanel, readerUrl, setupContextMenus, syncClipRule, syncPdfRule, syncLectureScripts, syncWebScript } from './background/pages.js';
-import { DAILY_ALARM, REMINDER_ALARM, REMINDER_NOTE, SYNC_ALARM, remindToReview, repairSavedIpaSoon, syncProgressSoon, syncSoon, updateBadge, updateBadgeSoon, updateReminderAlarm, updateSyncAlarm } from './background/sync.js';
+import { DAILY_ALARM, REMINDER_ALARM, REMINDER_NOTE, SYNC_ALARM, remindToReview, repairSavedIpaSoon, syncAccountSoon, syncProgressSoon, syncSoon, updateBadge, updateBadgeSoon, updateReminderAlarm, updateSyncAlarm } from './background/sync.js';
 import { accountHandlers } from './background/handlers/account.js';
 import { wordHandlers } from './background/handlers/words.js';
 import { reviewHandlers } from './background/handlers/review.js';
@@ -41,6 +42,7 @@ async function startup() {
   await updateBadge();
   syncSoon(1000);
   syncProgressSoon(2000);
+  syncAccountSoon(3000, { force: true });
 }
 
 chrome.runtime.onInstalled.addListener(async (details) => {
@@ -79,12 +81,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
   // The words were loaded from the sheet again: correct any old pronunciation in them.
   if (globalThis.LVVocab.reloaded(changes, area)) repairSavedIpaSoon();
   if (area === 'local' && changes.outbox) updateSyncAlarm();
+  // A book was opened, a page was turned, a setting was changed: the other computers hear of it.
+  if (touchesAccount(changes, area)) syncAccountSoon();
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === SYNC_ALARM) syncOutbox().catch(() => {});
   if (alarm.name === DAILY_ALARM) {
     updateBadge();
     syncProgressSoon(0);
+    syncAccountSoon(0, { force: true }); // what the other computers changed in the last hour
   }
   if (alarm.name === REMINDER_ALARM) remindToReview();
 });
@@ -98,6 +103,7 @@ chrome.notifications.onClicked.addListener((id) => {
 self.addEventListener('online', () => {
   syncSoon(500);
   syncProgressSoon(1500);
+  syncAccountSoon(2500, { force: true });
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {

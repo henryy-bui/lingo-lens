@@ -23,7 +23,8 @@ test('the package stays within its size budget', (t) => {
   // Raised to 6.88 MB on the same day for the search inside a book and its bookmarks.
   // Raised to 6.9 MB on 2026-12-24 for the search, the type filter and the sorting of the library.
   // And to 6.92 MB on the same day for texts on the shelf, Continue reading and Undo.
-  assert.ok(total < 6.92 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
+  // Raised to 6.96 MB on 2026-12-26 for syncing the library, the settings and the practice between computers through Google Drive.
+  assert.ok(total < 6.96 * MB, `the package is ${(total / MB).toFixed(2)} MB`);
   // Raised from 1050 KB on 2026-12-08 for the dark colours of the remaining pages and of the YouTube and Udemy panels,
   // and for the daily goal, the reminder, the checks of known words and the voice choice.
   // Raised again on 2026-12-08 for the My words page.
@@ -41,7 +42,9 @@ test('the package stays within its size budget', (t) => {
   // And to 1495 KB for the library with covers and the keyboard shortcuts of the book reader.
   // And to 1510 KB for turning pages in the book reader.
   // Raised to 1525 KB on 2026-12-24 for the library: PDFs and texts on the shelf, search, sorting, Continue reading and Undo.
-  assert.ok(parts.src < 1525 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised to 1560 KB on 2026-12-26 for syncing an account between computers: joining the records, the Google Drive calls,
+  // sending and fetching the files of books in pieces. Only the background worker loads it.
+  assert.ok(parts.src < 1560 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {
@@ -55,7 +58,8 @@ test('the scripts each page loads stay within their budgets', (t) => {
   // All lowered by about 138 KB on 2026-12-15: the CEFR word list is now loaded only when "Mark harder words" is on.
   // Udemy, Coursera and Netflix raised by 5 KB on 2026-12-15 for the LingoLens keys they now share with YouTube and
   // for saving words from the transcript.
-  const budgets = { website: 66, youtube: 134, udemy: 124, coursera: 118, netflix: 125 }; // KB
+  // Coursera raised by 1 KB on 2026-12-26 for the setting that switches syncing between computers on or off.
+  const budgets = { website: 66, youtube: 134, udemy: 124, coursera: 119, netflix: 125 }; // KB
   const sizes = pageScriptBytes();
   for (const [page, budget] of Object.entries(budgets)) {
     t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);

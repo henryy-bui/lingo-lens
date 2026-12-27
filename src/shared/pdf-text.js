@@ -125,6 +125,7 @@ export function forgetRecent(list, id) {
   return (list || []).filter((entry) => entry.id !== id);
 }
 
-export function setRecentPage(list, id, page) {
-  return (list || []).map((entry) => (entry.id === id ? { ...entry, page } : entry));
+/** at is when the learner came to that page, which tells the computers of one account which page is the newest. */
+export function setRecentPage(list, id, page, at = 0) {
+  return (list || []).map((entry) => (entry.id === id ? { ...entry, page, ...(at ? { pageAt: at } : {}) } : entry));
 }

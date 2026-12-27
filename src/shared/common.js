@@ -334,6 +334,8 @@
     grammarQuestions: true,
     // The streak, the daily goal and the review history are shared between computers through a tab of the sheet.
     syncProgress: true,
+    // The library, the settings, the stories and the practice are shared between computers through the learner's Google Drive.
+    syncAccount: true,
     // A reminder at this time of day ('HH:MM') when words are waiting, or '' for no reminder.
     reviewReminder: '',
     // Harder words the learner has not saved get a coloured underline: '' (off), or 'B1', 'B2', 'C1', 'C2' and harder.

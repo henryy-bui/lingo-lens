@@ -16,7 +16,8 @@ import {
 } from '../../lib/vocabulary.js';
 import { discardOutbox } from '../../lib/outbox.js';
 import { syncProgress } from '../../lib/progress-sync.js';
-import { syncProgressSoon, updateSyncAlarm } from '../sync.js';
+import { fetchLibraryFile, STATUS_KEY } from '../../lib/account-sync.js';
+import { runAccountSync, syncAccountSoon, syncProgressSoon, updateSyncAlarm } from '../sync.js';
 
 export const accountHandlers = {
   async GET_STATE() {
@@ -36,6 +37,8 @@ export const accountHandlers = {
         .catch(() => {});
       syncProgressSoon();
     }
+    // The library, the settings and the sheet this account uses on its other computers.
+    syncAccountSoon(0, { force: true });
     return { profile, reset };
   },
 
@@ -66,6 +69,14 @@ export const accountHandlers = {
   },
   /* The progress page asks for the answers given on other computers. */
   SYNC_PROGRESS: ({ maxAgeMs }) => syncProgress({ maxAgeMs: Number(maxAgeMs) || 0 }),
+
+  /* A page asks for what the other computers changed. Answers with { syncedAt, error }, also when Google could not be reached. */
+  async SYNC_ACCOUNT({ force }) {
+    await runAccountSync({ force: !!force }).catch(() => {});
+    return (await chrome.storage.local.get(STATUS_KEY))[STATUS_KEY] || { syncedAt: 0, error: null };
+  },
+  /* The file of a book or PDF that another computer added. Answers true once it is kept on this computer. */
+  FETCH_LIBRARY_FILE: ({ id }) => fetchLibraryFile(String(id || '')).catch(() => false),
 
   async SYNC_NOW() {
     const result = await syncOutbox();

@@ -162,6 +162,8 @@ const ACCOUNT_DATA = { sync: ['sheetConfig'], local: [...cache.ALL_KEYS, 'outbox
 /* The progress of an account that is not signed in now, by email. It comes back when that account signs in again. */
 const PARKED_KEY = 'parkedProgress';
 const PROGRESS_DATA = ['reviewLog', 'reviewHistory', 'progressSync'];
+/* What this computer remembers about syncing with the account's Drive (src/lib/account-sync.js). */
+const SYNC_NOTES = ['accountSync', 'accountSyncStatus', 'syncFiles', 'syncUploads'];
 
 const sameEmail = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
 
@@ -189,7 +191,8 @@ export function claimDataFor(email) {
     if (reset) {
       const { [PARKED_KEY]: parked = {}, ...progress } = await chrome.storage.local.get([PARKED_KEY, ...PROGRESS_DATA]);
       await chrome.storage.sync.remove(ACCOUNT_DATA.sync);
-      await chrome.storage.local.remove([...ACCOUNT_DATA.local, ...PROGRESS_DATA]);
+      // The library stays on this computer and joins the account that signs in now.
+      await chrome.storage.local.remove([...ACCOUNT_DATA.local, ...PROGRESS_DATA, ...SYNC_NOTES]);
       if (Object.keys(progress).length) parked[String(owner).toLowerCase() || 'unknown'] = progress;
       const { [me]: mine, ...rest } = parked;
       if (mine || Object.keys(rest).length) await chrome.storage.local.set({ ...mine, [PARKED_KEY]: rest });

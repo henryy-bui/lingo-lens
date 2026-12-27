@@ -46,6 +46,7 @@ Your Google Sheet is the vocabulary database. If you save a word that is already
 * **Harder words marked by level (optional).** Words you have not saved yet get a coloured underline by their CEFR level (B1, B2, C1 or C2 and harder), on YouTube, Udemy, in PDFs and on websites, so you can spot the ones worth learning.
 * **PDF links open in the reader (optional).** Links that end in .pdf open straight in the LingoLens Reader. The reader menu still opens any PDF in Chrome's own viewer.
 * **The same progress on every computer.** Your streak, daily goal, daily limits and review history are added up across your computers through a tab in your own sheet.
+* **The same library and settings on every computer.** Sign in with the same Google account on another computer and everything is there: your books, PDFs and texts with the place where you stopped, your bookmarks, your stories, your grammar notes, your practice, your settings and your sheet. It is kept in a folder called LingoLens in your own Google Drive.
 * **Progress page.** Your daily streak, words saved per week, reviews per day, the reviews coming up this week, your words by CEFR level and where your words come from.
 * **Light and dark colours.** Every LingoLens page and panel follows your computer's light or dark theme, or the one you choose under **Appearance** in the popup. On YouTube, **Match my computer** follows YouTube's own theme, so the transcript panel always fits the page around it.
 * **My words.** One page with every saved word: search it, filter it by status or level, change a meaning, mark a word as known or delete it from your sheet.
@@ -175,7 +176,7 @@ Search by title or author (accents do not matter, and **/** leads to the search 
 
 The text is shown as clean paragraphs. Your saved words are marked, words you marked as known get a faint line, and harder words are underlined by level when level marks are on. To save a word, double click it. To save a phrase, select up to eight words and press the round button. Select more to see the passage translated. The example is the sentence around the word, and the source is the link you gave, or else the title of the text. Click a marked word to see what you saved for it or to mark it as known. **Words to learn** lists the harder words of the text that you have not saved yet, so you can save several at once.
 
-Your newest twelve texts are kept on this computer only, so you can come back to them. They are not written to your Google Sheet and are not part of a backup. **Remove** deletes a text from the computer, and the words you saved from it stay in your sheet. A text can be up to 60,000 characters long, which is about 10,000 words.
+Your newest twelve texts are kept, so you can come back to them. When you are signed in, they are also on your other computers (see **The same library on every computer**). They are not written to your Google Sheet and are not part of a backup. **Remove** deletes a text from the computer, and the words you saved from it stay in your sheet. A text can be up to 60,000 characters long, which is about 10,000 words.
 
 ### EPUB books
 
@@ -196,7 +197,7 @@ You can scroll through a book or turn its pages: choose **Scroll** or **Pages** 
 | **+**, **-** | Larger or smaller text |
 | **?** | Show the list of keys |
 
-**Your books** shows each book with its cover and how much you have read, and the book you read last comes first. LingoLens keeps up to 20 books on this computer only, as a copy of the file in the browser's storage for LingoLens, and nothing is uploaded. It never removes a book by itself: when the library is full, remove one you have finished. A book can be up to 200 MB. Scripts in a book never run, and nothing in a book is loaded from the internet. Video, sound and the fonts of the book are left out. Books with copy protection, as most shops sell them, cannot be opened, because only the app of the shop can read them. For such a book, you can paste a passage as a text instead.
+**Your books** shows each book with its cover and how much you have read, and the book you read last comes first. LingoLens keeps up to 20 books, as a copy of the file in the browser's storage for LingoLens. When you are signed in, a copy is also kept in your own Google Drive, so your other computers have the same books (see **The same library on every computer**). It never removes a book by itself: when the library is full, remove one you have finished. A book can be up to 200 MB. Scripts in a book never run, and nothing in a book is loaded from the internet. Video, sound and the fonts of the book are left out. Books with copy protection, as most shops sell them, cannot be opened, because only the app of the shop can read them. For such a book, you can paste a passage as a text instead.
 
 ## My words
 
@@ -322,7 +323,7 @@ Choose **Write my story**. Claude uses every saved word you chose, in the meanin
 
 Your saved words are highlighted in yellow, and new words have a dotted underline. Click a word for its meaning, and **Save to my words** for a new one. You can also select any words in the English text and choose **Save to my words**: the save form opens with the sentence from the story as the example. **Listen** reads the whole story aloud and marks each sentence as it goes. Under the story, LingoLens lists your saved words it used (and any it could not fit in) and the new words with their meanings.
 
-**Your library.** Every story is kept on this computer, newest first (up to 60), so you can read it again whenever you like. New stories are marked **New** until you open them. **Write another story with these words** starts a new story with the same words, and **Delete** removes a story.
+**Your library.** Every story is kept, newest first (up to 60), so you can read it again whenever you like, on any computer where you are signed in. New stories are marked **New** until you open them. **Write another story with these words** starts a new story with the same words, and **Delete** removes a story.
 
 Stories are written by Claude or an Amazon model with your own key, from Anthropic or Amazon Bedrock, the same key as the AI check (see [Optional AI check](#optional-ai-check)). Choose **AI settings** at the top of the page to add it. Without a key, open **Ask Claude in your own chat instead** under the Write button: copy the request into a new Claude chat, then paste Claude's whole reply back and choose **Add the story**. The story joins your library just like one written with a key. If you change the words or choices after copying, copy the request again. With Anthropic, a medium story costs roughly 5 US cents with Claude Opus 5.5, 3 cents with Sonnet 5.5 and well under 1 cent with Haiku 5.5. With Amazon Bedrock, your AWS account is charged at Bedrock prices. Nothing is sent until you ask for a story, and then only the words you chose (with their type and saved meaning), your choices and the topic are sent.
 
@@ -436,6 +437,31 @@ LingoLens keeps your daily counts in a second tab called **LingoLens Progress**,
 * Two people who use the same spreadsheet also share its progress, as they already share its review columns. For separate progress, each person needs a spreadsheet of their own.
 * Grammar results, stories, texts and PDFs stay on the computer where you made or opened them.
 
+
+## The same library on every computer
+
+Sign in with the same Google account on each computer, and LingoLens keeps them the same. There is nothing else to set up.
+
+| What | How it is shared |
+|---|---|
+| Your words and their review progress | Your Google Sheet |
+| Your streak, daily goal and review history | The LingoLens Progress tab of your sheet |
+| Books, PDFs and texts, the place where you stopped in each, and your bookmarks | The LingoLens folder in your Google Drive |
+| Stories, grammar notes, grammar and sentence practice | The LingoLens folder in your Google Drive |
+| Settings and the sheet you connected | The LingoLens folder in your Google Drive |
+
+**How it works.** A few seconds after you turn a page, add a book or change a setting, LingoLens writes the change to a small file in the LingoLens folder of your own Google Drive. Your other computers read it when Chrome starts, when you open the library, a book or a PDF, and once an hour. When two computers changed the same thing, the change made last is kept. Without a connection everything works as usual, and the changes are sent later.
+
+**Books and PDFs.** The file of each book and of each PDF from your computer is sent to the same folder, in pieces, so a large book does not have to start again after a break in the connection. Another computer shows the book on the shelf at once. Files up to 30 MB are fetched in the background, and a larger one is fetched the first time you open it. PDFs opened from a website only share their link. Books count towards the space of your Google Drive.
+
+**Removing.** A book you remove is removed on every computer, and its file moves to the bin of your Google Drive a minute later, where Google keeps it for 30 days. **Undo** brings it back everywhere.
+
+**What stays on one computer.** The key of your AI service, the options that need a permission of Chrome (the website button, highlights on websites, PDF links, Udemy, Coursera and Netflix), and the look of the readers, such as the colours and the text size.
+
+**Switching it off.** Untick **Keep my library and settings the same on all my computers** in the popup. Nothing is deleted: each computer keeps what it has, and the folder stays in your Google Drive until you delete it.
+
+A book that two computers added separately appears twice, because each copy has its own place and bookmarks. Remove the one you do not need.
+
 ## Setup
 
 Chrome only lets an extension sign in with Google after you register it in Google Cloud. This takes about ten minutes and only needs to be done once.
@@ -455,7 +481,7 @@ The matching private key is stored outside the project, in `~/.config/vocabtube/
 ### 2. Create a Google Cloud project
 
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a project (or choose an existing one).
-2. Go to **APIs & Services > Library** and enable both **Google Sheets API** and **Google Picker API**. The Picker API shows the file chooser that lets learners pick an existing sheet.
+2. Go to **APIs & Services > Library** and enable **Google Sheets API**, **Google Drive API** and **Google Picker API**. The Picker API shows the file chooser that lets learners pick an existing sheet, and the Drive API keeps the library and the settings the same on every computer.
 3. Go to **APIs & Services > OAuth consent screen** (shown as **Google Auth Platform** in newer consoles):
    * Choose **External** as the user type, then fill in the app name and your email.
    * Under **Data access** (or **Scopes**), add `.../auth/drive.file`, `openid`, `email` and `profile`. If you set the app up before, remove `.../auth/spreadsheets`.
@@ -486,6 +512,7 @@ This writes the ID into `src/config.js`. You can also edit that file by hand.
 | "Google hasn't verified this app" | Normal while the app is in Testing mode. Click **Continue**. |
 | "LingoLens needs your permission to open this Google Sheet" | LingoLens can only open the sheets it created and the ones you chose for it. Click **Choose the sheet** in the popup and pick it in the Google window. This happens once for each sheet you connected before LingoLens moved to the `drive.file` scope. |
 | The Google window shows an error instead of the file chooser | Check that the **Google Picker API** is enabled in your Cloud project. |
+| The library says "The Google Drive API is not enabled for this extension yet" | Enable the **Google Drive API** in your Cloud project. Words and progress sync without it, but the library and the settings do not. |
 
 ### 4. Load the extension in Chrome
 
@@ -521,6 +548,9 @@ src/lib/sheets.js           Thin Google Sheets API v4 client and A1 helpers
 src/lib/vocabulary.js       Vocabulary rules: header detection, add or update a row, local cache, syncing
 src/lib/outbox.js           Saves and review answers waiting to reach the sheet (kept in chrome.storage)
 src/lib/progress-sync.js    Shares the daily counts between computers through the LingoLens Progress tab
+src/lib/account-sync.js     Keeps the library, the settings and the practice the same on every computer, through Google Drive
+src/lib/drive.js            The Google Drive calls: the LingoLens folder, its file of records, and books sent and fetched in pieces
+src/lib/library-files.js    The files of the books and PDFs, as the background worker reaches them
 src/lib/dictionary.js       Dictionary and translation requests
 src/lib/context-meaning.js  Meaning suggestions chosen for the sentence the word came from
 src/lib/speech.js           Online pronunciation links for browsers without a voice of their own
@@ -602,6 +632,7 @@ src/shared/find-text.js     Matching what the learner searches for, whatever the
 src/shared/epub.js          Opens an EPUB book: its title, its parts in reading order and its table of contents
 src/shared/progress.js      Streak, weekly and daily counts and the review forecast for the progress page
 src/shared/progress-merge.js  Adding up the counts of several computers, and the rows of the Progress tab
+src/shared/account-merge.js   Joining the records of several computers, where the change made last is kept
 src/shared/backup.js        The backup file: building, reading, the restore preview and merging
 src/shared/diagnostics.js   Error log entries, redaction of personal details and the diagnostics text
 vendor/pdfjs/               PDF.js 6.5.438 (Apache License 2.0), unmodified, without the toolbar images the reader never shows
@@ -651,7 +682,7 @@ After you change any file, click the reload icon on the LingoLens card in `chrom
 * **PDF text positions:** the reader places invisible text over each page so you can select it, just like Firefox's viewer. With some fonts the selection and the yellow highlights can sit a few pixels off the printed words. Scanned PDFs that contain only images have no text to pick.
 * **Phrases split across two lines** are saved and highlighted correctly. A single word broken with a hyphen at the end of a line ("vocabu-" and "lary") is saved correctly, but it is not highlighted on the page.
 * **Large PDFs:** the reader draws only the pages and thumbnails near what you are reading, and lets go of pages far away, so long books stay fast. The **Words** panel reads the text of every page in the background after the PDF opens, so on a very long PDF its list fills in over a few seconds.
-* **PDFs from your computer** are kept only inside your browser (in the reader's own storage), never uploaded anywhere.
+* **PDFs from your computer** are kept inside your browser (in the reader's own storage). When you are signed in, a copy goes to the LingoLens folder in your own Google Drive for your other computers, and nowhere else. Switch this off in the popup if you prefer to keep them on one computer.
 * **Level marks** come from two open word lists bundled with LingoLens: the CEFR-J Wordlist 1.5 (A1 to B2, compiled by Yukio Tono, Tokyo University of Foreign Studies) and the Octanove Vocabulary Profile C1/C2 1.0 (Octanove Labs, CC BY-SA 4.0). A word form takes the easier of its own level and its base word's level, so "trying" counts as a form of "try". Names in the middle of a sentence and words shorter than three letters are never marked.
 * **Permissions:** reading PDFs from websites uses optional permissions that Chrome asks for only when you open a PDF from a new site. The `alarms` permission lets LingoLens retry waiting changes, update the review count on the toolbar icon and ring the daily reminder. The `notifications` permission shows that reminder, and only after you choose a time for it in the popup. The `offscreen` permission lets it play online pronunciation from a hidden page. `declarativeNetRequestWithHostAccess` is used only when you switch on opening PDF links in the reader, to send links that end in .pdf there. Access to udemy.com is optional and asked for only when you switch on Udemy. Chrome does not show a warning when LingoLens is installed for any of these. The extension's content security policy allows WebAssembly (`wasm-unsafe-eval`), which PDF.js uses to decode some kinds of images inside PDFs. It does not allow any code from outside the extension. Access to www.youtube-nocookie.com lets LingoLens tell YouTube which app shows the clip on a review card: YouTube refuses to play an embedded video without that ("Error 153"), and Chrome does not send it from an extension page by itself, so a network rule adds it to the clip player's requests from LingoLens's own pages, and to nothing else. Access to api.anthropic.com, or to Amazon Bedrock in one AWS region (`*.api.aws` for Claude, `*.amazonaws.com` for Amazon's models), is optional and asked for only when you add your key for the AI check or Bilingual stories.
 * **Scope:** LingoLens asks only for `drive.file`, which reaches the sheets LingoLens creates and the sheets you choose for it in Google's file chooser, and nothing else in your Drive. Google does not treat it as a sensitive scope, so the extension can be published without Google's OAuth verification for sensitive scopes. The file chooser opens inside Google's own window (the `trigger_onepick` option of Google sign in), so no web page outside the extension is needed.

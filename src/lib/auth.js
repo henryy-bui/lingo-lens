@@ -209,17 +209,12 @@ async function clearToken() {
   await chrome.storage.session.remove(TOKEN_KEY);
 }
 
-/** fetch() for Google APIs: adds the bearer token, renews it once if it expired, and throws ApiError on failure. */
-export async function googleFetch(url, { method = 'GET', body, interactive = false } = {}) {
-  const run = (accessToken) =>
-    fetch(url, {
-      method,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+/**
+ * fetch() for Google APIs: adds the bearer token, renews it once if it expired, and throws ApiError on failure.
+ * Returns the Response. allow lists the statuses that are answers and not failures, such as 308 for an upload that goes on.
+ */
+export async function googleRequest(url, { method = 'GET', headers = {}, body, interactive = false, allow = [] } = {}) {
+  const run = (accessToken) => fetch(url, { method, headers: { Authorization: `Bearer ${accessToken}`, ...headers }, body });
 
   let res = await run(await getToken(interactive));
   if (res.status === 401) {
@@ -227,19 +222,29 @@ export async function googleFetch(url, { method = 'GET', body, interactive = fal
     res = await run(await getToken(interactive));
   }
 
-  if (!res.ok) {
+  if (!res.ok && !allow.includes(res.status)) {
     let message = `Google API request failed (${res.status}).`;
     let reason = '';
     try {
       const data = await res.json();
       message = data?.error?.message || message;
-      reason = data?.error?.details?.find((d) => d?.reason)?.reason || data?.error?.status || '';
+      reason = data?.error?.details?.find((d) => d?.reason)?.reason || data?.error?.errors?.find((d) => d?.reason)?.reason || data?.error?.status || '';
     } catch {
       /* response had no JSON body */
     }
     throw new ApiError(res.status, message, reason);
   }
+  return res;
+}
 
+/** googleRequest for the APIs that send and answer JSON. Returns the answer, or null when there is none. */
+export async function googleFetch(url, { method = 'GET', body, interactive = false } = {}) {
+  const res = await googleRequest(url, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    interactive,
+  });
   const text = await res.text();
   return text ? JSON.parse(text) : null;
 }

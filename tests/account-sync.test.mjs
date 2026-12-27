@@ -1,0 +1,280 @@
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { installChromeMock } from './fake-google.mjs';
+import { createFakeDrive, createFakeLibraryFiles } from './fake-drive.mjs';
+
+installChromeMock();
+const { claimDataFor } = await import('../src/lib/vocabulary.js');
+const { useLibraryFiles } = await import('../src/lib/library-files.js');
+const { PIECE_BYTES } = await import('../src/lib/drive.js');
+const { FILES_KEY, STATUS_KEY, fetchLibraryFile, syncAccount, touchesAccount } = await import('../src/lib/account-sync.js');
+
+const realNow = Date.now;
+let clock = 0;
+let drive;
+
+/** A computer with its own storage and its own kept files. use() makes it the one that runs next. */
+function computer(local = {}, { signedIn = true } = {}) {
+  const storage = installChromeMock({ signedIn });
+  const { chrome } = globalThis;
+  const files = createFakeLibraryFiles();
+  Object.assign(storage.local, local);
+  const use = () => {
+    globalThis.chrome = chrome;
+    useLibraryFiles(files);
+  };
+  // A minute passes before each sync, as changes on two computers are never made in the same millisecond.
+  const sync = (options) => {
+    use();
+    clock += 60_000;
+    return syncAccount({ force: true, ...options });
+  };
+  return { storage, files, use, sync };
+}
+
+const book = (id, more = {}) => ({ id, title: `Book ${id}`, author: 'A. Writer', parts: 3, place: null, progress: 0, at: '2026-12-01T10:00:00.000Z', read: '2026-12-01T10:00:00.000Z', ...more });
+const epub = (text, name = 'book.epub') => new File([text], name, { type: 'application/epub+zip' });
+
+beforeEach(() => {
+  drive = createFakeDrive();
+  globalThis.fetch = drive.fetch;
+  clock = realNow();
+  Date.now = () => clock;
+});
+afterEach(() => {
+  Date.now = realNow;
+});
+
+test('a book with its place and bookmarks reaches the other computer, and reading on moves the place back', async () => {
+  const desk = computer({ epubBooks: [book('b1', { place: { part: 1, block: 4, at: 0, gap: 0 }, progress: 0.3 })], 'bookmarks-b1': [{ part: 1, block: 2, made: '2026-12-02T08:00:00.000Z' }] });
+  const lap = computer();
+  await desk.sync();
+  assert.equal(drive.marked('folder').length, 1);
+  assert.equal(drive.marked('state').length, 1);
+  assert.deepEqual(drive.marked('state')[0].parents, [drive.marked('folder')[0].id], 'the records are kept in the LingoLens folder');
+
+  const result = await lap.sync();
+  assert.ok(result.applied.includes('book:b1'));
+  assert.deepEqual(lap.storage.local.epubBooks, desk.storage.local.epubBooks);
+  assert.deepEqual(lap.storage.local['bookmarks-b1'], desk.storage.local['bookmarks-b1']);
+
+  await lap.sync(); // the sync that follows every change
+  lap.storage.local.epubBooks = [book('b1', { place: { part: 2, block: 9, at: 0, gap: 0 }, progress: 0.7, read: '2026-12-03T09:00:00.000Z' })];
+  lap.storage.local['bookmarks-b1'] = [];
+  await lap.sync();
+  await desk.sync();
+  assert.equal(desk.storage.local.epubBooks[0].progress, 0.7);
+  assert.deepEqual(desk.storage.local.epubBooks[0].place, { part: 2, block: 9, at: 0, gap: 0 });
+  assert.equal('bookmarks-b1' in desk.storage.local, false, 'the bookmark removed on the laptop is removed here');
+});
+
+test('each computer keeps what only it has, and a list is put in order, the newest first', async () => {
+  const desk = computer({ pastedTexts: [{ id: 't1', title: 'Old', text: 'An old text.', words: 3, at: '2026-12-01T10:00:00.000Z' }], readerRecent: [{ id: 'file:a.pdf:10', kind: 'local', name: 'a.pdf', pages: 9, page: 4, openedAt: 100 }] });
+  const lap = computer({ pastedTexts: [{ id: 't2', title: 'New', text: 'A new text.', words: 3, at: '2026-12-05T10:00:00.000Z' }], readerRecent: [{ id: 'https://example.com/b.pdf', kind: 'url', url: 'https://example.com/b.pdf', pages: 2, page: 1, openedAt: 200 }] });
+  await desk.sync();
+  await lap.sync();
+  await desk.sync();
+  for (const { storage } of [desk, lap]) {
+    assert.deepEqual(storage.local.pastedTexts.map((text) => text.id), ['t2', 't1']);
+    assert.deepEqual(storage.local.readerRecent.map((pdf) => pdf.id), ['https://example.com/b.pdf', 'file:a.pdf:10']);
+  }
+  assert.equal(lap.storage.local.readerRecent[1].page, 4, 'the page of the PDF comes along');
+});
+
+test('the settings and the sheet of the account come to a new computer, but not what needs a permission of Chrome', async () => {
+  const desk = computer();
+  desk.storage.sync.settings = { voice: 'en-GB', dailyGoal: 50, webHighlight: true, udemy: true };
+  desk.storage.sync.sheetConfig = { spreadsheetId: 'sheet123', sheetId: 0, sheetTitle: 'Sheet1', owner: 'learner@example.com' };
+  desk.storage.local.aiCheck = { provider: 'anthropic', key: 'secret' };
+  await desk.sync();
+  assert.equal(JSON.stringify([...drive.files.values()].map((file) => new TextDecoder().decode(file.bytes))).includes('secret'), false, 'the AI key never leaves the computer');
+
+  const lap = computer();
+  lap.storage.sync.settings = { voice: 'en-US', theme: 'dark' };
+  const result = await lap.sync();
+  assert.equal(lap.storage.sync.settings.voice, 'en-GB');
+  assert.equal(lap.storage.sync.settings.dailyGoal, 50);
+  assert.equal(lap.storage.sync.settings.webHighlight, false);
+  assert.equal(lap.storage.sync.settings.udemy, false);
+  assert.deepEqual(lap.storage.sync.sheetConfig, desk.storage.sync.sheetConfig);
+  assert.ok(result.applied.includes('sheet'), 'the background loads the words of that sheet');
+
+  await lap.sync();
+  lap.storage.sync.settings = { ...lap.storage.sync.settings, theme: 'dark' };
+  await lap.sync();
+  await desk.sync();
+  assert.equal(desk.storage.sync.settings.theme, 'dark');
+  assert.equal(desk.storage.sync.settings.webHighlight, true, 'this computer keeps its own');
+});
+
+test('stories, grammar notes and practice are shared, each entry by itself', async () => {
+  const desk = computer({ stories: [{ id: 's1', created: '2026-12-01T10:00:00.000Z', title: { en: 'One' } }], grammarPractice: { passive: { tried: 4, right: 3, last: '2026-12-01' } }, storyPrefs: { level: 'B1' } });
+  const lap = computer({ grammarPractice: { wish: { tried: 1, right: 1, last: '2026-12-02' } }, grammarNotes: { n1: { at: 5, text: 'A note' } } });
+  await desk.sync();
+  await lap.sync();
+  await desk.sync();
+  for (const { storage } of [desk, lap]) {
+    assert.deepEqual(Object.keys(storage.local.grammarPractice).sort(), ['passive', 'wish']);
+    assert.deepEqual(storage.local.grammarNotes, { n1: { at: 5, text: 'A note' } });
+    assert.equal(storage.local.stories[0].id, 's1');
+    assert.deepEqual(storage.local.storyPrefs, { level: 'B1' });
+  }
+});
+
+test('the file of a book is sent to Drive in pieces and fetched by the other computer', async () => {
+  const big = new Uint8Array(PIECE_BYTES * 2 + 1234).map((_, i) => i % 251);
+  const desk = computer({ epubBooks: [book('b1'), book('b2')] });
+  await desk.files.put('book', 'b1', epub('a small book'));
+  await desk.files.put('book', 'b2', new File([big], 'big.epub', { type: 'application/epub+zip' }));
+  await desk.sync();
+  const sent = drive.marked('book');
+  assert.deepEqual(sent.map((file) => file.name).sort(), ['Book b1.epub', 'Book b2.epub']);
+  assert.equal(sent.every((file) => file.parents[0] === drive.marked('folder')[0].id), true);
+  assert.equal(drive.calls.filter((call) => call.method === 'PUT').length, 1 + 3, 'one piece for the small book and three for the large one');
+  assert.equal(drive.state()['file:b2'].value.size, big.length);
+
+  const lap = computer();
+  await lap.sync();
+  assert.equal(await (await lap.files.get('book', 'b1')).text(), 'a small book');
+  assert.deepEqual(new Uint8Array(await (await lap.files.get('book', 'b2')).arrayBuffer()), big);
+  assert.equal((await lap.files.get('book', 'b2')).name, 'big.epub');
+
+  const before = drive.calls.length;
+  await desk.sync();
+  await lap.sync();
+  assert.equal(drive.calls.slice(before).some((call) => call.method === 'PUT' || call.query.includes('alt=media&') || call.path.startsWith('/upload/')), false, 'nothing is sent or written twice');
+});
+
+test('a large file waits until the learner opens the book', async () => {
+  const desk = computer({ readerRecent: [{ id: 'file:long.pdf:40000000', kind: 'local', name: 'long.pdf', pages: 900, page: 1, openedAt: 5, stored: true }] });
+  const pdf = new File([new Uint8Array(40_000_000)], 'long.pdf', { type: 'application/pdf' });
+  await desk.files.put('pdf', 'file:long.pdf:40000000', pdf);
+  await desk.sync();
+  const lap = computer();
+  await lap.sync();
+  assert.equal(lap.storage.local.readerRecent.length, 1);
+  assert.equal(await lap.files.get('pdf', 'file:long.pdf:40000000'), null);
+
+  lap.use();
+  assert.equal(await fetchLibraryFile('file:long.pdf:40000000'), true);
+  const fetched = await lap.files.get('pdf', 'file:long.pdf:40000000');
+  assert.equal(fetched.size, 40_000_000);
+  assert.equal(`file:${fetched.name}:${fetched.size}`, 'file:long.pdf:40000000', 'the PDF reader knows it as the same PDF');
+  assert.equal(await fetchLibraryFile('nothing'), false);
+});
+
+test('a removed book leaves the other computer and, a minute later, Drive. Undo brings it back', async () => {
+  const desk = computer({ epubBooks: [book('b1')] });
+  await desk.files.put('book', 'b1', epub('the book'));
+  const lap = computer();
+  await desk.sync();
+  await lap.sync();
+  await lap.sync();
+  assert.ok(await lap.files.get('book', 'b1'));
+
+  // Removed and brought back at once: the file stays in Drive.
+  desk.storage.local.epubBooks = [];
+  await desk.files.remove('book', 'b1');
+  await desk.sync({ force: false });
+  clock -= 50_000;
+  assert.equal(drive.marked('book').length, 1);
+  desk.storage.local.epubBooks = [book('b1')];
+  await desk.files.put('book', 'b1', epub('the book'));
+  await desk.sync();
+  await lap.sync();
+  assert.equal(lap.storage.local.epubBooks.length, 1);
+  assert.equal(drive.marked('book').length, 1);
+  assert.equal(drive.calls.filter((call) => call.method === 'PUT').length, 1, 'and it is not sent again');
+
+  // Removed for good.
+  await desk.sync();
+  desk.storage.local.epubBooks = [];
+  await desk.files.remove('book', 'b1');
+  await desk.sync();
+  await lap.sync();
+  assert.deepEqual(lap.storage.local.epubBooks, []);
+  assert.equal(await lap.files.get('book', 'b1'), null, 'the copy on the other computer is removed');
+  await desk.sync();
+  assert.equal(drive.marked('book').length, 0);
+  assert.equal([...drive.files.values()].filter((file) => file.mark === 'book' && file.trashed).length, 1, 'in the bin of Drive, not deleted');
+  await lap.sync();
+  assert.deepEqual(lap.storage.local[FILES_KEY], {});
+});
+
+test('changes made without a connection are sent later', async () => {
+  const desk = computer({ epubBooks: [book('b1')] });
+  const lap = computer();
+  await desk.sync();
+  drive.setOffline(true);
+  desk.storage.local.epubBooks = [book('b1', { progress: 0.5 })];
+  await assert.rejects(desk.sync());
+  assert.equal(desk.storage.local[STATUS_KEY]?.error ?? null, null, 'no connection is not a problem to report');
+  drive.setOffline(false);
+  await desk.sync();
+  await lap.sync();
+  assert.equal(lap.storage.local.epubBooks[0].progress, 0.5);
+  assert.ok(lap.storage.local[STATUS_KEY].syncedAt > 0);
+});
+
+test('nothing is synced while signed out or with syncing switched off', async () => {
+  const out = computer({ epubBooks: [book('b1')] }, { signedIn: false });
+  assert.deepEqual(await out.sync(), { skipped: true, applied: [] });
+  const off = computer({ epubBooks: [book('b1')] });
+  off.storage.sync.settings = { syncAccount: false };
+  assert.deepEqual(await off.sync(), { skipped: true, applied: [] });
+  off.use();
+  assert.equal(await fetchLibraryFile('b1'), false);
+  assert.equal(drive.calls.length, 0);
+});
+
+test('a sync right after one that changed nothing here asks Google for nothing', async () => {
+  const desk = computer({ epubBooks: [book('b1')] });
+  await desk.sync();
+  const before = drive.calls.length;
+  desk.use();
+  assert.equal((await syncAccount()).cached, true);
+  assert.equal(drive.calls.length, before);
+  desk.storage.local.epubBooks = [book('b1', { progress: 0.2 })];
+  assert.equal((await syncAccount()).synced, true);
+});
+
+test('what was deleted in Drive is made again, and the library joins another account that signs in', async () => {
+  const desk = computer({ epubBooks: [book('b1')] });
+  await desk.files.put('book', 'b1', epub('the book'));
+  await desk.sync();
+  assert.equal(await claimDataFor('learner@example.com'), false);
+  assert.ok(desk.storage.local.accountSync, 'the same account keeps its notes');
+
+  // The learner deletes the whole LingoLens folder in Drive.
+  for (const file of drive.files.values()) file.trashed = true;
+  await desk.sync().catch(() => {});
+  desk.storage.local.epubBooks = [book('b1', { progress: 0.1 })];
+  await desk.sync();
+  assert.equal(drive.marked('folder').length, 1);
+  assert.equal(drive.state()['book:b1'].value.progress, 0.1);
+
+  // Another computer finds that the file of the book is gone, and this one sends it again.
+  const lap = computer();
+  await lap.sync();
+  assert.equal(await lap.files.get('book', 'b1'), null);
+  await lap.sync();
+  await desk.sync();
+  assert.equal(drive.marked('book').length, 1);
+  await lap.sync();
+  assert.equal(await (await lap.files.get('book', 'b1')).text(), 'the book');
+
+  desk.storage.sync.sheetConfig = { spreadsheetId: 's', sheetId: 0, sheetTitle: 'Sheet1', owner: 'learner@example.com' };
+  desk.use();
+  assert.equal(await claimDataFor('other@example.com'), true);
+  assert.equal('accountSync' in desk.storage.local, false);
+  assert.equal(FILES_KEY in desk.storage.local, false);
+  assert.equal(desk.storage.local.epubBooks.length, 1, 'the books stay on this computer');
+});
+
+test('only the stored things that are synced start a sync', () => {
+  assert.equal(touchesAccount({ epubBooks: {} }, 'local'), true);
+  assert.equal(touchesAccount({ 'bookmarks-b1': {} }, 'local'), true);
+  assert.equal(touchesAccount({ settings: {} }, 'sync'), true);
+  assert.equal(touchesAccount({ accountSync: {} }, 'local'), false);
+  assert.equal(touchesAccount({ vocabMeta: {}, outbox: {}, reviewLog: {} }, 'local'), false);
+});

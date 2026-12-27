@@ -1,7 +1,9 @@
 /*
  * The EPUB books the learner opened: the list (chrome.storage.local) and a copy of each file
  * (IndexedDB), so a book opens again with one click, at the line the learner was reading.
- * Only the pages that are shown are read from the file. Nothing is uploaded.
+ * Only the pages that are shown are read from the file. For a learner who is signed in, the list, the
+ * bookmarks and the files are also kept in their own Google Drive, so their other computers have the
+ * same books (src/lib/account-sync.js reads what is stored here, so nothing in this file sends anything).
  */
 import { readZip } from '../shared/zip.js';
 import { EpubError, openEpub } from '../shared/epub.js';

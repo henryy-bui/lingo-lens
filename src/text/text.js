@@ -2,7 +2,8 @@
  * The library, and the reader of pasted texts.
  *
  *   Library  open an EPUB book or a PDF or paste a new text, and open the ones read before, which are
- *            kept on this computer. A book opens in the book reader (src/book/), a PDF in the PDF
+ *            kept on this computer and, for a learner who is signed in, on their other computers too
+ *            (src/lib/account-sync.js). A book opens in the book reader (src/book/), a PDF in the PDF
  *            reader (src/reader/)
  *   Reader   one text as clean paragraphs. Saved words are marked, harder words are underlined when
  *            level marks are on, and any word, phrase or passage can be saved or translated. "Words to
@@ -25,8 +26,9 @@ import { EpubError } from '../shared/epub.js';
 import { ZipError } from '../shared/zip.js';
 import { addBook, listBookmarks, listBooks, removeBook } from '../book/books.js';
 import { coverOf } from '../book/covers.js';
-import { handOver, listRecent, pageStorageKey, pdfCover, removeRecent } from '../reader/recent.js';
+import { handOver, listRecent, pageToOpen, pdfCover, removeRecent } from '../reader/recent.js';
 import { arrangeShelf, linkIn, nextToRead, pdfStatus } from '../shared/shelf.js';
+import { syncAccountNow, syncLine } from '../ui/account-sync.js';
 import { MAX_TEXT_CHARS, addText, cleanText, makeText, markParts, paragraphsOf, removeText, sourceOf } from '../shared/pasted-text.js';
 
 const $ = (id) => document.getElementById(id);
@@ -105,7 +107,7 @@ function siteOf(url) {
 }
 
 function pdfItem(pdf) {
-  const page = Number(localStorage.getItem(pageStorageKey(pdf.id))) || pdf.page || 1;
+  const page = pageToOpen(pdf.id, pdf) || 1;
   const title = pdf.title || pdf.name || 'Untitled PDF';
   const href = pdfPage(pdf.kind === 'url' ? `file=${encodeURIComponent(pdf.url)}` : `local=${encodeURIComponent(pdf.id)}`);
   return { id: pdf.id, kind: 'PDF', title, by: pdf.kind === 'url' ? siteOf(pdf.url) : '', href, cover: pdfCover, progress: pdf.pages ? Math.min(1, page / pdf.pages) : 0, read: pdf.pages ? `Page ${page} of ${pdf.pages}` : '', status: pdfStatus(page, pdf.pages), at: pdf.openedAt || 0, remove: () => removePdfItem(pdf, title) };
@@ -449,11 +451,31 @@ function route() {
 
 $('back').addEventListener('click', () => (location.hash = ''));
 window.addEventListener('hashchange', route);
+/* ---------- the same library on every computer ---------- */
+
+async function renderSync() {
+  const { authAccount, accountSyncStatus } = await chrome.storage.local.get(['authAccount', 'accountSyncStatus']);
+  const line = syncLine({ signedIn: !!authAccount, on: store.settings?.syncAccount !== false, status: accountSyncStatus });
+  $('sync-note').textContent = line;
+  $('sync-note').hidden = !line;
+}
+
+let shelfTimer = 0;
 chrome.storage.onChanged.addListener((changes, area) => {
-  // Another tab of the library added or removed a text.
-  if (area !== 'local' || !changes[STORE_KEY]) return;
-  texts = changes[STORE_KEY].newValue || [];
-  if (!reading) renderLibrary();
+  if (area !== 'local') return;
+  if (changes.accountSyncStatus || changes.authAccount) renderSync();
+  // Another tab of the library added or removed a text, or another computer did.
+  if (changes[STORE_KEY]) {
+    texts = changes[STORE_KEY].newValue || [];
+    if (!reading) renderLibrary();
+  }
+  // A book or PDF another computer added, removed or read on. The lists are read once for several changes.
+  if (!changes.epubBooks && !changes.readerRecent) return;
+  clearTimeout(shelfTimer);
+  shelfTimer = setTimeout(async () => {
+    [books, pdfs] = [await listBooks(), await listRecent()];
+    if (!reading) renderLibrary();
+  }, 300);
 });
 store.onChange(() => reading && !form.isOpen() && renderText());
 
@@ -462,4 +484,6 @@ Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), listRecent(), sto
   books = kept;
   pdfs = opened;
   route();
+  renderSync();
+  syncAccountNow(15000).then(renderSync); // what the other computers changed arrives through chrome.storage
 });

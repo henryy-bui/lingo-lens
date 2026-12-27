@@ -22,7 +22,8 @@ import { createSaveForm } from '../ui/save-form.js';
 import { textWithOffsets } from '../ui/dom-text.js';
 import { MAX_PDFS, pageTextFromItems } from '../shared/pdf-text.js';
 import { CONTEXT_CHARS, capPassage, cleanPdfText, contextOf, extractSentence, isPassage, tidyTerm } from '../shared/text-tools.js';
-import { addRecent, keepPdfCover, loadLocalFile, pageStorageKey, pdfCover, takeHandedOver, updateRecentPage } from './recent.js';
+import { addRecent, keepPage, keepPdfCover, listRecent, loadLocalFile, pageToOpen, pdfCover, takeHandedOver, updateRecentPage } from './recent.js';
+import { fetchLibraryFile, syncAccountNow } from '../ui/account-sync.js';
 import { createThumbnails } from './thumbnails.js';
 import { renderOutline } from './outline.js';
 import { createDocWords } from './doc-words.js';
@@ -463,21 +464,12 @@ els.container.addEventListener(
 
 /* ---------- remembering where the learner was ---------- */
 
-function readSavedPage() {
-  try {
-    return Number(localStorage.getItem(pageStorageKey(doc.key))) || 0;
-  } catch {
-    return 0;
-  }
-}
+/* doc.listed is the PDF in the library, which may hold a newer page from another computer. */
+const readSavedPage = () => pageToOpen(doc.key, doc.listed);
 
 let recentPageTimer = 0;
 function savePage(page) {
-  try {
-    localStorage.setItem(pageStorageKey(doc.key), String(page));
-  } catch {
-    /* storage not available */
-  }
+  keepPage(doc.key, page);
   const id = doc.key;
   clearTimeout(recentPageTimer);
   recentPageTimer = setTimeout(() => updateRecentPage(id, page).catch(() => {}), 1000);
@@ -663,7 +655,12 @@ async function openHandedOver() {
 }
 
 async function openLocal(id) {
-  const file = await loadLocalFile(id);
+  let file = await loadLocalFile(id);
+  if (!file) {
+    // A PDF another computer added: its file is in the learner's Google Drive.
+    showScreen(h('div', { class: 'spinner' }), h('p', null, 'Getting this PDF from your Google Drive. A large PDF can take a minute.'));
+    if (await fetchLibraryFile(id)) file = await loadLocalFile(id);
+  }
   if (file) return openFile(file, { stored: true });
   showMissing();
 }
@@ -700,7 +697,8 @@ async function makeCover(pdf, id) {
 async function loadDocument(source, info, file = null) {
   resetDocumentUi();
   if (doc.task) await doc.task.destroy().catch(() => {});
-  Object.assign(doc, info, { pdf: null, task: null });
+  Object.assign(doc, info, { pdf: null, task: null, listed: null });
+  doc.listed = await listRecent().then((list) => list.find((entry) => entry.id === info.key) || null, () => null);
 
   showScreen(h('div', { class: 'spinner' }), h('p', null, `Opening ${info.name}`));
   els.title.textContent = info.name;
@@ -949,7 +947,7 @@ function openReview(keys) {
 
 /* ---------- start ---------- */
 
-await store.ready;
+await Promise.all([store.ready, syncAccountNow()]); // the page may have moved on another computer
 const params = new URLSearchParams(location.search);
 if (fileParam()) openUrl(fileParam());
 else if (params.get('local')) openLocal(params.get('local'));

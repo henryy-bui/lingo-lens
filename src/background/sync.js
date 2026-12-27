@@ -4,7 +4,8 @@
  */
 import '../shared/common.js';
 import '../shared/vocab-cache.js';
-import { getConfig, isTemporaryFailure, queueIpaUpdates, syncOutbox } from '../lib/vocabulary.js';
+import { getConfig, isTemporaryFailure, queueIpaUpdates, refreshVocabulary, syncOutbox } from '../lib/vocabulary.js';
+import { describeSyncFailure, syncAccount } from '../lib/account-sync.js';
 import { countProgress, syncProgress } from '../lib/progress-sync.js';
 import { readOutbox } from '../lib/outbox.js';
 import { ipaRepairs } from '../lib/dictionary.js';
@@ -138,6 +139,23 @@ let progressTimer = 0;
 export function syncProgressSoon(delayMs = 5000, options) {
   clearTimeout(progressTimer);
   progressTimer = setTimeout(() => syncProgress(options).catch((err) => !isTemporaryFailure(err) && logError('progress sync', err)), delayMs);
+}
+
+/**
+ * Syncs the library, the settings and the rest of the account with the learner's Drive (src/lib/account-sync.js).
+ * When another computer connected a different sheet, its words are loaded.
+ */
+export async function runAccountSync(options) {
+  const result = await syncAccount(options);
+  if (result.applied?.includes('sheet') && (await getConfig())) refreshVocabulary().catch((err) => !isTemporaryFailure(err) && logError('account sync', err));
+  return result;
+}
+
+/* Some seconds after the last change, so one request carries the pages turned in that time. What the learner has to know is kept for the pages. */
+let accountTimer = 0;
+export function syncAccountSoon(delayMs = 8000, options) {
+  clearTimeout(accountTimer);
+  accountTimer = setTimeout(() => runAccountSync(options).catch((err) => describeSyncFailure(err)?.code === 'SYNC' && logError('account sync', err)), delayMs);
 }
 
 /*

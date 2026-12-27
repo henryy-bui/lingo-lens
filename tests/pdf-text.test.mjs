@@ -71,6 +71,8 @@ test('the recent list puts the latest PDF first and keeps what it knew', () => {
   assert.deepEqual(list.map((e) => e.id), ['a', 'b']);
   assert.deepEqual(list[0], { id: 'a', kind: 'url', name: 'a.pdf', page: 12, pages: 40, openedAt: 3 });
   assert.deepEqual(forgetRecent(list, 'a').map((e) => e.id), ['b']);
+  // The time of a page tells the computers of one account which page is the newest.
+  assert.deepEqual(setRecentPage(list, 'a', 20, 5000)[0], { id: 'a', kind: 'url', name: 'a.pdf', page: 20, pageAt: 5000, pages: 40, openedAt: 3 });
 });
 
 test('a full list never drops a PDF by itself: a new one does not fit, a kept one still moves to the top', () => {

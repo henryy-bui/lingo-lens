@@ -39,7 +39,8 @@ Everything needed to fill in the Chrome Web Store developer dashboard for LingoL
 >
 > YOUR WORDS STAY YOURS
 > • Everything is saved to your own Google Sheet. Edit it, share it or export it to Anki or CSV.
-> • LingoLens can only open the sheets it creates or the ones you choose, never the rest of your Google Drive.
+> • LingoLens can only open the files it creates or the sheets you choose, never the rest of your Google Drive.
+> • Sign in on another computer and your library, reading places and settings are there too, kept in your own Google Drive.
 > • No account with us, no servers of our own, no ads and no tracking.
 > • Works offline: saves and reviews wait on your computer and reach your sheet later.
 >

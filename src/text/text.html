@@ -43,6 +43,7 @@
           </select>
         </form>
         <p id="book-note" class="muted small" role="status"></p>
+        <p id="sync-note" class="muted small" role="status" hidden></p>
         <div id="shelf-info" class="shelf-info" hidden>
           <span id="shelf-count" class="muted" role="status"></span>
           <button id="shelf-open-link" class="btn small primary" type="button">Open this PDF</button>
@@ -53,7 +54,7 @@
 
       <dialog id="paste-dialog" class="paste-dialog" aria-labelledby="paste-title">
         <h2 id="paste-title">Read a text</h2>
-        <p class="muted">Paste an article, an email, a transcript or a message. Your newest twelve texts are kept, on this computer only.</p>
+        <p class="muted">Paste an article, an email, a transcript or a message. Your newest twelve texts are kept.</p>
         <form id="paste-form" class="paste-form" autocomplete="off">
           <label class="field">
             <span>Text</span>

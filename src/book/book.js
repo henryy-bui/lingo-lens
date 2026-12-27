@@ -25,6 +25,7 @@ import { extractSentence } from '../shared/text-tools.js';
 import { bookSource } from '../shared/pasted-text.js';
 import { chapterOf, parentEntry, partOfOldChapter } from '../shared/epub.js';
 import { listBooks, openBook, setBookPlace } from './books.js';
+import { fetchLibraryFile, syncAccountNow } from '../ui/account-sync.js';
 import { safeSheet } from './book-style.js';
 import { buildChapter, parsePage, rangeIn, stylesOf, withoutNoteBrackets } from './chapter.js';
 import { createMarks } from './marks.js';
@@ -776,8 +777,16 @@ store.onChange(() => {
 history.scrollRestoration = 'manual';
 
 async function start() {
-  const entry = (await listBooks()).find((item) => item.id === bookId);
+  await syncAccountNow(); // the place may have moved on another computer
+  const find = async () => (await listBooks()).find((item) => item.id === bookId);
+  let entry = await find();
   book = entry && (await openBook(bookId));
+  if (!book) {
+    // A book another computer added: its file is in the learner's Google Drive.
+    $('message').textContent = 'Getting this book from your Google Drive. A large book can take a minute.';
+    if (await fetchLibraryFile(bookId)) entry = await find();
+    book = entry && (await openBook(bookId));
+  }
   if (!book) return $('message').replaceChildren('This book is no longer on this computer. Please open its file again in the ', h('a', { href: '../text/text.html' }, 'library'), '.');
   document.title = `${book.title} | LingoLens`;
   $('book-title').textContent = book.title;

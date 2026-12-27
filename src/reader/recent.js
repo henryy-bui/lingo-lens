@@ -1,7 +1,8 @@
 /*
  * The recently opened PDFs (chrome.storage.local), and copies of the PDFs opened from this computer
  * with small pictures of the first pages (IndexedDB). The library (src/text/) shows them, and the
- * learner opens them again with one click.
+ * learner opens them again with one click. For a learner who is signed in, the list and the copies are
+ * also kept in their own Google Drive for their other computers (src/lib/account-sync.js).
  */
 import { forgetRecent, LOCAL_MAX_BYTES, rememberRecent, setRecentPage } from '../shared/pdf-text.js';
 
@@ -13,6 +14,33 @@ const coverKey = (id) => `cover-${id}`;
 
 /* Named before the extension became LingoLens. Kept, so the reader still opens each PDF at the page left last time. */
 export const pageStorageKey = (id) => `vocabtube-reader-page:${id}`;
+const pageTimeKey = (id) => `lingolens-reader-page-at:${id}`;
+
+/** Remembers the page of a PDF in this browser at once. The list follows a moment later (updateRecentPage). */
+export function keepPage(id, page) {
+  try {
+    localStorage.setItem(pageStorageKey(id), String(page));
+    localStorage.setItem(pageTimeKey(id), String(Date.now()));
+  } catch {
+    /* storage not available */
+  }
+}
+
+/**
+ * The page to open a PDF at, or 0: the one this browser remembers, unless the entry of the list has a
+ * newer one, which the learner reached on another computer. entry is the PDF in the list, if it is there.
+ */
+export function pageToOpen(id, entry = null) {
+  let page = 0;
+  let at = 0;
+  try {
+    page = Number(localStorage.getItem(pageStorageKey(id))) || 0;
+    at = Number(localStorage.getItem(pageTimeKey(id))) || 0;
+  } catch {
+    /* storage not available */
+  }
+  return entry?.page > 0 && (!page || (entry.pageAt || 0) > at) ? entry.page : page;
+}
 
 let dbPromise = null;
 
@@ -94,7 +122,7 @@ export async function removeRecent(id) {
 }
 
 export async function updateRecentPage(id, page) {
-  await saveList(setRecentPage(await listRecent(), id, page));
+  await saveList(setRecentPage(await listRecent(), id, page, Date.now()));
 }
 
 /** The stored copy of a local PDF, or null when it is no longer kept. */
