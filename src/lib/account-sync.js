@@ -28,8 +28,8 @@ import { joinRecords, makeState, noteChanges, readState, stableString, STATE_VER
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
-export const SYNC_KEY = 'accountSync'; // { seen, ready, stateId, folderId }, see syncOnce
-export const STATUS_KEY = 'accountSyncStatus'; // { syncedAt, error: { code, message } or null }, for the pages
+export const SYNC_KEY = 'accountSync'; // { seen, ready, unsent, stateId, folderId, sum }, see syncRecords
+export const STATUS_KEY = 'accountSyncStatus'; // { syncedAt, error, fileError }, each error { code, message } or null, for the pages
 export const FILES_KEY = 'syncFiles'; // { [id of a book or PDF]: { drive, size, name, type, kind } }: its file in Drive
 const UPLOADS_KEY = 'syncUploads'; // { [id]: address }: uploads that were started, to go on with them
 
@@ -38,6 +38,7 @@ const STATE_NAME = 'LingoLens sync data.json';
 const SMALL_FILE_BYTES = 30 * 1024 * 1024; // smaller files are fetched at once, larger ones when the learner opens them
 const UNDO_MS = 60_000; // a removed book stays in Drive this long, as the library offers to bring it back
 const QUIET_MS = 30_000;
+const FRESH_MS = 4000; // a page that asks for news this soon after the last answer gets that answer, as when a book is opened from the library
 
 /* ---------- what is synced, and where each record is stored on this computer ---------- */
 
@@ -142,13 +143,14 @@ function applyRecords(apply) {
 
 async function readOwn() {
   const { [SYNC_KEY]: own } = await chrome.storage.local.get(SYNC_KEY);
-  return { seen: {}, ready: false, stateId: '', folderId: '', ...(own || {}) };
+  return { seen: {}, ready: false, unsent: false, stateId: '', folderId: '', sum: '', ...(own || {}) };
 }
 const saveOwn = (own) => chrome.storage.local.set({ [SYNC_KEY]: own });
 
 async function setStatus(change) {
   const { [STATUS_KEY]: status } = await chrome.storage.local.get(STATUS_KEY);
-  await chrome.storage.local.set({ [STATUS_KEY]: { syncedAt: 0, error: null, ...(status || {}), ...change } });
+  const next = { syncedAt: 0, error: null, fileError: null, ...(status || {}), ...change };
+  if (stableString(next) !== stableString(status)) await chrome.storage.local.set({ [STATUS_KEY]: next });
 }
 
 /** A short reason for the learner, or null for a failure that passes by itself (no connection, Google busy). */
@@ -209,10 +211,22 @@ async function syncRecords({ force = false } = {}) {
   const untouched = (name, value) => name.startsWith('set:') && stableString(value) === stableString(DEFAULT_SETTINGS[split(name)[1]]);
   const noted = noteChanges(own.seen, local, now, { first: !own.ready, untouched });
   own.seen = noted.seen;
+  own.unsent ||= noted.changed; // stays until Drive has it, also when this sync fails for lack of a connection
   await saveOwn(own); // kept before anything is sent, so a change keeps its time while there is no connection
 
   const { [STATUS_KEY]: status } = await chrome.storage.local.get(STATUS_KEY);
-  if (own.ready && !noted.changed && !force && !status?.error && now - (status?.syncedAt || 0) < QUIET_MS) return { cached: true, applied: [] };
+  const nothingToSend = own.ready && !own.unsent;
+  if (nothingToSend && !status?.error && now - (status?.syncedAt || 0) < (force ? FRESH_MS : QUIET_MS)) return { cached: true, applied: [] };
+
+  // Nothing to send: one small question tells whether another computer wrote since. Mostly none did, and the file is not fetched.
+  let sum = '';
+  if (nothingToSend && own.stateId) {
+    sum = await drive.fileChecksum(own.stateId).catch((err) => {
+      if (err?.status === 404) return ''; // deleted in Drive: readRemote looks for another one
+      throw err;
+    });
+    if (sum && sum === own.sum) return { synced: true, applied: [] };
+  }
 
   const file = await readRemote(own);
   if (file?.version > STATE_VERSION) throw Object.assign(new Error('Another computer uses a newer version of LingoLens. Please update LingoLens on this computer to sync again.'), { code: 'NEWER' });
@@ -220,9 +234,10 @@ async function syncRecords({ force = false } = {}) {
   if (joined.apply.length) await applyRecords(joined.apply);
   if (joined.send) {
     if (!own.stateId) own.stateId = await inFolder(own, (folderId) => drive.createJsonFile(STATE_NAME, 'state', folderId));
-    await drive.writeJsonFile(own.stateId, makeState(joined.items));
+    sum = await drive.writeJsonFile(own.stateId, makeState(joined.items));
   }
-  await saveOwn({ ...own, seen: joined.seen, ready: true });
+  // The file as this computer knows it. Without a fingerprint the next sync fetches it, which is always right.
+  await saveOwn({ ...own, seen: joined.seen, ready: true, unsent: false, sum });
   return { synced: true, applied: joined.apply.map((record) => record.name) };
 }
 
@@ -301,11 +316,16 @@ function fetchFile(id) {
  * Sends the files Drive does not have yet, fetches the small ones this computer does not have, and
  * tidies up after a book was removed. Returns true when the list of files in Drive changed.
  * A file that fails does not stop the others. The first failure is thrown at the end.
+ * It runs next to the syncing of the records and never holds it up, as a large book takes minutes.
  */
 async function syncFiles() {
   const own = await readOwn();
-  const before = JSON.stringify(await readFiles());
+  const folderBefore = own.folderId;
+  const known = await readFiles();
+  const before = JSON.stringify(known);
   const entries = await keptEntries();
+  const here = {};
+  for (const kind of Object.keys(FILE_TYPES)) here[kind] = new Set((await libraryFiles.ids(kind).catch(() => [])).map(String));
   const live = new Set(entries.map((entry) => `${entry.kind}:${entry.id}`));
   const removedLongAgo = (name) => own.seen[name]?.gone && Date.now() - own.seen[name].at > UNDO_MS;
   let failure = null;
@@ -318,10 +338,12 @@ async function syncFiles() {
   };
 
   for (const entry of entries) {
-    const about = (await readFiles())[entry.id];
-    const file = await libraryFiles.get(entry.kind, entry.id).catch(() => null);
-    if (!about && file) await attempt(() => sendFile(own, entry, file));
-    else if (about && !file && about.size <= SMALL_FILE_BYTES) await attempt(() => fetchFile(entry.id));
+    const about = known[entry.id];
+    const kept = here[entry.kind].has(entry.id);
+    if (!about && kept) {
+      const file = await libraryFiles.get(entry.kind, entry.id).catch(() => null);
+      if (file) await attempt(() => sendFile(own, entry, file));
+    } else if (about && !kept && about.size <= SMALL_FILE_BYTES) await attempt(() => fetchFile(entry.id));
   }
 
   // A book that was removed: its file leaves Drive, and this computer when another computer removed it.
@@ -333,12 +355,13 @@ async function syncFiles() {
     });
   }
   for (const kind of Object.keys(FILE_TYPES)) {
-    for (const id of await libraryFiles.ids(kind).catch(() => [])) {
+    for (const id of here[kind]) {
       if (!live.has(`${kind}:${id}`) && own.seen[`${kind}:${id}`]?.gone) await libraryFiles.remove(kind, id).catch(() => {});
     }
   }
 
-  await saveOwn({ ...(await readOwn()), folderId: own.folderId });
+  // Kept between two syncs of the records, so neither loses what the other noted.
+  if (own.folderId !== folderBefore) await inLine(async () => saveOwn({ ...(await readOwn()), folderId: own.folderId }));
   if (failure) throw failure;
   return JSON.stringify(await readFiles()) !== before;
 }
@@ -355,9 +378,8 @@ async function syncOnce(options) {
   try {
     const result = await syncRecords(options);
     if (result.cached) return result;
-    // A file that was sent is a new record, so the records are synced once more to tell the other computers.
-    if (await syncFiles()) await syncRecords({ force: true });
     await setStatus({ syncedAt: Date.now(), error: null });
+    if (options?.files !== false) syncFilesSoon();
     return result;
   } catch (err) {
     const error = describeSyncFailure(err);
@@ -366,19 +388,51 @@ async function syncOnce(options) {
   }
 }
 
-/* One sync at a time, so this computer never sends the same file twice. */
+/* One sync of the records at a time. */
 let running = Promise.resolve();
+function inLine(task) {
+  const run = running.then(task);
+  running = run.catch(() => {});
+  return run;
+}
+
+/* One round of the files at a time, so this computer never sends the same file twice. A round that was asked for meanwhile follows. */
+let filing = null;
+let fileAgain = false;
+function syncFilesSoon() {
+  if (filing) {
+    fileAgain = true;
+    return;
+  }
+  filing = (async () => {
+    do {
+      fileAgain = false;
+      try {
+        // A file that was sent is a new record, so the records are synced once more to tell the other computers.
+        // It starts no round of its own: a file that keeps failing must not keep both going.
+        if (await syncFiles()) await syncAccount({ force: true, files: false }).catch(() => {});
+        await setStatus({ fileError: null });
+      } catch (err) {
+        await setStatus({ fileError: describeSyncFailure(err) }).catch(() => {}); // tried again with the next sync
+      }
+    } while (fileAgain);
+  })().finally(() => {
+    filing = null;
+  });
+}
+
+/** Resolves once no file is being sent or fetched. */
+export const filesSettled = () => filing || Promise.resolve();
 
 /**
  * Sends what changed on this computer to the learner's Drive and stores what changed on the others.
  * Resolves with { applied }, the names of the records another computer changed, or { skipped } when
  * nobody is signed in or syncing is off. Rejects when Google cannot be reached: the changes then wait.
- * With force: true Drive is asked even when nothing changed here.
+ * With force: true Drive is asked even when nothing changed here. The files of books and PDFs follow by
+ * themselves afterwards (filesSettled).
  */
 export function syncAccount(options) {
-  const run = running.then(() => syncOnce(options));
-  running = run.catch(() => {});
-  return run;
+  return inLine(() => syncOnce(options));
 }
 
 /** Fetches a book or PDF another computer added, for the page that wants to open it. Returns false when it cannot be had. */

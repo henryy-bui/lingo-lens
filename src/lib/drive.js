@@ -56,12 +56,19 @@ export async function readJsonFile(fileId) {
   }
 }
 
+/** Writes a JSON file. Returns the fingerprint Drive keeps of what it holds now, or '' when Drive names none. */
 export async function writeJsonFile(fileId, data) {
-  await googleRequest(`${UPLOAD}/${encodeURIComponent(fileId)}?uploadType=media&fields=id`, {
+  const res = await googleRequest(`${UPLOAD}/${encodeURIComponent(fileId)}?uploadType=media&fields=id,md5Checksum`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
+  return (await res.json().catch(() => null))?.md5Checksum || '';
+}
+
+/** The fingerprint Drive keeps of what a file holds. A small question, which tells whether the file changed without fetching it. */
+export async function fileChecksum(fileId) {
+  return (await googleFetch(`${FILES}/${encodeURIComponent(fileId)}?fields=md5Checksum`))?.md5Checksum || '';
 }
 
 /** Moves a file to the bin of the learner's Drive, where Google keeps it for 30 days. A file that is gone already is fine. */

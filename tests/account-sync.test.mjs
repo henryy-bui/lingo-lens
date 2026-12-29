@@ -7,7 +7,7 @@ installChromeMock();
 const { claimDataFor } = await import('../src/lib/vocabulary.js');
 const { useLibraryFiles } = await import('../src/lib/library-files.js');
 const { PIECE_BYTES } = await import('../src/lib/drive.js');
-const { FILES_KEY, STATUS_KEY, fetchLibraryFile, syncAccount, touchesAccount } = await import('../src/lib/account-sync.js');
+const { FILES_KEY, STATUS_KEY, fetchLibraryFile, filesSettled, syncAccount, touchesAccount } = await import('../src/lib/account-sync.js');
 
 const realNow = Date.now;
 let clock = 0;
@@ -24,10 +24,15 @@ function computer(local = {}, { signedIn = true } = {}) {
     useLibraryFiles(files);
   };
   // A minute passes before each sync, as changes on two computers are never made in the same millisecond.
-  const sync = (options) => {
+  // The files of books follow a sync by themselves. A test waits for them, as the next line may be about another computer.
+  const sync = async (options) => {
     use();
     clock += 60_000;
-    return syncAccount({ force: true, ...options });
+    try {
+      return await syncAccount({ force: true, ...options });
+    } finally {
+      await filesSettled();
+    }
   };
   return { storage, files, use, sync };
 }
@@ -313,6 +318,45 @@ test('what was deleted in Drive is made again, and the library joins another acc
   assert.equal('accountSync' in desk.storage.local, false);
   assert.equal(FILES_KEY in desk.storage.local, false);
   assert.equal(desk.storage.local.epubBooks.length, 1, 'the books stay on this computer');
+});
+
+test('asking for news fetches the file of records only when another computer wrote it, and never waits for a book', async () => {
+  const desk = computer({ epubBooks: [book('b1')] });
+  const lap = computer();
+  await desk.sync();
+  await lap.sync();
+  await lap.sync(); // the first sync of a computer fetches the file without asking for its fingerprint, the next one learns it
+  const quiet = drive.calls.length;
+  await lap.sync();
+  await desk.sync();
+  assert.deepEqual(drive.calls.slice(quiet).map((call) => `${call.method} ${call.query}`), ['GET ?fields=md5Checksum', 'GET ?fields=md5Checksum'], 'one small question each');
+
+  await desk.sync();
+  desk.storage.local.epubBooks = [book('b1', { progress: 0.4 })];
+  await desk.sync();
+  const news = drive.calls.length;
+  await lap.sync();
+  assert.equal(lap.storage.local.epubBooks[0].progress, 0.4);
+  assert.deepEqual(drive.calls.slice(news).map((call) => `${call.method} ${call.query}`), ['GET ?fields=md5Checksum', 'GET ?alt=media']);
+
+  // A page asks again within a few seconds, as when a book is opened from the library: the answer is still good.
+  lap.use();
+  assert.equal((await syncAccount({ force: true })).cached, true);
+
+  // A large book is on its way to Drive. The place in another book reaches the other computer meanwhile.
+  desk.storage.local.epubBooks = [book('b1', { progress: 0.4 }), book('b2')];
+  await desk.files.put('book', 'b2', new File([new Uint8Array(PIECE_BYTES * 3)], 'big.epub', { type: 'application/epub+zip' }));
+  desk.use();
+  clock += 60_000;
+  await syncAccount({ force: true });
+  assert.equal(drive.marked('book').length, 0, 'the book is still being sent');
+  desk.storage.local.epubBooks = [book('b1', { progress: 0.9 }), book('b2')];
+  await syncAccount();
+  assert.equal(drive.state()['book:b1'].value.progress, 0.9);
+  assert.equal(drive.marked('book').length, 0);
+  await filesSettled();
+  assert.equal(drive.marked('book').length, 1);
+  assert.equal(drive.state()['file:b2'].value.size, PIECE_BYTES * 3);
 });
 
 test('only the stored things that are synced start a sync', () => {

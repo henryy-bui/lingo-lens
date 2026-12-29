@@ -151,9 +151,9 @@ export async function runAccountSync(options) {
   return result;
 }
 
-/* Some seconds after the last change, so one request carries the pages turned in that time. What the learner has to know is kept for the pages. */
+/* A few seconds after the last change, so one request carries the pages turned in that time. What the learner has to know is kept for the pages. */
 let accountTimer = 0;
-export function syncAccountSoon(delayMs = 8000, options) {
+export function syncAccountSoon(delayMs = 3000, options) {
   clearTimeout(accountTimer);
   accountTimer = setTimeout(() => runAccountSync(options).catch((err) => describeSyncFailure(err)?.code === 'SYNC' && logError('account sync', err)), delayMs);
 }

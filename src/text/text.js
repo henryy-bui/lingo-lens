@@ -480,6 +480,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 store.onChange(() => reading && !form.isOpen() && renderText());
 
+// Back on this tab after a while: what the other computers changed meanwhile is asked for, which costs one small request.
+document.addEventListener('visibilitychange', () => document.hidden || syncAccountNow(15000).then(renderSync));
 const showOrder = () => reading || renderShelf(); // the order of the shelf chosen on another computer
 Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), listRecent(), store.ready, pullPrefs([SORT_KEY], showOrder)]).then(([saved, kept, opened]) => {
   texts = Array.isArray(saved[STORE_KEY]) ? saved[STORE_KEY] : [];

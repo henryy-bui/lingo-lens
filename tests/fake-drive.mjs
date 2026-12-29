@@ -3,6 +3,8 @@
  * files, JSON files, uploads in pieces and downloads in pieces. Use it with installChromeMock of
  * fake-google.mjs, which signs the learner in.
  */
+import { createHash } from 'node:crypto';
+
 export function createFakeDrive() {
   const files = new Map(); // id -> { id, name, mark, parents, mimeType, bytes, trashed, created }
   const uploads = new Map(); // upload id -> { about, type, total, bytes }
@@ -11,6 +13,7 @@ export function createFakeDrive() {
   let offline = false;
 
   const json = (status, data, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+  const md5 = (bytes) => createHash('md5').update(bytes).digest('hex');
   const missing = () => json(404, { error: { message: 'File not found' } });
   const bytesOf = async (body) => new Uint8Array(body == null ? 0 : await new Response(body).arrayBuffer());
   const join = (a, b) => {
@@ -47,6 +50,7 @@ export function createFakeDrive() {
     if (!upload && id && method === 'GET') {
       const file = files.get(id);
       if (!file || file.trashed) return missing();
+      if (url.searchParams.get('alt') !== 'media') return json(200, { id, md5Checksum: md5(file.bytes) });
       const range = /bytes=(\d+)-(\d+)/.exec(headers.get('Range') || '');
       return new Response(range ? file.bytes.slice(Number(range[1]), Number(range[2]) + 1) : file.bytes, { status: range ? 206 : 200 });
     }
@@ -60,7 +64,7 @@ export function createFakeDrive() {
       const file = files.get(id);
       if (!file || file.trashed) return missing();
       file.bytes = await bytesOf(options.body);
-      return json(200, { id });
+      return json(200, { id, md5Checksum: md5(file.bytes) });
     }
     if (upload && method === 'POST' && url.searchParams.get('uploadType') === 'resumable') {
       const about = JSON.parse(options.body);
