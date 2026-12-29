@@ -51,7 +51,10 @@ function toast(message, kind = '', undo = null) {
   el.className = `toast${kind === 'error' || kind === 'problem' ? ' problem' : ''}`;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.hidden = true), undo ? 10000 : 5000);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+    el.replaceChildren(); // Undo held the file of the removed book: letting go of it lets Chrome free the space on the disk
+  }, undo ? 10000 : 5000);
 }
 
 /** Says what was removed and offers to bring it back. restore puts it back where it is kept. */
