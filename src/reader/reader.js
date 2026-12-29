@@ -9,87 +9,116 @@
  * the PDF. Ctrl+F searches the whole PDF. Pages can be shown light, sepia or dark, and focus mode
  * hides everything but the page.
  */
-if (window.top !== window) throw new Error('LingoLens Reader does not run inside a frame.');
+if (window.top !== window)
+  throw new Error("LingoLens Reader does not run inside a frame.");
 
-import '../ui/report-errors.js';
-import '../shared/common.js';
-import '../shared/cefr-data.js';
-import '../shared/levels.js';
-import * as pdfjsLib from '../../vendor/pdfjs/build/pdf.min.mjs';
-import { h, icon, ICONS, send } from '../ui/dom.js';
-import { createVocabStore } from '../ui/vocab-store.js';
-import { createSaveForm } from '../ui/save-form.js';
-import { textWithOffsets } from '../ui/dom-text.js';
-import { MAX_PDFS, pageTextFromItems } from '../shared/pdf-text.js';
-import { CONTEXT_CHARS, capPassage, cleanPdfText, contextOf, extractSentence, isPassage, tidyTerm } from '../shared/text-tools.js';
-import { addRecent, keepPage, keepPdfCover, listRecent, loadLocalFile, pageToOpen, pdfCover, takeHandedOver, updateRecentPage } from './recent.js';
-import { fetchLibraryFile, syncAccountNow } from '../ui/account-sync.js';
-import { keepPref, pullPrefs } from '../ui/view-prefs.js';
-import { createThumbnails } from './thumbnails.js';
-import { markOpened } from '../ui/opened-here.js';
-import { renderOutline } from './outline.js';
-import { createDocWords } from './doc-words.js';
-import { createHighlights } from './highlights.js';
+import "../ui/report-errors.js";
+import "../shared/common.js";
+import "../shared/cefr-data.js";
+import "../shared/levels.js";
+import * as pdfjsLib from "../../vendor/pdfjs/build/pdf.min.mjs";
+import { h, icon, ICONS, send } from "../ui/dom.js";
+import { createVocabStore } from "../ui/vocab-store.js";
+import { createSaveForm } from "../ui/save-form.js";
+import { textWithOffsets } from "../ui/dom-text.js";
+import { MAX_PDFS, pageTextFromItems } from "../shared/pdf-text.js";
+import {
+  CONTEXT_CHARS,
+  capPassage,
+  cleanPdfText,
+  contextOf,
+  extractSentence,
+  isPassage,
+  tidyTerm,
+} from "../shared/text-tools.js";
+import {
+  addRecent,
+  keepPage,
+  keepPdfCover,
+  listRecent,
+  loadLocalFile,
+  pageToOpen,
+  pdfCover,
+  takeHandedOver,
+  updateRecentPage,
+} from "./recent.js";
+import { fetchLibraryFile, syncAccountNow } from "../ui/account-sync.js";
+import { keepPref, pullPrefs } from "../ui/view-prefs.js";
+import { createThumbnails } from "./thumbnails.js";
+import { markOpened } from "../ui/opened-here.js";
+import { renderOutline } from "./outline.js";
+import { createDocWords } from "./doc-words.js";
+import { createHighlights } from "./highlights.js";
 
 // pdf_viewer.mjs reads globalThis.pdfjsLib when it loads, so it must be imported afterwards.
 globalThis.pdfjsLib = pdfjsLib;
-const { EventBus, FindState, PDFFindController, PDFLinkService, PDFViewer, LinkTarget } = await import('../../vendor/pdfjs/web/pdf_viewer.mjs');
+const {
+  EventBus,
+  FindState,
+  PDFFindController,
+  PDFLinkService,
+  PDFViewer,
+  LinkTarget,
+} = await import("../../vendor/pdfjs/web/pdf_viewer.mjs");
 // The choices made on another computer are brought in before any of them is read. A change of colours is shown at once.
-await pullPrefs(['theme', 'zoom', 'tab', 'sidebar'].map((name) => `lingolens-reader-${name}`), (key) => key.endsWith('-theme') && applyTheme(savedTheme()));
+await pullPrefs(
+  ["theme", "zoom", "tab", "sidebar"].map((name) => `lingolens-reader-${name}`),
+  (key) => key.endsWith("-theme") && applyTheme(savedTheme()),
+);
 
 const assetUrl = (path) => chrome.runtime.getURL(`vendor/pdfjs/${path}`);
-pdfjsLib.GlobalWorkerOptions.workerSrc = assetUrl('build/pdf.worker.min.mjs');
+pdfjsLib.GlobalWorkerOptions.workerSrc = assetUrl("build/pdf.worker.min.mjs");
 
 const $ = (id) => document.getElementById(id);
 const els = {
   root: document.documentElement,
-  toolbar: $('toolbar'),
-  container: $('viewerContainer'),
-  viewer: $('viewer'),
-  screen: $('screen'),
-  title: $('doc-title'),
-  pageControls: $('page-controls'),
-  zoomControls: $('zoom-controls'),
-  centerDivider: $('center-divider'),
-  pageInput: $('page-input'),
-  pageCount: $('page-count'),
-  prev: $('prev-page'),
-  next: $('next-page'),
-  zoomIn: $('zoom-in'),
-  zoomOut: $('zoom-out'),
-  zoomSelect: $('zoom-select'),
-  sidebarToggle: $('sidebar-toggle'),
-  sidebar: $('sidebar'),
-  findToggle: $('find-toggle'),
-  findbar: $('findbar'),
-  findInput: $('find-input'),
-  findCount: $('find-count'),
-  findPrev: $('find-prev'),
-  findNext: $('find-next'),
-  findCase: $('find-case'),
-  findWhole: $('find-whole'),
-  findClose: $('find-close'),
-  wordsToggle: $('words-toggle'),
-  wordsBadge: $('words-badge'),
-  displayToggle: $('display-toggle'),
-  displayMenu: $('display-menu'),
-  focusToggle: $('focus-toggle'),
-  openOriginal: $('open-original'),
-  fileInput: $('file-input'),
-  progress: $('progress'),
-  bubble: $('bubble'),
-  tip: $('tip'),
-  formLayer: $('form-layer'),
-  toast: $('toast'),
+  toolbar: $("toolbar"),
+  container: $("viewerContainer"),
+  viewer: $("viewer"),
+  screen: $("screen"),
+  title: $("doc-title"),
+  pageControls: $("page-controls"),
+  zoomControls: $("zoom-controls"),
+  centerDivider: $("center-divider"),
+  pageInput: $("page-input"),
+  pageCount: $("page-count"),
+  prev: $("prev-page"),
+  next: $("next-page"),
+  zoomIn: $("zoom-in"),
+  zoomOut: $("zoom-out"),
+  zoomSelect: $("zoom-select"),
+  sidebarToggle: $("sidebar-toggle"),
+  sidebar: $("sidebar"),
+  findToggle: $("find-toggle"),
+  findbar: $("findbar"),
+  findInput: $("find-input"),
+  findCount: $("find-count"),
+  findPrev: $("find-prev"),
+  findNext: $("find-next"),
+  findCase: $("find-case"),
+  findWhole: $("find-whole"),
+  findClose: $("find-close"),
+  wordsToggle: $("words-toggle"),
+  wordsBadge: $("words-badge"),
+  displayToggle: $("display-toggle"),
+  displayMenu: $("display-menu"),
+  focusToggle: $("focus-toggle"),
+  openOriginal: $("open-original"),
+  fileInput: $("file-input"),
+  progress: $("progress"),
+  bubble: $("bubble"),
+  tip: $("tip"),
+  formLayer: $("form-layer"),
+  toast: $("toast"),
 };
 
 const READER_ICONS = {
-  sidebar: 'M4 5h16v14H4zM9.5 5v14',
-  search: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M20 20l-4.8-4.8',
-  up: 'M6 15l6-6 6 6',
-  down: 'M6 9l6 6 6-6',
-  words: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
-  display: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18M12 8h6M12 12h8M12 16h6',
+  sidebar: "M4 5h16v14H4zM9.5 5v14",
+  search: "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M20 20l-4.8-4.8",
+  up: "M6 15l6-6 6 6",
+  down: "M6 9l6 6 6-6",
+  words: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11",
+  display: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18M12 8h6M12 12h8M12 16h6",
 };
 
 els.prev.append(icon(ICONS.prev));
@@ -104,7 +133,14 @@ els.findClose.append(icon(ICONS.close));
 els.wordsToggle.prepend(icon(READER_ICONS.words));
 els.displayToggle.append(icon(READER_ICONS.display));
 
-const doc = { url: null, name: '', key: '', kind: 'url', pdf: null, task: null };
+const doc = {
+  url: null,
+  name: "",
+  key: "",
+  kind: "url",
+  pdf: null,
+  task: null,
+};
 const COVER_WIDTH = 320; // twice the width in the library, for sharp screens
 const COVER_HEIGHT = 480;
 let pending = null;
@@ -112,7 +148,7 @@ let toastTimer = null;
 
 /* ---------- small helpers ---------- */
 
-function readPref(name, fallback = '') {
+function readPref(name, fallback = "") {
   try {
     return localStorage.getItem(`lingolens-reader-${name}`) ?? fallback;
   } catch {
@@ -121,16 +157,19 @@ function readPref(name, fallback = '') {
 }
 
 /* Kept in this browser, and for the learner's other computers (src/ui/view-prefs.js). */
-const writePref = (name, value) => void keepPref(`lingolens-reader-${name}`, value);
+const writePref = (name, value) =>
+  void keepPref(`lingolens-reader-${name}`, value);
 
 function isTyping(target) {
-  return !!target?.closest?.('input, textarea, select, [contenteditable="true"], .sf-card');
+  return !!target?.closest?.(
+    'input, textarea, select, [contenteditable="true"], .sf-card',
+  );
 }
 
 /* ---------- vocabulary and save form ---------- */
 
 const store = createVocabStore();
-send('REFRESH_VOCAB', { maxAgeMs: 5 * 60 * 1000 }).catch(() => {});
+send("REFRESH_VOCAB", { maxAgeMs: 5 * 60 * 1000 }).catch(() => {});
 
 const form = createSaveForm({
   store,
@@ -143,7 +182,10 @@ els.formLayer.append(form.el);
 /* ---------- PDF.js viewer ---------- */
 
 const eventBus = new EventBus();
-const linkService = new PDFLinkService({ eventBus, externalLinkTarget: LinkTarget.BLANK });
+const linkService = new PDFLinkService({
+  eventBus,
+  externalLinkTarget: LinkTarget.BLANK,
+});
 const findController = new PDFFindController({ eventBus, linkService });
 const viewer = new PDFViewer({
   container: els.container,
@@ -153,32 +195,34 @@ const viewer = new PDFViewer({
   findController,
   textLayerMode: 1,
   // The icons of notes and attachments in a PDF are drawn from this folder.
-  imageResourcesPath: assetUrl('web/images/'),
+  imageResourcesPath: assetUrl("web/images/"),
   // Draws only the visible part of a page in full detail when zoomed in far, which keeps memory low.
   enableDetailCanvas: true,
 });
 linkService.setViewer(viewer);
 
-eventBus.on('pagesinit', () => {
-  viewer.currentScaleValue = readPref('zoom', 'auto');
+eventBus.on("pagesinit", () => {
+  viewer.currentScaleValue = readPref("zoom", "auto");
   const saved = readSavedPage();
   if (saved > 1 && saved <= viewer.pagesCount) viewer.currentPageNumber = saved;
   updatePageUi();
 });
-eventBus.on('pagechanging', ({ pageNumber }) => {
+eventBus.on("pagechanging", ({ pageNumber }) => {
   updatePageUi();
   savePage(pageNumber);
-  thumbnails.setCurrent(pageNumber, { reveal: activeTab === 'pages' && sidebarOpen() });
+  thumbnails.setCurrent(pageNumber, {
+    reveal: activeTab === "pages" && sidebarOpen(),
+  });
 });
-eventBus.on('scalechanging', ({ scale, presetValue }) => {
+eventBus.on("scalechanging", ({ scale, presetValue }) => {
   syncZoomSelect(scale, presetValue);
   hideBubble();
   hideTip();
 });
-eventBus.on('textlayerrendered', ({ pageNumber }) => highlightPage(pageNumber));
+eventBus.on("textlayerrendered", ({ pageNumber }) => highlightPage(pageNumber));
 // Search results are drawn by splitting the text layer's spans, which ends the ranges of saved
 // words on that page. Find the words again once PDF.js has finished.
-eventBus.on('updatetextlayermatches', ({ pageIndex }) => {
+eventBus.on("updatetextlayermatches", ({ pageIndex }) => {
   setTimeout(() => {
     if (pageIndex >= 0) highlightPage(pageIndex + 1);
     else for (const page of renderedPages()) highlightPage(page);
@@ -197,19 +241,27 @@ function updatePageUi() {
 function syncZoomSelect(scale, presetValue) {
   const custom = els.zoomSelect.querySelector('option[value="custom"]');
   const options = [...els.zoomSelect.options];
-  const match = (presetValue && options.find((o) => o.value === presetValue)) || options.find((o) => o.value !== 'custom' && Math.abs(Number(o.value) - scale) < 0.001);
+  const match =
+    (presetValue && options.find((o) => o.value === presetValue)) ||
+    options.find(
+      (o) => o.value !== "custom" && Math.abs(Number(o.value) - scale) < 0.001,
+    );
   if (match) {
     els.zoomSelect.value = match.value;
   } else {
     custom.textContent = `${Math.round(scale * 100)}%`;
-    els.zoomSelect.value = 'custom';
+    els.zoomSelect.value = "custom";
   }
 }
 
 /** Remembers the zoom ("Page width", or a size such as 125%) for the next PDF. */
 function rememberZoom() {
   const value = viewer.currentScaleValue;
-  if (['auto', 'page-fit', 'page-width'].includes(value) || !Number.isNaN(Number(value))) writePref('zoom', String(value));
+  if (
+    ["auto", "page-fit", "page-width"].includes(value) ||
+    !Number.isNaN(Number(value))
+  )
+    writePref("zoom", String(value));
 }
 
 function zoomBy(steps) {
@@ -217,28 +269,32 @@ function zoomBy(steps) {
   rememberZoom();
 }
 
-els.prev.addEventListener('click', () => viewer.previousPage());
-els.next.addEventListener('click', () => viewer.nextPage());
-els.zoomIn.addEventListener('click', () => zoomBy(1));
-els.zoomOut.addEventListener('click', () => zoomBy(-1));
-els.zoomSelect.addEventListener('change', () => {
-  if (els.zoomSelect.value === 'custom') return;
+els.prev.addEventListener("click", () => viewer.previousPage());
+els.next.addEventListener("click", () => viewer.nextPage());
+els.zoomIn.addEventListener("click", () => zoomBy(1));
+els.zoomOut.addEventListener("click", () => zoomBy(-1));
+els.zoomSelect.addEventListener("change", () => {
+  if (els.zoomSelect.value === "custom") return;
   viewer.currentScaleValue = els.zoomSelect.value;
   rememberZoom();
 });
-els.pageInput.addEventListener('change', () => {
-  const page = Math.min(Math.max(1, Number.parseInt(els.pageInput.value, 10) || 1), viewer.pagesCount || 1);
+els.pageInput.addEventListener("change", () => {
+  const page = Math.min(
+    Math.max(1, Number.parseInt(els.pageInput.value, 10) || 1),
+    viewer.pagesCount || 1,
+  );
   viewer.currentPageNumber = page;
   updatePageUi();
   els.container.focus({ preventScroll: true });
 });
-els.pageInput.addEventListener('focus', () => els.pageInput.select());
+els.pageInput.addEventListener("focus", () => els.pageInput.select());
 
 /** A preset zoom ("Automatic", "Page width") is worked out again when the space for the pages changes. */
 function refit() {
   if (!doc.pdf) return;
   const value = viewer.currentScaleValue;
-  if (['auto', 'page-fit', 'page-width'].includes(value)) viewer.currentScaleValue = value;
+  if (["auto", "page-fit", "page-width"].includes(value))
+    viewer.currentScaleValue = value;
 }
 let refitTimer = 0;
 new ResizeObserver(() => {
@@ -248,16 +304,16 @@ new ResizeObserver(() => {
 
 /* ---------- sidebar: pages, contents and words ---------- */
 
-let activeTab = readPref('tab', 'pages');
+let activeTab = readPref("tab", "pages");
 
-const thumbnails = createThumbnails($('panel-pages'), {
+const thumbnails = createThumbnails($("panel-pages"), {
   onSelect: (pageNumber) => {
     viewer.currentPageNumber = pageNumber;
     closeSidebarOnNarrowScreens();
   },
 });
 
-const docWords = createDocWords($('panel-words'), {
+const docWords = createDocWords($("panel-words"), {
   store,
   onJump: (key, pageNumber) => {
     closeSidebarOnNarrowScreens();
@@ -271,8 +327,10 @@ const docWords = createDocWords($('panel-words'), {
   sourceFor: (pageNumber) => sourceFor(pageNumber),
   onCount: (count) => {
     els.wordsBadge.hidden = !count;
-    els.wordsBadge.textContent = count > 99 ? '99+' : String(count);
-    els.wordsToggle.title = count ? `Your words in this PDF (${count} still learning)` : 'Your words in this PDF';
+    els.wordsBadge.textContent = count > 99 ? "99+" : String(count);
+    els.wordsToggle.title = count
+      ? `Your words in this PDF (${count} still learning)`
+      : "Your words in this PDF";
   },
 });
 
@@ -282,55 +340,61 @@ function sidebarOpen() {
 
 function setSidebar(open, tab = activeTab) {
   els.sidebar.hidden = !open;
-  els.root.classList.toggle('sidebar-open', open);
-  els.sidebarToggle.setAttribute('aria-expanded', String(open));
-  els.wordsToggle.classList.toggle('active', open && tab === 'words');
+  els.root.classList.toggle("sidebar-open", open);
+  els.sidebarToggle.setAttribute("aria-expanded", String(open));
+  els.wordsToggle.classList.toggle("active", open && tab === "words");
   if (open) selectTab(tab);
-  writePref('sidebar', open ? '1' : '');
+  writePref("sidebar", open ? "1" : "");
 }
 
 function selectTab(tab) {
   const button = els.sidebar.querySelector(`.tab[data-tab="${tab}"]`);
-  if (!button || button.hidden) tab = 'pages';
+  if (!button || button.hidden) tab = "pages";
   activeTab = tab;
-  writePref('tab', tab);
-  for (const t of els.sidebar.querySelectorAll('.tab')) t.setAttribute('aria-selected', String(t.dataset.tab === tab));
-  for (const panel of els.sidebar.querySelectorAll('.panel')) panel.hidden = panel.dataset.panel !== tab;
-  els.wordsToggle.classList.toggle('active', sidebarOpen() && tab === 'words');
-  if (tab === 'pages') thumbnails.setCurrent(viewer.currentPageNumber || 1, { reveal: true });
+  writePref("tab", tab);
+  for (const t of els.sidebar.querySelectorAll(".tab"))
+    t.setAttribute("aria-selected", String(t.dataset.tab === tab));
+  for (const panel of els.sidebar.querySelectorAll(".panel"))
+    panel.hidden = panel.dataset.panel !== tab;
+  els.wordsToggle.classList.toggle("active", sidebarOpen() && tab === "words");
+  if (tab === "pages")
+    thumbnails.setCurrent(viewer.currentPageNumber || 1, { reveal: true });
 }
 
 function closeSidebarOnNarrowScreens() {
   if (innerWidth <= 900) setSidebar(false);
 }
 
-els.sidebarToggle.addEventListener('click', () => setSidebar(!sidebarOpen()));
-els.wordsToggle.addEventListener('click', () => setSidebar(!(sidebarOpen() && activeTab === 'words'), 'words'));
-for (const tab of els.sidebar.querySelectorAll('.tab')) tab.addEventListener('click', () => selectTab(tab.dataset.tab));
+els.sidebarToggle.addEventListener("click", () => setSidebar(!sidebarOpen()));
+els.wordsToggle.addEventListener("click", () =>
+  setSidebar(!(sidebarOpen() && activeTab === "words"), "words"),
+);
+for (const tab of els.sidebar.querySelectorAll(".tab"))
+  tab.addEventListener("click", () => selectTab(tab.dataset.tab));
 
 /* ---------- find in the PDF ---------- */
 
 function openFind() {
   if (!doc.pdf) return;
   els.findbar.hidden = false;
-  els.findToggle.classList.add('active');
-  const selected = cleanPdfText(window.getSelection()?.toString() || '');
+  els.findToggle.classList.add("active");
+  const selected = cleanPdfText(window.getSelection()?.toString() || "");
   if (selected && selected.length < 80) els.findInput.value = selected;
   els.findInput.focus();
   els.findInput.select();
-  if (els.findInput.value) dispatchFind('');
+  if (els.findInput.value) dispatchFind("");
 }
 
 function closeFind() {
   if (els.findbar.hidden) return;
   els.findbar.hidden = true;
-  els.findToggle.classList.remove('active');
-  eventBus.dispatch('findbarclose', { source: window });
+  els.findToggle.classList.remove("active");
+  eventBus.dispatch("findbarclose", { source: window });
   els.container.focus({ preventScroll: true });
 }
 
 function dispatchFind(type, findPrevious = false) {
-  eventBus.dispatch('find', {
+  eventBus.dispatch("find", {
     source: window,
     type,
     query: els.findInput.value,
@@ -344,125 +408,167 @@ function dispatchFind(type, findPrevious = false) {
 
 function showFindCount({ current = 0, total = 0 } = {}, state = null) {
   const query = els.findInput.value.trim();
-  els.findCount.classList.toggle('none', !!query && state === FindState.NOT_FOUND);
-  if (!query) els.findCount.textContent = '';
-  else if (state === FindState.PENDING) els.findCount.textContent = 'Searching';
-  else if (state === FindState.NOT_FOUND || !total) els.findCount.textContent = 'No matches';
-  else els.findCount.textContent = `${current || 1} of ${total}${total >= 1000 ? '+' : ''}`;
+  els.findCount.classList.toggle(
+    "none",
+    !!query && state === FindState.NOT_FOUND,
+  );
+  if (!query) els.findCount.textContent = "";
+  else if (state === FindState.PENDING) els.findCount.textContent = "Searching";
+  else if (state === FindState.NOT_FOUND || !total)
+    els.findCount.textContent = "No matches";
+  else
+    els.findCount.textContent = `${current || 1} of ${total}${total >= 1000 ? "+" : ""}`;
 }
 
-eventBus.on('updatefindmatchescount', ({ matchesCount }) => showFindCount(matchesCount));
-eventBus.on('updatefindcontrolstate', ({ state, matchesCount }) => showFindCount(matchesCount, state));
+eventBus.on("updatefindmatchescount", ({ matchesCount }) =>
+  showFindCount(matchesCount),
+);
+eventBus.on("updatefindcontrolstate", ({ state, matchesCount }) =>
+  showFindCount(matchesCount, state),
+);
 
-els.findToggle.addEventListener('click', () => (els.findbar.hidden ? openFind() : closeFind()));
-els.findClose.addEventListener('click', closeFind);
-els.findInput.addEventListener('input', () => dispatchFind(''));
-els.findInput.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') {
+els.findToggle.addEventListener("click", () =>
+  els.findbar.hidden ? openFind() : closeFind(),
+);
+els.findClose.addEventListener("click", closeFind);
+els.findInput.addEventListener("input", () => dispatchFind(""));
+els.findInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
     event.preventDefault();
-    dispatchFind('again', event.shiftKey);
-  } else if (event.key === 'Escape') {
+    dispatchFind("again", event.shiftKey);
+  } else if (event.key === "Escape") {
     event.preventDefault();
     closeFind();
   }
 });
-els.findPrev.addEventListener('click', () => dispatchFind('again', true));
-els.findNext.addEventListener('click', () => dispatchFind('again', false));
-els.findCase.addEventListener('change', () => dispatchFind('casesensitivitychange'));
-els.findWhole.addEventListener('change', () => dispatchFind('entirewordchange'));
+els.findPrev.addEventListener("click", () => dispatchFind("again", true));
+els.findNext.addEventListener("click", () => dispatchFind("again", false));
+els.findCase.addEventListener("change", () =>
+  dispatchFind("casesensitivitychange"),
+);
+els.findWhole.addEventListener("change", () =>
+  dispatchFind("entirewordchange"),
+);
 
 /* ---------- page colours and focus mode ---------- */
 
 function applyTheme(theme) {
-  if (theme === 'light') delete els.root.dataset.theme;
+  if (theme === "light") delete els.root.dataset.theme;
   else els.root.dataset.theme = theme;
-  els.root.dataset.lvTheme = theme === 'dark' ? 'dark' : 'light'; // the save form follows the page colours
-  for (const swatch of els.displayMenu.querySelectorAll('[data-theme-choice]')) swatch.setAttribute('aria-checked', String(swatch.dataset.themeChoice === theme));
-  writePref('theme', theme);
+  els.root.dataset.lvTheme = theme === "dark" ? "dark" : "light"; // the save form follows the page colours
+  for (const swatch of els.displayMenu.querySelectorAll("[data-theme-choice]"))
+    swatch.setAttribute(
+      "aria-checked",
+      String(swatch.dataset.themeChoice === theme),
+    );
+  writePref("theme", theme);
 }
 function savedTheme() {
-  const theme = readPref('theme');
-  return theme === 'sepia' || theme === 'dark' ? theme : 'light';
+  const theme = readPref("theme");
+  return theme === "sepia" || theme === "dark" ? theme : "light";
 }
 applyTheme(savedTheme()); // theme.js could only know the choice of this browser, not one made on another computer
 
 function setDisplayMenu(open) {
   els.displayMenu.hidden = !open;
-  els.displayToggle.setAttribute('aria-expanded', String(open));
+  els.displayToggle.setAttribute("aria-expanded", String(open));
 }
 
-els.displayToggle.addEventListener('click', () => setDisplayMenu(els.displayMenu.hidden));
-for (const swatch of els.displayMenu.querySelectorAll('[data-theme-choice]')) swatch.addEventListener('click', () => applyTheme(swatch.dataset.themeChoice));
-document.addEventListener('mousedown', (event) => {
-  if (!els.displayMenu.hidden && !event.target.closest?.('.menu-wrap')) setDisplayMenu(false);
+els.displayToggle.addEventListener("click", () =>
+  setDisplayMenu(els.displayMenu.hidden),
+);
+for (const swatch of els.displayMenu.querySelectorAll("[data-theme-choice]"))
+  swatch.addEventListener("click", () =>
+    applyTheme(swatch.dataset.themeChoice),
+  );
+document.addEventListener("mousedown", (event) => {
+  if (!els.displayMenu.hidden && !event.target.closest?.(".menu-wrap"))
+    setDisplayMenu(false);
 });
 
 async function toggleFocus() {
   setDisplayMenu(false);
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
-    else await els.root.requestFullscreen({ navigationUI: 'hide' });
+    else await els.root.requestFullscreen({ navigationUI: "hide" });
   } catch {
     // Full screen was refused: still hide the toolbar and sidebar.
-    els.root.classList.toggle('focus-mode');
+    els.root.classList.toggle("focus-mode");
   }
 }
 
-document.addEventListener('fullscreenchange', () => {
-  els.root.classList.toggle('focus-mode', !!document.fullscreenElement);
-  els.root.classList.remove('peek');
-  els.focusToggle.firstChild.textContent = document.fullscreenElement ? 'Leave focus mode ' : 'Focus mode ';
+document.addEventListener("fullscreenchange", () => {
+  els.root.classList.toggle("focus-mode", !!document.fullscreenElement);
+  els.root.classList.remove("peek");
+  els.focusToggle.firstChild.textContent = document.fullscreenElement
+    ? "Leave focus mode "
+    : "Focus mode ";
 });
-els.focusToggle.addEventListener('click', toggleFocus);
+els.focusToggle.addEventListener("click", toggleFocus);
 
 // In focus mode, the toolbar slides in when the mouse reaches the top of the screen.
-document.addEventListener('mousemove', (event) => {
-  if (!els.root.classList.contains('focus-mode')) return;
-  const peek = event.clientY < 12 || (els.root.classList.contains('peek') && event.target.closest?.('.toolbar, .menu, .findbar'));
-  els.root.classList.toggle('peek', !!peek);
+document.addEventListener("mousemove", (event) => {
+  if (!els.root.classList.contains("focus-mode")) return;
+  const peek =
+    event.clientY < 12 ||
+    (els.root.classList.contains("peek") &&
+      event.target.closest?.(".toolbar, .menu, .findbar"));
+  els.root.classList.toggle("peek", !!peek);
 });
 
 /* ---------- keyboard and mouse ---------- */
 
-document.addEventListener('keydown', (event) => {
+document.addEventListener("keydown", (event) => {
   const mod = event.ctrlKey || event.metaKey;
-  if (mod && !event.altKey && (event.key === 'f' || event.key === 'F') && doc.pdf) {
+  if (
+    mod &&
+    !event.altKey &&
+    (event.key === "f" || event.key === "F") &&
+    doc.pdf
+  ) {
     event.preventDefault();
     openFind();
     return;
   }
-  if (mod && doc.pdf && ['=', '+', '-', '_', '0'].includes(event.key)) {
+  if (mod && doc.pdf && ["=", "+", "-", "_", "0"].includes(event.key)) {
     // Zoom the pages, not the whole reader, so the text stays sharp and the toolbar stays the same size.
     event.preventDefault();
-    if (event.key === '0') {
-      viewer.currentScaleValue = 'auto';
+    if (event.key === "0") {
+      viewer.currentScaleValue = "auto";
       rememberZoom();
-    } else zoomBy(event.key === '-' || event.key === '_' ? -1 : 1);
+    } else zoomBy(event.key === "-" || event.key === "_" ? -1 : 1);
     return;
   }
-  if (event.key === 'Escape') {
+  if (event.key === "Escape") {
     if (!els.displayMenu.hidden) return setDisplayMenu(false);
     if (!els.findbar.hidden && !isTyping(event.target)) return closeFind();
     hideBubble();
     return;
   }
   if (isTyping(event.target) || !doc.pdf || mod || event.altKey) return;
-  if (event.key === 'ArrowLeft') viewer.previousPage();
-  else if (event.key === 'ArrowRight') viewer.nextPage();
-  else if (event.key === 'f' || event.key === 'F') toggleFocus();
+  if (event.key === "ArrowLeft") viewer.previousPage();
+  else if (event.key === "ArrowRight") viewer.nextPage();
+  else if (event.key === "f" || event.key === "F") toggleFocus();
 });
 
 // Ctrl and the mouse wheel (or a pinch on a touchpad) zooms around the mouse pointer.
 els.container.addEventListener(
-  'wheel',
+  "wheel",
   (event) => {
     if (!(event.ctrlKey || event.metaKey) || !doc.pdf) return;
     event.preventDefault();
-    const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 30 : event.deltaY;
-    viewer.updateScale({ scaleFactor: Math.exp(-delta / 250), origin: [event.clientX, event.clientY], drawingDelay: 250 });
+    const delta =
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? event.deltaY * 30
+        : event.deltaY;
+    viewer.updateScale({
+      scaleFactor: Math.exp(-delta / 250),
+      origin: [event.clientX, event.clientY],
+      drawingDelay: 250,
+    });
     rememberZoom();
   },
-  { passive: false }
+  { passive: false },
 );
 
 /* ---------- remembering where the learner was ---------- */
@@ -475,13 +581,16 @@ function savePage(page) {
   keepPage(doc.key, page);
   const id = doc.key;
   clearTimeout(recentPageTimer);
-  recentPageTimer = setTimeout(() => updateRecentPage(id, page).catch(() => {}), 1000);
+  recentPageTimer = setTimeout(
+    () => updateRecentPage(id, page).catch(() => {}),
+    1000,
+  );
 }
 
 /* ---------- screens and messages ---------- */
 
 function showScreen(...children) {
-  els.screen.replaceChildren(h('div', { class: 'screen-card' }, ...children));
+  els.screen.replaceChildren(h("div", { class: "screen-card" }, ...children));
   els.screen.hidden = false;
   return els.screen.firstChild;
 }
@@ -490,7 +599,7 @@ function hideScreen() {
   els.screen.hidden = true;
 }
 
-function toast(message, kind = 'ok') {
+function toast(message, kind = "ok") {
   els.toast.textContent = message;
   els.toast.className = `toast ${kind}`;
   els.toast.hidden = false;
@@ -500,76 +609,186 @@ function toast(message, kind = 'ok') {
 
 function setProgress(ratio) {
   els.progress.hidden = ratio == null;
-  if (ratio != null) els.progress.firstElementChild.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
+  if (ratio != null)
+    els.progress.firstElementChild.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
 }
 
 /** The list of PDFs is part of the library, next to the books and the texts. */
-const openLibrary = () => location.replace('../text/text.html');
+const openLibrary = () => location.replace("../text/text.html");
 
 function showMissing() {
   showScreen(
-    h('h1', null, 'Please choose this PDF again'),
-    h('p', null, 'LingoLens no longer keeps a copy of this PDF. Choose the file on this computer and it opens at the page where you stopped.'),
-    h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', type: 'button', onclick: () => els.fileInput.click() }, 'Choose the file'))
+    h("h1", null, "Please choose this PDF again"),
+    h(
+      "p",
+      null,
+      "LingoLens no longer keeps a copy of this PDF. Choose the file on this computer and it opens at the page where you stopped.",
+    ),
+    h(
+      "div",
+      { class: "btn-row" },
+      h(
+        "button",
+        {
+          class: "btn primary",
+          type: "button",
+          onclick: () => els.fileInput.click(),
+        },
+        "Choose the file",
+      ),
+    ),
   );
 }
 
 function showPermission(url, origins) {
-  const isFile = url.protocol === 'file:';
-  const where = isFile ? 'files on this computer' : url.hostname;
+  const isFile = url.protocol === "file:";
+  const where = isFile ? "files on this computer" : url.hostname;
   const request = async (wanted) => {
     try {
-      if (await chrome.permissions.request({ origins: wanted })) openUrl(url.href);
+      if (await chrome.permissions.request({ origins: wanted }))
+        openUrl(url.href);
     } catch (err) {
-      toast(err.message, 'error');
+      toast(err.message, "error");
     }
   };
   showScreen(
-    h('h1', null, 'Allow LingoLens to open this PDF'),
-    h('p', null, `Chrome needs your permission before LingoLens can read PDFs from ${where}. LingoLens only downloads the PDF you open and never changes the website.`),
-    h('div', { class: 'btn-row' },
-      h('button', { class: 'btn primary', type: 'button', onclick: () => request(origins) }, isFile ? 'Allow local files' : `Allow for ${url.hostname}`),
-      isFile ? null : h('button', { class: 'btn', type: 'button', onclick: () => request(['<all_urls>']) }, 'Allow for all websites')
+    h("h1", null, "Allow LingoLens to open this PDF"),
+    h(
+      "p",
+      null,
+      `Chrome needs your permission before LingoLens can read PDFs from ${where}. LingoLens only downloads the PDF you open and never changes the website.`,
     ),
-    h('p', { class: 'small' }, h('a', { href: url.href, target: '_blank', rel: 'noopener', onclick: openInChromeViewer }, 'Open it in the Chrome viewer instead'))
+    h(
+      "div",
+      { class: "btn-row" },
+      h(
+        "button",
+        {
+          class: "btn primary",
+          type: "button",
+          onclick: () => request(origins),
+        },
+        isFile ? "Allow local files" : `Allow for ${url.hostname}`,
+      ),
+      isFile
+        ? null
+        : h(
+            "button",
+            {
+              class: "btn",
+              type: "button",
+              onclick: () => request(["<all_urls>"]),
+            },
+            "Allow for all websites",
+          ),
+    ),
+    h(
+      "p",
+      { class: "small" },
+      h(
+        "a",
+        {
+          href: url.href,
+          target: "_blank",
+          rel: "noopener",
+          onclick: openInChromeViewer,
+        },
+        "Open it in the Chrome viewer instead",
+      ),
+    ),
   );
 }
 
 function showFileAccess() {
   showScreen(
-    h('h1', null, 'Turn on access to local files'),
-    h('p', null, 'To open PDFs saved on your computer by their file link, please switch on "Allow access to file URLs" on the LingoLens details page, then reload this tab.'),
-    h('div', { class: 'btn-row' },
-      h('button', { class: 'btn primary', type: 'button', onclick: () => chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }) }, 'Open extension settings'),
-      h('button', { class: 'btn', type: 'button', onclick: () => els.fileInput.click() }, 'Choose the file instead')
-    )
+    h("h1", null, "Turn on access to local files"),
+    h(
+      "p",
+      null,
+      'To open PDFs saved on your computer by their file link, please switch on "Allow access to file URLs" on the LingoLens details page, then reload this tab.',
+    ),
+    h(
+      "div",
+      { class: "btn-row" },
+      h(
+        "button",
+        {
+          class: "btn primary",
+          type: "button",
+          onclick: () =>
+            chrome.tabs.create({
+              url: `chrome://extensions/?id=${chrome.runtime.id}`,
+            }),
+        },
+        "Open extension settings",
+      ),
+      h(
+        "button",
+        { class: "btn", type: "button", onclick: () => els.fileInput.click() },
+        "Choose the file instead",
+      ),
+    ),
   );
 }
 
 function showLoadError(err) {
   const status = err?.status;
-  let message = 'The PDF could not be opened.';
-  if (err?.missing || status === 404) message = 'The PDF could not be found at this link.';
-  else if (err?.name === 'InvalidPDFException') message = 'This file does not look like a valid PDF.';
-  else if (err?.name === 'PasswordException') message = 'This PDF needs a password to open.';
-  else if (status === 401 || status === 403) message = 'The website did not allow LingoLens to download this PDF. It may require you to sign in. You can open it in the Chrome viewer, download it, and then open the file here.';
-  else if (err?.message) message = `The PDF could not be opened. ${err.message}`;
+  let message = "The PDF could not be opened.";
+  if (err?.missing || status === 404)
+    message = "The PDF could not be found at this link.";
+  else if (err?.name === "InvalidPDFException")
+    message = "This file does not look like a valid PDF.";
+  else if (err?.name === "PasswordException")
+    message = "This PDF needs a password to open.";
+  else if (status === 401 || status === 403)
+    message =
+      "The website did not allow LingoLens to download this PDF. It may require you to sign in. You can open it in the Chrome viewer, download it, and then open the file here.";
+  else if (err?.message)
+    message = `The PDF could not be opened. ${err.message}`;
 
   showScreen(
-    h('h1', null, 'Something went wrong'),
-    h('p', null, message),
-    h('div', { class: 'btn-row' },
-      doc.url ? h('button', { class: 'btn primary', type: 'button', onclick: () => openUrl(doc.url) }, 'Try again') : null,
-      doc.url ? h('a', { class: 'btn', href: doc.url, target: '_blank', rel: 'noopener', onclick: openInChromeViewer }, 'Open in Chrome viewer') : null,
-      h('button', { class: 'btn', type: 'button', onclick: () => els.fileInput.click() }, 'Choose a file')
-    )
+    h("h1", null, "Something went wrong"),
+    h("p", null, message),
+    h(
+      "div",
+      { class: "btn-row" },
+      doc.url
+        ? h(
+            "button",
+            {
+              class: "btn primary",
+              type: "button",
+              onclick: () => openUrl(doc.url),
+            },
+            "Try again",
+          )
+        : null,
+      doc.url
+        ? h(
+            "a",
+            {
+              class: "btn",
+              href: doc.url,
+              target: "_blank",
+              rel: "noopener",
+              onclick: openInChromeViewer,
+            },
+            "Open in Chrome viewer",
+          )
+        : null,
+      h(
+        "button",
+        { class: "btn", type: "button", onclick: () => els.fileInput.click() },
+        "Choose a file",
+      ),
+    ),
   );
 }
 
 /* ---------- loading documents ---------- */
 
 function fileNameFromUrl(url) {
-  const last = url.pathname.split('/').filter(Boolean).pop();
+  const last = url.pathname.split("/").filter(Boolean).pop();
   try {
     return decodeURIComponent(last || url.hostname);
   } catch {
@@ -583,11 +802,14 @@ function fileNameFromUrl(url) {
  */
 function openInChromeViewer(event) {
   const link = event.currentTarget;
-  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey)
+    return;
   event.preventDefault();
-  chrome.runtime.sendMessage({ type: 'OPEN_IN_CHROME_VIEWER', url: link.href }).then((res) => {
-    if (!res?.ok) window.open(link.href, '_blank', 'noopener');
-  });
+  chrome.runtime
+    .sendMessage({ type: "OPEN_IN_CHROME_VIEWER", url: link.href })
+    .then((res) => {
+      if (!res?.ok) window.open(link.href, "_blank", "noopener");
+    });
 }
 
 /**
@@ -596,8 +818,9 @@ function openInChromeViewer(event) {
  */
 function fileParam() {
   const search = location.search;
-  if (!search.startsWith('?file=')) return new URLSearchParams(search).get('file');
-  const raw = search.slice('?file='.length);
+  if (!search.startsWith("?file="))
+    return new URLSearchParams(search).get("file");
+  const raw = search.slice("?file=".length);
   if (/^(https?|file):\/\//i.test(raw)) return raw;
   try {
     return decodeURIComponent(raw);
@@ -612,43 +835,71 @@ async function openUrl(raw) {
     url = new URL(raw);
   } catch {
     doc.url = null;
-    return showLoadError(new Error('This link is not valid.'));
+    return showLoadError(new Error("This link is not valid."));
   }
-  if (!['http:', 'https:', 'file:'].includes(url.protocol)) {
+  if (!["http:", "https:", "file:"].includes(url.protocol)) {
     doc.url = null;
-    return showLoadError(new Error('LingoLens Reader can open http, https and file links.'));
+    return showLoadError(
+      new Error("LingoLens Reader can open http, https and file links."),
+    );
   }
   doc.url = url.href;
   els.openOriginal.href = url.href;
   els.openOriginal.onclick = openInChromeViewer;
   els.openOriginal.hidden = false;
 
-  const origins = [url.protocol === 'file:' ? 'file:///*' : `${url.origin}/*`];
-  if (url.protocol === 'file:' && !(await chrome.extension.isAllowedFileSchemeAccess())) return showFileAccess();
-  if (!(await chrome.permissions.contains({ origins }))) return showPermission(url, origins);
+  const origins = [url.protocol === "file:" ? "file:///*" : `${url.origin}/*`];
+  if (
+    url.protocol === "file:" &&
+    !(await chrome.extension.isAllowedFileSchemeAccess())
+  )
+    return showFileAccess();
+  if (!(await chrome.permissions.contains({ origins })))
+    return showPermission(url, origins);
 
-  await loadDocument({ url: url.href, withCredentials: true }, { url: url.href, name: fileNameFromUrl(url), key: url.href.split('#')[0], kind: 'url' });
+  await loadDocument(
+    { url: url.href, withCredentials: true },
+    {
+      url: url.href,
+      name: fileNameFromUrl(url),
+      key: url.href.split("#")[0],
+      kind: "url",
+    },
+  );
 }
 
 /** Opens a PDF from this computer. stored is true when it came from the reader's own copy. */
 async function openFile(file, { stored = false } = {}) {
   if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) {
-    toast('Please choose a PDF file.', 'error');
+    toast("Please choose a PDF file.", "error");
     return;
   }
   els.openOriginal.hidden = true;
   const key = `file:${file.name}:${file.size}`;
   const data = new Uint8Array(await file.arrayBuffer());
-  const opened = await loadDocument({ data }, { url: null, name: file.name, key, kind: 'local' }, stored ? null : file);
+  const opened = await loadDocument(
+    { data },
+    { url: null, name: file.name, key, kind: "local" },
+    stored ? null : file,
+  );
   // Reloading the tab opens the same PDF again, from the copy LingoLens keeps.
-  if (opened) history.replaceState(null, '', stored || opened.stored ? `${location.pathname}?local=${encodeURIComponent(key)}` : location.pathname);
+  if (opened)
+    history.replaceState(
+      null,
+      "",
+      stored || opened.stored
+        ? `${location.pathname}?local=${encodeURIComponent(key)}`
+        : location.pathname,
+    );
 }
 
 /** The sample article from the welcome page, opened like a file from this computer. */
 async function openSample() {
-  const res = await fetch(chrome.runtime.getURL('src/welcome/sample.pdf'));
+  const res = await fetch(chrome.runtime.getURL("src/welcome/sample.pdf"));
   const blob = await res.blob();
-  await openFile(new File([blob], 'LingoLens sample.pdf', { type: 'application/pdf' }));
+  await openFile(
+    new File([blob], "LingoLens sample.pdf", { type: "application/pdf" }),
+  );
 }
 
 /** A PDF chosen or dropped in the library. After a reload there is nothing left to open. */
@@ -661,7 +912,14 @@ async function openLocal(id) {
   let file = await loadLocalFile(id);
   if (!file) {
     // A PDF another computer added: its file is in the learner's Google Drive.
-    showScreen(h('div', { class: 'spinner' }), h('p', null, 'Getting this PDF from your Google Drive. A large PDF can take a minute.'));
+    showScreen(
+      h("div", { class: "spinner" }),
+      h(
+        "p",
+        null,
+        "Getting this PDF from your Google Drive. A large PDF can take a minute.",
+      ),
+    );
     if (await fetchLibraryFile(id)) file = await loadLocalFile(id);
   }
   if (file) return openFile(file, { stored: true });
@@ -684,12 +942,20 @@ async function makeCover(pdf, id) {
   if (await pdfCover(id)) return;
   const page = await pdf.getPage(1);
   const base = page.getViewport({ scale: 1 });
-  const viewport = page.getViewport({ scale: Math.min(COVER_WIDTH / base.width, COVER_HEIGHT / base.height) });
-  const canvas = document.createElement('canvas');
+  const viewport = page.getViewport({
+    scale: Math.min(COVER_WIDTH / base.width, COVER_HEIGHT / base.height),
+  });
+  const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(viewport.width);
   canvas.height = Math.ceil(viewport.height);
-  await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
-  const cover = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  await page.render({
+    canvas,
+    canvasContext: canvas.getContext("2d"),
+    viewport,
+  }).promise;
+  const cover = await new Promise((resolve) =>
+    canvas.toBlob(resolve, "image/jpeg", 0.85),
+  );
   if (cover) await keepPdfCover(id, cover);
 }
 
@@ -701,24 +967,38 @@ async function loadDocument(source, info, file = null) {
   resetDocumentUi();
   if (doc.task) await doc.task.destroy().catch(() => {});
   Object.assign(doc, info, { pdf: null, task: null, listed: null });
-  doc.listed = await listRecent().then((list) => list.find((entry) => entry.id === info.key) || null, () => null);
+  doc.listed = await listRecent().then(
+    (list) => list.find((entry) => entry.id === info.key) || null,
+    () => null,
+  );
 
-  showScreen(h('div', { class: 'spinner' }), h('p', null, `Opening ${info.name}`));
+  showScreen(
+    h("div", { class: "spinner" }),
+    h("p", null, `Opening ${info.name}`),
+  );
   els.title.textContent = info.name;
 
   const task = pdfjsLib.getDocument({
     ...source,
-    cMapUrl: assetUrl('cmaps/'),
+    cMapUrl: assetUrl("cmaps/"),
     cMapPacked: true,
-    standardFontDataUrl: assetUrl('standard_fonts/'),
-    wasmUrl: assetUrl('wasm/'),
-    iccUrl: assetUrl('iccs/'),
+    standardFontDataUrl: assetUrl("standard_fonts/"),
+    wasmUrl: assetUrl("wasm/"),
+    iccUrl: assetUrl("iccs/"),
+    // PDF.js repairs small faults in the fonts of a PDF by itself. Its notes about them are not errors of LingoLens,
+    // so they stay out of the list of errors Chrome keeps for the extension.
+    verbosity: pdfjsLib.VerbosityLevel.ERRORS,
   });
   doc.task = task;
-  task.onProgress = ({ loaded, total }) => setProgress(total ? loaded / total : null);
+  task.onProgress = ({ loaded, total }) =>
+    setProgress(total ? loaded / total : null);
   task.onPassword = (updatePassword, reason) => {
     const retry = reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD;
-    const password = prompt(retry ? 'That password is not correct. Please try again.' : 'This PDF is protected. Please enter its password.');
+    const password = prompt(
+      retry
+        ? "That password is not correct. Please try again."
+        : "This PDF is protected. Please enter its password.",
+    );
     if (password == null) task.destroy();
     else updatePassword(password);
   };
@@ -740,7 +1020,7 @@ async function loadDocument(source, info, file = null) {
     els.pageCount.textContent = `of ${pdf.numPages}`;
 
     const meta = await pdf.getMetadata().catch(() => null);
-    const title = String(meta?.info?.Title || '').trim() || info.name;
+    const title = String(meta?.info?.Title || "").trim() || info.name;
     els.title.textContent = title;
     els.title.title = title;
     document.title = `${title} | LingoLens Reader`;
@@ -748,22 +1028,33 @@ async function loadDocument(source, info, file = null) {
 
     thumbnails.setDocument(pdf);
     docWords.setDocument(pdf);
-    const hasOutline = await renderOutline($('panel-outline'), pdf, {
+    const hasOutline = await renderOutline($("panel-outline"), pdf, {
       onDestination: (dest) => {
         linkService.goToDestination(dest);
         closeSidebarOnNarrowScreens();
       },
-      onLink: (url) => window.open(url, '_blank', 'noopener'),
+      onLink: (url) => window.open(url, "_blank", "noopener"),
     });
     if (doc.task !== task) return null;
     els.sidebar.querySelector('.tab[data-tab="outline"]').hidden = !hasOutline;
-    if (readPref('sidebar') && innerWidth > 900) setSidebar(true);
+    if (readPref("sidebar") && innerWidth > 900) setSidebar(true);
     else if (sidebarOpen()) selectTab(activeTab);
 
-    const entry = { id: info.key, kind: info.kind, url: info.url, name: info.name, title, pages: pdf.numPages, page: readSavedPage() || 1 };
+    const entry = {
+      id: info.key,
+      kind: info.kind,
+      url: info.url,
+      name: info.name,
+      title,
+      pages: pdf.numPages,
+      page: readSavedPage() || 1,
+    };
     const added = await addRecent(entry, file).catch(() => entry);
     if (!added) {
-      toast(`Your library holds ${MAX_PDFS} PDFs, which is the most LingoLens keeps, so this one is not added. Remove a PDF you have finished to make room.`, 'info');
+      toast(
+        `Your library holds ${MAX_PDFS} PDFs, which is the most LingoLens keeps, so this one is not added. Remove a PDF you have finished to make room.`,
+        "info",
+      );
       return entry;
     }
     makeCover(pdf, info.key).catch(() => {}); // without one, the library shows the title
@@ -777,15 +1068,16 @@ async function loadDocument(source, info, file = null) {
   }
 }
 
-els.fileInput.addEventListener('change', () => {
+els.fileInput.addEventListener("change", () => {
   const file = els.fileInput.files?.[0];
   if (file) openFile(file);
-  els.fileInput.value = '';
+  els.fileInput.value = "";
 });
-document.addEventListener('dragover', (event) => {
-  if ([...(event.dataTransfer?.types || [])].includes('Files')) event.preventDefault();
+document.addEventListener("dragover", (event) => {
+  if ([...(event.dataTransfer?.types || [])].includes("Files"))
+    event.preventDefault();
 });
-document.addEventListener('drop', (event) => {
+document.addEventListener("drop", (event) => {
   const file = event.dataTransfer?.files?.[0];
   if (!file) return;
   event.preventDefault();
@@ -796,22 +1088,33 @@ document.addEventListener('drop', (event) => {
 
 function handleSelection(openDirectly, point = null) {
   const selection = window.getSelection();
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return hideBubble();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0)
+    return hideBubble();
   const range = selection.getRangeAt(0);
-  const startEl = range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentElement : range.startContainer;
-  const layer = startEl?.closest?.('.textLayer');
+  const startEl =
+    range.startContainer.nodeType === Node.TEXT_NODE
+      ? range.startContainer.parentElement
+      : range.startContainer;
+  const layer = startEl?.closest?.(".textLayer");
   if (!layer) return hideBubble();
 
   const rawText = selection.toString();
   const selected = cleanPdfText(rawText);
   if (!selected) return hideBubble();
 
-  const page = Number(layer.closest('.page')?.dataset.pageNumber) || viewer.currentPageNumber;
-  const { text, offsetOf } = textWithOffsets(layer, { blockBreaks: false, layout: true });
+  const page =
+    Number(layer.closest(".page")?.dataset.pageNumber) ||
+    viewer.currentPageNumber;
+  const { text, offsetOf } = textWithOffsets(layer, {
+    blockBreaks: false,
+    layout: true,
+  });
   const start = offsetOf(range.startContainer, range.startOffset);
-  const end = layer.contains(range.endContainer) ? offsetOf(range.endContainer, range.endOffset) : start + rawText.length;
+  const end = layer.contains(range.endContainer)
+    ? offsetOf(range.endContainer, range.endOffset)
+    : start + rawText.length;
 
-  let term = '';
+  let term = "";
   let example;
   if (!isPassage(selected)) {
     term = tidyTerm(selected);
@@ -824,15 +1127,33 @@ function handleSelection(openDirectly, point = null) {
   const around = contextOf(text, start, end);
   let endPage = page;
   // A selection that ends on a later page: what follows it is there.
-  const endEl = range.endContainer.nodeType === Node.TEXT_NODE ? range.endContainer.parentElement : range.endContainer;
-  const endLayer = endEl?.closest?.('.textLayer');
+  const endEl =
+    range.endContainer.nodeType === Node.TEXT_NODE
+      ? range.endContainer.parentElement
+      : range.endContainer;
+  const endLayer = endEl?.closest?.(".textLayer");
   if (endLayer && endLayer !== layer) {
-    const last = textWithOffsets(endLayer, { blockBreaks: false, layout: true });
-    around.after = contextOf(last.text, 0, last.offsetOf(range.endContainer, range.endOffset)).after;
-    endPage = Number(endLayer.closest('.page')?.dataset.pageNumber) || page;
+    const last = textWithOffsets(endLayer, {
+      blockBreaks: false,
+      layout: true,
+    });
+    around.after = contextOf(
+      last.text,
+      0,
+      last.offsetOf(range.endContainer, range.endOffset),
+    ).after;
+    endPage = Number(endLayer.closest(".page")?.dataset.pageNumber) || page;
   }
   const { pdf } = doc;
-  pending = { term, example, context: () => withNextPages(pdf, around, page, endPage), page, rect: selectionRect(range), lines: selectionLines(range), point };
+  pending = {
+    term,
+    example,
+    context: () => withNextPages(pdf, around, page, endPage),
+    page,
+    rect: selectionRect(range),
+    lines: selectionLines(range),
+    point,
+  };
   if (openDirectly && term) openForm(pending);
   else showBubble(pending);
 }
@@ -840,12 +1161,19 @@ function handleSelection(openDirectly, point = null) {
 /** What surrounds a selection in the PDF, for the AI translation. Near the edge of a page it goes on with the page before or after. */
 async function withNextPages(pdf, { before, after }, first, last) {
   const textOf = async (n) => {
-    if (n < 1 || n > pdf.numPages) return '';
+    if (n < 1 || n > pdf.numPages) return "";
     const content = await (await pdf.getPage(n)).getTextContent();
     return cleanPdfText(pageTextFromItems(content.items));
   };
-  const [previous, next] = await Promise.all([before.length < CONTEXT_CHARS / 2 ? textOf(first - 1) : '', after.length < CONTEXT_CHARS / 2 ? textOf(last + 1) : '']).catch(() => ['', '']);
-  return { title: els.title.textContent, before: `${previous} ${before}`.trim().slice(-CONTEXT_CHARS), after: `${after} ${next}`.trim().slice(0, CONTEXT_CHARS) };
+  const [previous, next] = await Promise.all([
+    before.length < CONTEXT_CHARS / 2 ? textOf(first - 1) : "",
+    after.length < CONTEXT_CHARS / 2 ? textOf(last + 1) : "",
+  ]).catch(() => ["", ""]);
+  return {
+    title: els.title.textContent,
+    before: `${previous} ${before}`.trim().slice(-CONTEXT_CHARS),
+    after: `${after} ${next}`.trim().slice(0, CONTEXT_CHARS),
+  };
 }
 
 /**
@@ -853,7 +1181,10 @@ async function withNextPages(pdf, { before, after }, first, last) {
  * text layer's end-of-content helper, which stretches over the whole page, so the plain bounding
  * box would put the bubble and the form far away from the selected words.
  */
-const selectionLines = (range) => [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5 && r.height < 160);
+const selectionLines = (range) =>
+  [...range.getClientRects()].filter(
+    (r) => r.width > 0.5 && r.height > 0.5 && r.height < 160,
+  );
 
 function selectionRect(range) {
   const lines = selectionLines(range);
@@ -862,7 +1193,14 @@ function selectionRect(range) {
   const top = Math.min(...lines.map((r) => r.top));
   const right = Math.max(...lines.map((r) => r.right));
   const bottom = Math.max(...lines.map((r) => r.bottom));
-  return { left, top, right, bottom, width: right - left, height: bottom - top };
+  return {
+    left,
+    top,
+    right,
+    bottom,
+    width: right - left,
+    height: bottom - top,
+  };
 }
 
 els.bubble.append(icon(globalThis.LV.SAVE_ICON, 20));
@@ -870,10 +1208,20 @@ els.bubble.append(icon(globalThis.LV.SAVE_ICON, 20));
 /** The round save button, just under the selected line and next to where the mouse was released. */
 function showBubble({ rect, lines, point, term }) {
   const known = term && (store.find(term) || store.baseOf(term));
-  const label = !term ? 'Translate this text, or pick a word from it' : known ? 'Add this example to your sheet' : 'Save to LingoLens';
+  const label = !term
+    ? "Translate this text, or pick a word from it"
+    : known
+      ? "Add this example to your sheet"
+      : "Save to LingoLens";
   els.bubble.title = label;
-  els.bubble.setAttribute('aria-label', label);
-  const { left, top } = globalThis.LV.placeSaveButton({ lines: lines.length ? lines : [rect], point, width: innerWidth, height: innerHeight, minTop: 60 });
+  els.bubble.setAttribute("aria-label", label);
+  const { left, top } = globalThis.LV.placeSaveButton({
+    lines: lines.length ? lines : [rect],
+    point,
+    width: innerWidth,
+    height: innerHeight,
+    minTop: 60,
+  });
   els.bubble.style.left = `${left}px`;
   els.bubble.style.top = `${top}px`;
   els.bubble.hidden = false;
@@ -884,7 +1232,9 @@ function hideBubble() {
 }
 
 function sourceFor(page) {
-  return doc.url ? `${doc.url.split('#')[0]}#page=${page}` : `${doc.name} (local file), page ${page}`;
+  return doc.url
+    ? `${doc.url.split("#")[0]}#page=${page}`
+    : `${doc.name} (local file), page ${page}`;
 }
 
 let formAnchor = null;
@@ -893,44 +1243,72 @@ function openForm(p) {
   hideBubble();
   hideTip();
   formAnchor = p.rect;
-  form.open({ term: p.term, example: p.example, context: p.context, source: sourceFor(p.page) });
+  form.open({
+    term: p.term,
+    example: p.example,
+    context: p.context,
+    source: sourceFor(p.page),
+  });
   placeForm(p.rect);
 }
 
 // The form grows after it opens (dictionary results), so place it again to keep it on screen.
-new ResizeObserver(() => form.isOpen() && formAnchor && placeForm(formAnchor)).observe(form.el);
-window.addEventListener('resize', () => form.isOpen() && formAnchor && placeForm(formAnchor));
+new ResizeObserver(
+  () => form.isOpen() && formAnchor && placeForm(formAnchor),
+).observe(form.el);
+window.addEventListener(
+  "resize",
+  () => form.isOpen() && formAnchor && placeForm(formAnchor),
+);
 
 function placeForm(rect) {
   const card = form.el;
-  const { left, top } = globalThis.LV.placeCard({ anchor: rect, card: { width: card.offsetWidth, height: card.offsetHeight }, width: innerWidth, height: innerHeight, minTop: 64 });
+  const { left, top } = globalThis.LV.placeCard({
+    anchor: rect,
+    card: { width: card.offsetWidth, height: card.offsetHeight },
+    width: innerWidth,
+    height: innerHeight,
+    minTop: 64,
+  });
   card.style.top = `${top}px`;
   card.style.left = `${left}px`;
 }
 
-document.addEventListener('mouseup', (event) => {
-  if (event.button !== 0 || event.target.closest?.('.sf-card, .bubble, .toolbar, .screen, .sidebar, .findbar, .menu')) return;
+document.addEventListener("mouseup", (event) => {
+  if (
+    event.button !== 0 ||
+    event.target.closest?.(
+      ".sf-card, .bubble, .toolbar, .screen, .sidebar, .findbar, .menu",
+    )
+  )
+    return;
   const openDirectly = event.detail === 2;
   const point = { x: event.clientX, y: event.clientY };
   setTimeout(() => handleSelection(openDirectly, point), 0);
 });
-document.addEventListener('mousedown', (event) => {
-  if (!event.target.closest?.('.bubble')) hideBubble();
+document.addEventListener("mousedown", (event) => {
+  if (!event.target.closest?.(".bubble")) hideBubble();
 });
-els.bubble.addEventListener('mousedown', (event) => event.preventDefault());
-els.bubble.addEventListener('click', () => pending && openForm(pending));
+els.bubble.addEventListener("mousedown", (event) => event.preventDefault());
+els.bubble.addEventListener("click", () => pending && openForm(pending));
 els.container.addEventListener(
-  'scroll',
+  "scroll",
   () => {
     hideBubble();
     hideTip();
   },
-  { passive: true }
+  { passive: true },
 );
 
 /* ---------- marks on saved and harder words, and their tooltip (highlights.js) ---------- */
 
-const { highlightPage, renderedPages, showWordOnPage, hideTip, clear: clearMarks } = createHighlights({
+const {
+  highlightPage,
+  renderedPages,
+  showWordOnPage,
+  hideTip,
+  clear: clearMarks,
+} = createHighlights({
   viewerEl: els.viewer,
   container: els.container,
   tip: els.tip,
@@ -944,9 +1322,11 @@ const { highlightPage, renderedPages, showWordOnPage, hideTip, clear: clearMarks
 
 function openReview(keys) {
   const params = new URLSearchParams();
-  params.set('from', els.title.textContent || doc.name);
-  for (const key of keys) params.append('w', key);
-  chrome.tabs.create({ url: `${chrome.runtime.getURL('src/review/review.html')}?${params}` });
+  params.set("from", els.title.textContent || doc.name);
+  for (const key of keys) params.append("w", key);
+  chrome.tabs.create({
+    url: `${chrome.runtime.getURL("src/review/review.html")}?${params}`,
+  });
 }
 
 /* ---------- start ---------- */
@@ -954,7 +1334,7 @@ function openReview(keys) {
 await Promise.all([store.ready, syncAccountNow()]); // the page may have moved on another computer
 const params = new URLSearchParams(location.search);
 if (fileParam()) openUrl(fileParam());
-else if (params.get('local')) openLocal(params.get('local'));
-else if (params.get('sample')) openSample();
-else if (params.get('open')) openHandedOver();
+else if (params.get("local")) openLocal(params.get("local"));
+else if (params.get("sample")) openSample();
+else if (params.get("open")) openHandedOver();
 else openLibrary();
