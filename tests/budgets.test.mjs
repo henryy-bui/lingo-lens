@@ -44,7 +44,8 @@ test('the package stays within its size budget', (t) => {
   // Raised to 1525 KB on 2026-12-24 for the library: PDFs and texts on the shelf, search, sorting, Continue reading and Undo.
   // Raised to 1560 KB on 2026-12-26 for syncing an account between computers: joining the records, the Google Drive calls,
   // sending and fetching the files of books in pieces. Only the background worker loads it.
-  assert.ok(parts.src < 1560 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised to 1570 KB on 2026-12-28 for syncing the look of the readers, the options that need a permission and the translations.
+  assert.ok(parts.src < 1570 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {

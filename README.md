@@ -448,7 +448,7 @@ Sign in with the same Google account on each computer, and LingoLens keeps them 
 | Your streak, daily goal and review history | The LingoLens Progress tab of your sheet |
 | Books, PDFs and texts, the place where you stopped in each, and your bookmarks | The LingoLens folder in your Google Drive |
 | Stories, grammar notes, grammar and sentence practice | The LingoLens folder in your Google Drive |
-| Settings and the sheet you connected | The LingoLens folder in your Google Drive |
+| Settings, the look of the readers and the sheet you connected | The LingoLens folder in your Google Drive |
 
 **How it works.** A few seconds after you turn a page, add a book or change a setting, LingoLens writes the change to a small file in the LingoLens folder of your own Google Drive. Your other computers read it when Chrome starts, when you open the library, a book or a PDF, and once an hour. When two computers changed the same thing, the change made last is kept. Without a connection everything works as usual, and the changes are sent later.
 
@@ -456,7 +456,11 @@ Sign in with the same Google account on each computer, and LingoLens keeps them 
 
 **Removing.** A book you remove is removed on every computer, and its file moves to the bin of your Google Drive a minute later, where Google keeps it for 30 days. **Undo** brings it back everywhere.
 
-**What stays on one computer.** The key of your AI service, the options that need a permission of Chrome (the website button, highlights on websites, PDF links, Udemy, Coursera and Netflix), and the look of the readers, such as the colours and the text size.
+**The look of the readers.** The colours, the text size, the zoom, the sidebar and the order of the shelf follow you too, and so do the translations that sentence practice already made.
+
+**Options that need a permission of Chrome.** The website button, highlights on websites, PDF links, Udemy, Coursera and Netflix are shared as well. Chrome gives its permission on each computer separately, so the popup of another computer shows a short note under the option, and one tick there allows it.
+
+**What stays on one computer.** The key of your AI service.
 
 **Switching it off.** Untick **Keep my library and settings the same on all my computers** in the popup. Nothing is deleted: each computer keeps what it has, and the folder stays in your Google Drive until you delete it.
 

@@ -51,6 +51,7 @@ body.starting #loading { opacity: 0; animation: late-loading 0.01s linear 0.3s f
 .or-label { margin-top: 14px; font-weight: 400; color: var(--muted); }
 .message .btn { margin-top: 8px; }
 .hint { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+.hint.wish { margin: 2px 0 8px 26px; }
 
 /* Smaller buttons in the narrow popup. */
 .btn { padding: 8px 14px; border-radius: 8px; }

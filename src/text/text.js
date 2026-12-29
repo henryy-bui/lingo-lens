@@ -27,6 +27,7 @@ import { ZipError } from '../shared/zip.js';
 import { addBook, listBookmarks, listBooks, removeBook } from '../book/books.js';
 import { coverOf } from '../book/covers.js';
 import { handOver, listRecent, pageToOpen, pdfCover, removeRecent } from '../reader/recent.js';
+import { keepPref, pullPrefs } from '../ui/view-prefs.js';
 import { arrangeShelf, linkIn, nextToRead, pdfStatus } from '../shared/shelf.js';
 import { syncAccountNow, syncLine } from '../ui/account-sync.js';
 import { MAX_TEXT_CHARS, addText, cleanText, makeText, markParts, paragraphsOf, removeText, sourceOf } from '../shared/pasted-text.js';
@@ -207,7 +208,7 @@ $('shelf-clear').addEventListener('click', () => {
   $('shelf-query').focus();
 });
 $('shelf-sort').addEventListener('change', () => {
-  localStorage.setItem(SORT_KEY, $('shelf-sort').value); // the order is remembered, the search and the type are not
+  keepPref(SORT_KEY, $('shelf-sort').value); // the order is remembered, also on the other computers. The search and the type are not
   refilter();
 });
 function openLink() {
@@ -479,7 +480,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 store.onChange(() => reading && !form.isOpen() && renderText());
 
-Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), listRecent(), store.ready]).then(([saved, kept, opened]) => {
+const showOrder = () => reading || renderShelf(); // the order of the shelf chosen on another computer
+Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), listRecent(), store.ready, pullPrefs([SORT_KEY], showOrder)]).then(([saved, kept, opened]) => {
   texts = Array.isArray(saved[STORE_KEY]) ? saved[STORE_KEY] : [];
   books = kept;
   pdfs = opened;

@@ -26,6 +26,7 @@ import { bookSource } from '../shared/pasted-text.js';
 import { chapterOf, parentEntry, partOfOldChapter } from '../shared/epub.js';
 import { listBooks, openBook, setBookPlace } from './books.js';
 import { fetchLibraryFile, syncAccountNow } from '../ui/account-sync.js';
+import { keepPref, pullPrefs } from '../ui/view-prefs.js';
 import { safeSheet } from './book-style.js';
 import { buildChapter, parsePage, rangeIn, stylesOf, withoutNoteBrackets } from './chapter.js';
 import { createMarks } from './marks.js';
@@ -37,6 +38,11 @@ import { createSearch } from './search-panel.js';
 const $ = (id) => document.getElementById(id);
 const View = globalThis.LVBookView;
 const root = document.documentElement;
+const VIEW_KEY = 'lingolens-book-view'; // kept by view.js
+const SIDEBAR_KEY = 'lingolens-book-sidebar';
+// What the learner chose on another computer is brought in before the book is drawn, and shown at once when it changes later.
+await pullPrefs([VIEW_KEY, SIDEBAR_KEY], (key) => key === VIEW_KEY && setView());
+View.read();
 const text = $('book-text');
 const WIDE = 1000; // from this width on, the sidebar stands next to the text (see book.css)
 const KEPT_PARTS = 3; // parts kept ready: the one on screen and its neighbours
@@ -526,7 +532,6 @@ function markSection() {
   if (box.top < panel.top || box.bottom > panel.bottom) $('panel-contents').scrollTop += box.top - panel.top - panel.height / 3;
 }
 
-const SIDEBAR_KEY = 'lingolens-book-sidebar';
 function showSidebar(open) {
   if ($('sidebar').hidden === !open) return;
   const place = now && innerWidth >= WIDE && placeNow(); // the text gets another width
@@ -544,7 +549,7 @@ function showSidebar(open) {
 $('sidebar-toggle').append(icon('M4 6h16M4 12h16M4 18h10'));
 $('sidebar-toggle').addEventListener('click', () => {
   showSidebar($('sidebar').hidden);
-  localStorage.setItem(SIDEBAR_KEY, $('sidebar').hidden ? 'closed' : 'open');
+  keepPref(SIDEBAR_KEY, $('sidebar').hidden ? 'closed' : 'open');
 });
 
 const tabs = [...document.querySelectorAll('.tab')];
@@ -701,10 +706,11 @@ function showView(view) {
   for (const button of document.querySelectorAll('[data-view]')) button.setAttribute('aria-checked', String(view[button.dataset.view] === button.value));
 }
 
-/** Changes how the text looks, and stays at the same sentence. */
+/** Changes how the text looks, and stays at the same sentence. Without a name it shows what another computer chose. */
 function setView(name, value) {
   const place = now && placeNow();
-  const view = View.set(name, value);
+  const view = name ? View.set(name, value) : View.read();
+  if (name) keepPref(VIEW_KEY, localStorage.getItem(VIEW_KEY)); // view.js keeps it in this browser, this is for the other computers
   showView(view);
   const next = view.flow === 'pages' ? paging : scrolling;
   if (next !== flow) flow.leave();

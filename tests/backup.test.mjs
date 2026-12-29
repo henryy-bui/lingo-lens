@@ -43,6 +43,8 @@ test('the preview counts new words and words already saved', () => {
 test('settings that need a permission, unknown settings and wrong types are not restored', () => {
   const saved = { newPerDay: '30', subtitleSize: 'big', levelMarks: 'C1', webButton: true, udemy: true, openPdfInReader: true, somethingElse: 1, autoPause: 'yes', disabledSites: ['a.com'] };
   assert.deepEqual(restorableSettings(saved, DEFAULT_SETTINGS), { newPerDay: '30', levelMarks: 'C1', disabledSites: ['a.com'] });
+  // Between the computers of one account they are kept, and each computer asks for the permission.
+  assert.deepEqual(restorableSettings(saved, DEFAULT_SETTINGS, { withPermission: true }), { newPerDay: '30', levelMarks: 'C1', webButton: true, udemy: true, openPdfInReader: true, disabledSites: ['a.com'] });
 });
 
 test('merging review histories keeps the larger count for a day, so restoring twice changes nothing', () => {

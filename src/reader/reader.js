@@ -24,6 +24,7 @@ import { MAX_PDFS, pageTextFromItems } from '../shared/pdf-text.js';
 import { CONTEXT_CHARS, capPassage, cleanPdfText, contextOf, extractSentence, isPassage, tidyTerm } from '../shared/text-tools.js';
 import { addRecent, keepPage, keepPdfCover, listRecent, loadLocalFile, pageToOpen, pdfCover, takeHandedOver, updateRecentPage } from './recent.js';
 import { fetchLibraryFile, syncAccountNow } from '../ui/account-sync.js';
+import { keepPref, pullPrefs } from '../ui/view-prefs.js';
 import { createThumbnails } from './thumbnails.js';
 import { renderOutline } from './outline.js';
 import { createDocWords } from './doc-words.js';
@@ -32,6 +33,8 @@ import { createHighlights } from './highlights.js';
 // pdf_viewer.mjs reads globalThis.pdfjsLib when it loads, so it must be imported afterwards.
 globalThis.pdfjsLib = pdfjsLib;
 const { EventBus, FindState, PDFFindController, PDFLinkService, PDFViewer, LinkTarget } = await import('../../vendor/pdfjs/web/pdf_viewer.mjs');
+// The choices made on another computer are brought in before any of them is read. A change of colours is shown at once.
+await pullPrefs(['theme', 'zoom', 'tab', 'sidebar'].map((name) => `lingolens-reader-${name}`), (key) => key.endsWith('-theme') && applyTheme(savedTheme()));
 
 const assetUrl = (path) => chrome.runtime.getURL(`vendor/pdfjs/${path}`);
 pdfjsLib.GlobalWorkerOptions.workerSrc = assetUrl('build/pdf.worker.min.mjs');
@@ -116,13 +119,8 @@ function readPref(name, fallback = '') {
   }
 }
 
-function writePref(name, value) {
-  try {
-    localStorage.setItem(`lingolens-reader-${name}`, value);
-  } catch {
-    /* storage not available */
-  }
-}
+/* Kept in this browser, and for the learner's other computers (src/ui/view-prefs.js). */
+const writePref = (name, value) => void keepPref(`lingolens-reader-${name}`, value);
 
 function isTyping(target) {
   return !!target?.closest?.('input, textarea, select, [contenteditable="true"], .sf-card');
@@ -381,7 +379,11 @@ function applyTheme(theme) {
   for (const swatch of els.displayMenu.querySelectorAll('[data-theme-choice]')) swatch.setAttribute('aria-checked', String(swatch.dataset.themeChoice === theme));
   writePref('theme', theme);
 }
-applyTheme(els.root.dataset.theme || 'light');
+function savedTheme() {
+  const theme = readPref('theme');
+  return theme === 'sepia' || theme === 'dark' ? theme : 'light';
+}
+applyTheme(savedTheme()); // theme.js could only know the choice of this browser, not one made on another computer
 
 function setDisplayMenu(open) {
   els.displayMenu.hidden = !open;

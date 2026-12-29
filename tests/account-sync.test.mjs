@@ -81,7 +81,7 @@ test('each computer keeps what only it has, and a list is put in order, the newe
   assert.equal(lap.storage.local.readerRecent[1].page, 4, 'the page of the PDF comes along');
 });
 
-test('the settings and the sheet of the account come to a new computer, but not what needs a permission of Chrome', async () => {
+test('the settings and the sheet of the account come to a new computer, with what needs a permission of Chrome as a wish', async () => {
   const desk = computer();
   desk.storage.sync.settings = { voice: 'en-GB', dailyGoal: 50, webHighlight: true, udemy: true };
   desk.storage.sync.sheetConfig = { spreadsheetId: 'sheet123', sheetId: 0, sheetTitle: 'Sheet1', owner: 'learner@example.com' };
@@ -94,8 +94,8 @@ test('the settings and the sheet of the account come to a new computer, but not 
   const result = await lap.sync();
   assert.equal(lap.storage.sync.settings.voice, 'en-GB');
   assert.equal(lap.storage.sync.settings.dailyGoal, 50);
-  assert.equal(lap.storage.sync.settings.webHighlight, false);
-  assert.equal(lap.storage.sync.settings.udemy, false);
+  assert.equal(lap.storage.sync.settings.webHighlight, true, 'the popup of this computer asks Chrome for the permission');
+  assert.equal(lap.storage.sync.settings.udemy, true);
   assert.deepEqual(lap.storage.sync.sheetConfig, desk.storage.sync.sheetConfig);
   assert.ok(result.applied.includes('sheet'), 'the background loads the words of that sheet');
 
@@ -104,7 +104,51 @@ test('the settings and the sheet of the account come to a new computer, but not 
   await lap.sync();
   await desk.sync();
   assert.equal(desk.storage.sync.settings.theme, 'dark');
-  assert.equal(desk.storage.sync.settings.webHighlight, true, 'this computer keeps its own');
+  assert.equal(desk.storage.sync.settings.webHighlight, true);
+});
+
+test('a setting that starts to be synced and was never changed does not switch it off on another computer', async () => {
+  const desk = computer();
+  const lap = computer();
+  desk.storage.sync.settings = { netflix: true };
+  await desk.sync();
+  await lap.sync();
+  // As a LingoLens from before these settings were synced left it: neither computer has seen the records.
+  for (const { storage } of [desk, lap]) for (const name of ['set:netflix', 'set:coursera']) delete storage.local.accountSync.seen[name];
+  lap.storage.sync.settings = { ...lap.storage.sync.settings, netflix: false, coursera: true };
+  const state = drive.marked('state')[0];
+  const items = JSON.parse(new TextDecoder().decode(state.bytes)).items;
+  delete items['set:netflix'];
+  delete items['set:coursera'];
+  state.bytes = new TextEncoder().encode(JSON.stringify({ format: 'lingolens-sync', version: 1, items }));
+
+  await desk.sync();
+  await lap.sync(); // the later one, with Netflix off as it comes
+  await desk.sync();
+  for (const { storage } of [desk, lap]) {
+    assert.equal(storage.sync.settings.netflix, true);
+    assert.equal(storage.sync.settings.coursera, true);
+  }
+});
+
+test('the look of the readers is shared, each choice by itself, and the translations of two computers are joined', async () => {
+  const desk = computer({ viewPrefs: { 'lingolens-reader-theme': 'dark', 'lingolens-library-sort': 'title' }, sentenceTranslations: { vi: { 11: 'một', 22: 'hai' } } });
+  const lap = computer({ viewPrefs: { 'lingolens-book-sidebar': 'closed' }, sentenceTranslations: { vi: { 33: 'ba' }, ja: { 11: 'いち' } } });
+  await desk.sync();
+  await lap.sync();
+  await lap.sync(); // sends what only the laptop had translated
+  await desk.sync();
+  for (const { storage } of [desk, lap]) {
+    assert.deepEqual(storage.local.viewPrefs, { 'lingolens-reader-theme': 'dark', 'lingolens-library-sort': 'title', 'lingolens-book-sidebar': 'closed' });
+    assert.deepEqual(storage.local.sentenceTranslations, { vi: { 11: 'một', 22: 'hai', 33: 'ba' }, ja: { 11: 'いち' } });
+  }
+
+  await lap.sync();
+  lap.storage.local.viewPrefs = { ...lap.storage.local.viewPrefs, 'lingolens-reader-theme': 'sepia' };
+  await lap.sync();
+  await desk.sync();
+  assert.equal(desk.storage.local.viewPrefs['lingolens-reader-theme'], 'sepia');
+  assert.equal(desk.storage.local.viewPrefs['lingolens-library-sort'], 'title');
 });
 
 test('stories, grammar notes and practice are shared, each entry by itself', async () => {
@@ -275,6 +319,8 @@ test('only the stored things that are synced start a sync', () => {
   assert.equal(touchesAccount({ epubBooks: {} }, 'local'), true);
   assert.equal(touchesAccount({ 'bookmarks-b1': {} }, 'local'), true);
   assert.equal(touchesAccount({ settings: {} }, 'sync'), true);
+  assert.equal(touchesAccount({ viewPrefs: {} }, 'local'), true);
+  assert.equal(touchesAccount({ sentenceTranslations: {} }, 'local'), true);
   assert.equal(touchesAccount({ accountSync: {} }, 'local'), false);
   assert.equal(touchesAccount({ vocabMeta: {}, outbox: {}, reviewLog: {} }, 'local'), false);
 });

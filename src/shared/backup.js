@@ -12,7 +12,8 @@ export const BACKUP_VERSION = 1;
 const MAX_WORDS = 50_000;
 
 /* Settings that only work after Chrome grants a permission. They are not restored, because the
- * permission is not part of the backup. The learner turns them on again in the popup. */
+ * permission is not part of the backup. The learner turns them on again in the popup. Between the
+ * computers of one account they are synced, and the popup of each computer asks for the permission. */
 export const PERMISSION_SETTINGS = ['webButton', 'webHighlight', 'openPdfInReader', 'udemy', 'coursera', 'netflix'];
 
 const text = (value) => String(value ?? '').trim();
@@ -105,11 +106,14 @@ export function describeBackup(backup, existingKeys, normalizeTerm) {
   };
 }
 
-/** The settings to restore: known settings only, without the ones that need a permission. */
-export function restorableSettings(saved, defaults) {
+/**
+ * The settings to restore: known settings only, without the ones that need a permission. withPermission
+ * keeps those too, for syncing between computers, where each computer asks for the permission itself.
+ */
+export function restorableSettings(saved, defaults, { withPermission = false } = {}) {
   const out = {};
   for (const [key, value] of Object.entries(saved || {})) {
-    if (!(key in defaults) || PERMISSION_SETTINGS.includes(key)) continue;
+    if (!(key in defaults) || (!withPermission && PERMISSION_SETTINGS.includes(key))) continue;
     const fallback = defaults[key];
     // The popup keeps numbers from its drop-downs as text, such as "30".
     const numeric = typeof fallback === 'number' && typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value));

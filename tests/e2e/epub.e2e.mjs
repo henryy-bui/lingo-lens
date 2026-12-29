@@ -556,6 +556,26 @@ describe('EPUB books', { skip: skipReason }, () => {
     await page.waitFor(`/no longer on this computer/.test(document.querySelector('#message').textContent)`);
   });
 
+  test('the look chosen in the book is kept for the other computers, and a look chosen there is shown here', async () => {
+    await openLibrary();
+    await choose(makeZip(BOOK), 'garden.epub');
+    await bookShown();
+    await click('[data-view="font"][value="serif"]');
+    await page.waitFor(`chrome.storage.local.get('viewPrefs').then(({ viewPrefs }) => JSON.parse(viewPrefs?.['lingolens-book-view'] || '{}').font === 'serif')`);
+    // As the background stores it after another computer chose larger text and the dark colours.
+    const view = JSON.parse(await page.eval(`localStorage.getItem('lingolens-book-view')`));
+    const stored = async (change) => page.eval(`chrome.storage.local.set({ viewPrefs: { 'lingolens-book-view': ${JSON.stringify(JSON.stringify({ ...view, ...change }))} } })`);
+    await stored({ size: 30, theme: 'dark' });
+    await page.waitFor(`document.querySelector('#size-now').textContent === '30' && document.documentElement.dataset.theme === 'dark'`);
+    assert.equal(await page.eval(`document.documentElement.dataset.font`), 'serif');
+    // A choice that arrived while the book was closed is there before the book is drawn.
+    await openLibrary();
+    await stored({ size: 14, theme: 'sepia' });
+    await page.eval(`history.back(), true`);
+    await bookShown();
+    await page.waitFor(`document.querySelector('#size-now').textContent === '14' && document.documentElement.dataset.theme === 'sepia'`);
+  });
+
   test('no errors were logged', async () => {
     assert.deepEqual(page.errors(), []);
   });

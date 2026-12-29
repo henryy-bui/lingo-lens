@@ -455,7 +455,15 @@ async function setupWebControls(tab) {
 
   async function render() {
     const settings = await getSettings();
-    for (const [key, toggle] of Object.entries(toggles)) toggle.checked = !!settings[key] && access[originsFor(key)[0]];
+    for (const [key, toggle] of Object.entries(toggles)) {
+      const allowed = access[originsFor(key)[0]];
+      toggle.checked = !!settings[key] && allowed;
+      // Turned on on another computer of the account: Chrome has to allow it on each computer.
+      const label = toggle.closest('label');
+      const note = label.nextElementSibling?.classList.contains('wish') ? label.nextElementSibling : null;
+      if (settings[key] && !allowed && !note) label.after(Object.assign(document.createElement('p'), { className: 'hint wish', textContent: 'This is turned on for your account. Tick it to allow it on this computer too.' }));
+      else if (!(settings[key] && !allowed) && note) note.remove();
+    }
     const disabled = (settings.disabledSites || []).includes(host);
     $('site-row').hidden = !(toggles.webButton.checked || toggles.webHighlight.checked) || !host;
     $('site-text').textContent = disabled ? `Turned off on ${host}` : `Working on ${host}`;

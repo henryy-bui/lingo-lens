@@ -1,7 +1,8 @@
 /*
  * Keeps everything the same on all the computers where the learner signs in with the same Google
  * account: the library (books, PDFs and texts with the place in each, the bookmarks and the files
- * themselves), the settings, the connected sheet, the stories, the grammar notes and the practice.
+ * themselves), the settings, the connected sheet, the stories, the grammar notes, the practice, the
+ * look of the readers and the translations of the sentence practice.
  *
  * It is all kept in a folder called "LingoLens" in the learner's own Google Drive: one small file
  * with the records of the account (see src/shared/account-merge.js for how computers are joined)
@@ -11,8 +12,9 @@
  * with what it saw last, so nothing else needs to know about syncing. It works the same way when
  * syncing is off or there is no connection: the changes are sent the next time.
  *
- * Not synced: the key of the AI service, which stays on the computer it was typed on, the settings
- * that need a permission of Chrome, and what can be made again (the cached words, translations and covers).
+ * Not synced: the key of the AI service, which stays on the computer it was typed on, and what can be
+ * made again at no cost (the cached words and covers). A setting that needs a permission of Chrome is
+ * synced as a wish: it starts to work on a computer once the learner allows it in the popup there.
  * The words are in the sheet, and the streak and the review history in its progress tab.
  */
 import '../shared/common.js';
@@ -21,8 +23,8 @@ import * as drive from './drive.js';
 import { libraryFiles } from './library-files.js';
 import { withStorageLock } from './outbox.js';
 import { disconnectSheet, isTemporaryFailure } from './vocabulary.js';
-import { PERMISSION_SETTINGS, restorableSettings } from '../shared/backup.js';
-import { joinRecords, makeState, noteChanges, readState, STATE_VERSION } from '../shared/account-merge.js';
+import { restorableSettings } from '../shared/backup.js';
+import { joinRecords, makeState, noteChanges, readState, stableString, STATE_VERSION } from '../shared/account-merge.js';
 
 const { DEFAULT_SETTINGS } = globalThis.LV;
 
@@ -49,10 +51,12 @@ const LISTS = {
   story: { key: 'stories', at: (story) => time(story.created) },
 };
 /* An object under one key, of which every entry is a record. */
-const MAPS = { note: 'grammarNotes', gp: 'grammarPractice', file: FILES_KEY };
+const MAPS = { note: 'grammarNotes', gp: 'grammarPractice', file: FILES_KEY, view: 'viewPrefs', tr: 'sentenceTranslations' };
+/* Kinds of which a record is a list of answers that cost something to make. Two computers that added to it keep both. */
+const JOINED = ['tr'];
 /* A key that is one record. */
 const WHOLE = ['sentencePractice', 'storyPrefs', 'linePractice'];
-const SYNCED_SETTINGS = Object.keys(DEFAULT_SETTINGS).filter((name) => !PERMISSION_SETTINGS.includes(name) && name !== 'syncAccount');
+const SYNCED_SETTINGS = Object.keys(DEFAULT_SETTINGS).filter((name) => name !== 'syncAccount');
 const bookmarksKey = (id) => `bookmarks-${id}`; // as in src/book/books.js
 
 const LOCAL_KEYS = [...Object.values(LISTS).map((list) => list.key), ...Object.values(MAPS), ...WHOLE];
@@ -110,7 +114,9 @@ function applyRecords(apply) {
         const key = MAPS[kind];
         const { [key]: stored } = await chrome.storage.local.get(key);
         const next = Object.fromEntries(entriesOf(stored));
-        for (const { id, value, gone } of records) gone ? delete next[id] : (next[id] = value);
+        // What only this computer has in a joined record is seen as a change afterwards, and sent to the others.
+        const joined = (mine, theirs) => (JOINED.includes(kind) && entriesOf(mine).length && entriesOf(theirs).length ? { ...mine, ...theirs } : theirs);
+        for (const { id, value, gone } of records) gone ? delete next[id] : (next[id] = joined(next[id], value));
         await chrome.storage.local.set({ [key]: next });
       } else if (kind === 'one') {
         for (const { id, value, gone } of records) {
@@ -122,7 +128,7 @@ function applyRecords(apply) {
       } else if (kind === 'set') {
         const wanted = Object.fromEntries(records.filter((record) => !record.gone && SYNCED_SETTINGS.includes(record.id)).map((record) => [record.id, record.value]));
         const { settings } = await chrome.storage.sync.get('settings');
-        await chrome.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...(settings || {}), ...restorableSettings(wanted, DEFAULT_SETTINGS) } });
+        await chrome.storage.sync.set({ settings: { ...DEFAULT_SETTINGS, ...(settings || {}), ...restorableSettings(wanted, DEFAULT_SETTINGS, { withPermission: true }) } });
       } else if (kind === 'sheet') {
         const [{ value, gone }] = records;
         if (gone) await disconnectSheet();
@@ -199,7 +205,9 @@ async function syncRecords({ force = false } = {}) {
   const own = await readOwn();
   const now = Date.now();
   const local = await readLocal(own.seen);
-  const noted = noteChanges(own.seen, local, now, { first: !own.ready });
+  // A setting that starts to be synced and was never changed here must not switch it off on the other computers.
+  const untouched = (name, value) => name.startsWith('set:') && stableString(value) === stableString(DEFAULT_SETTINGS[split(name)[1]]);
+  const noted = noteChanges(own.seen, local, now, { first: !own.ready, untouched });
   own.seen = noted.seen;
   await saveOwn(own); // kept before anything is sent, so a change keeps its time while there is no connection
 

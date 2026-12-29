@@ -68,9 +68,11 @@ export const makeState = (items) => ({ format: STATE_FORMAT, version: STATE_VERS
 /**
  * Notes what changed on this computer since the last time. local is a Map of the records stored now.
  * Returns { seen, changed }, where changed says that there is something to send or to fetch again.
- * With first: true nothing was synced here before, so the records get no time.
+ * With first: true nothing was synced here before, so the records get no time. A new record for which
+ * untouched(name, value) is true gets no time either: the learner never chose it (a setting that a newer
+ * LingoLens started to sync, still as it comes), so it gives way to what another computer has.
  */
-export function noteChanges(seen, local, now, { first = false } = {}) {
+export function noteChanges(seen, local, now, { first = false, untouched = () => false } = {}) {
   const next = {};
   let changed = false;
   const later = (old) => Math.max(now, (old?.at || 0) + 1);
@@ -81,7 +83,7 @@ export function noteChanges(seen, local, now, { first = false } = {}) {
       // Seen on this computer now, so when it is missing later the learner removed it (see "fresh" below).
       next[name] = old.fresh ? { at: old.at, sig } : old;
     } else {
-      next[name] = { at: first && !old ? 0 : later(old), sig };
+      next[name] = { at: !old && (first || untouched(name, value)) ? 0 : later(old), sig };
       changed = true;
     }
   }
