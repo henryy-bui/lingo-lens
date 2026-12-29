@@ -19,6 +19,7 @@ function computer(local = {}, { signedIn = true } = {}) {
   const { chrome } = globalThis;
   const files = createFakeLibraryFiles();
   Object.assign(storage.local, local);
+  storage.sync.settings = { sendFiles: true }; // most tests are about files that go to Drive. A learner starts without it
   const use = () => {
     globalThis.chrome = chrome;
     useLibraryFiles(files);
@@ -218,7 +219,7 @@ test('a learner who keeps only the books read last makes room once Drive holds t
   const desk = computer({ epubBooks: [book('k1', read('03')), book('k2', read('02')), book('k3', read('01'))] });
   for (const id of ['k1', 'k2', 'k3']) await desk.files.put('book', id, epub(`the book ${id}`));
   await desk.files.keepCover('book', 'k3', new Blob(['a cover'], { type: 'image/jpeg' }));
-  desk.storage.sync.settings = { keepFiles: '1' };
+  desk.storage.sync.settings = { sendFiles: true, keepFiles: '1' };
   await desk.sync();
   assert.equal(drive.marked('book').length, 3, 'every book is in Drive first');
   assert.ok(await desk.files.get('book', 'k1'), 'the book read last stays');
@@ -246,7 +247,7 @@ test('a learner who keeps only the books read last makes room once Drive holds t
   assert.ok(await lap.files.get('book', 'k2'), 'a computer that keeps all fetches the small books');
   assert.equal({ ...lap.storage.sync.settings }.keepFiles ?? 'all', 'all', 'the choice is not shared');
   const slim = computer();
-  slim.storage.sync.settings = { keepFiles: '3' };
+  slim.storage.sync.settings = { sendFiles: true, keepFiles: '3' };
   await slim.sync();
   assert.deepEqual(await slim.files.ids('book'), []);
   assert.equal(await (await slim.files.cover('book', 'k3')).text(), 'a cover', 'the shelf shows the cover of a book that was never opened here');
@@ -260,6 +261,27 @@ test('a learner who keeps only the books read last makes room once Drive holds t
   await desk.sync();
   assert.equal(drive.marked('cover').length, 0);
   assert.equal(drive.marked('book').length, 2);
+});
+
+test('no file goes to Drive before the learner chooses it, and a file that is there already stays', async () => {
+  const desk = computer({ epubBooks: [book('n1'), book('n2')] });
+  await desk.files.put('book', 'n1', epub('one'));
+  await desk.files.put('book', 'n2', epub('two'));
+  await desk.sync();
+  assert.equal(drive.marked('book').length, 2, 'sent by a learner who has everything sent');
+
+  desk.storage.sync.settings = {}; // as a learner starts: nothing is sent by itself
+  desk.storage.local.epubBooks = [book('n3'), ...desk.storage.local.epubBooks];
+  await desk.files.put('book', 'n3', epub('three'));
+  await desk.sync();
+  await desk.sync();
+  assert.deepEqual(drive.marked('book').map((file) => file.name).sort(), ['Book n1.epub', 'Book n2.epub'], 'the new book stays here, and the two in Drive are left there');
+  assert.equal(drive.state()['book:n3'].value.title, 'Book n3', 'its place on the shelf is shared all the same');
+
+  desk.storage.local.fileSync = { n3: 'on', n1: 'off' };
+  await desk.sync();
+  await desk.sync();
+  assert.deepEqual(drive.marked('book').map((file) => file.name).sort(), ['Book n2.epub', 'Book n3.epub']);
 });
 
 test('the learner chooses for each book whether its file goes to Drive', async () => {
@@ -296,7 +318,7 @@ test('the learner chooses for each book whether its file goes to Drive', async (
   await desk.sync();
   await desk.sync();
   const bare = computer();
-  bare.storage.sync.settings = { keepFiles: '1' };
+  bare.storage.sync.settings = { sendFiles: true, keepFiles: '1' };
   await bare.sync();
   bare.storage.local.fileSync = { m1: 'off', m2: 'off' };
   await bare.sync();
@@ -310,7 +332,7 @@ test('a file that was deleted in Drive stays on the computer and is sent again',
   await desk.sync();
   const inDrive = drive.marked('book').find((file) => file.name === 'Book d2.epub');
   inDrive.trashed = true;
-  desk.storage.sync.settings = { keepFiles: '1' };
+  desk.storage.sync.settings = { sendFiles: true, keepFiles: '1' };
   await desk.sync();
   assert.ok(await desk.files.get('book', 'd2'), 'the only copy is never dropped');
   await desk.sync();

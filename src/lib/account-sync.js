@@ -333,11 +333,14 @@ async function idsToKeep(entries) {
   return new Set([...entries].sort((a, b) => b.at - a.at).slice(0, count).map((entry) => entry.id));
 }
 
-/** Tells for the id of a book or PDF whether the learner wants its file in Drive. */
-async function sendChoice() {
+/**
+ * Tells for the id of a book or PDF whether the learner wants its file in Drive. Without a choice the setting
+ * decides, and a file that is in Drive already stays there: only the learner's own "off" takes a file out.
+ */
+async function sendChoice(known) {
   const [{ [SEND_KEY]: chosen = {} }, { settings }] = await Promise.all([chrome.storage.local.get(SEND_KEY), chrome.storage.sync.get('settings')]);
-  const byDefault = { ...DEFAULT_SETTINGS, ...(settings || {}) }.sendFiles !== false;
-  return (id) => (chosen[id] ? chosen[id] === 'on' : byDefault);
+  const byDefault = !!{ ...DEFAULT_SETTINGS, ...(settings || {}) }.sendFiles;
+  return (id) => (chosen[id] ? chosen[id] === 'on' : byDefault || !!known[id]);
 }
 
 /**
@@ -358,7 +361,7 @@ async function syncFiles() {
   const here = {};
   for (const kind of Object.keys(FILE_TYPES)) here[kind] = new Set((await libraryFiles.ids(kind).catch(() => [])).map(String));
   const keep = await idsToKeep(entries);
-  const wanted = await sendChoice();
+  const wanted = await sendChoice(known);
   const live = new Set(entries.map((entry) => `${entry.kind}:${entry.id}`));
   const removedLongAgo = (name) => own.seen[name]?.gone && Date.now() - own.seen[name].at > UNDO_MS;
   let failure = null;

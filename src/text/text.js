@@ -128,11 +128,12 @@ const progressBar = ({ progress }) => h('div', { class: 'book-progress', 'aria-h
 /* The learner decides for each book and PDF whether its file goes to Google Drive (see src/lib/account-sync.js). */
 const SEND_KEY = 'fileSync';
 let sendChoices = {};
+let inDrive = {}; // the files Drive has, by the id of their book or PDF
 let syncing = false; // signed in, with the library kept the same on all computers
 
 function driveChoice(item) {
   if (!item.file || !syncing) return null;
-  const on = sendChoices[item.id] ? sendChoices[item.id] === 'on' : store.settings?.sendFiles !== false;
+  const on = sendChoices[item.id] ? sendChoices[item.id] === 'on' : !!store.settings?.sendFiles || !!inDrive[item.id]; // as sendChoice of account-sync.js
   const choose = async () => {
     const { [SEND_KEY]: chosen = {} } = await chrome.storage.local.get(SEND_KEY);
     await chrome.storage.local.set({ [SEND_KEY]: { ...chosen, [item.id]: on ? 'off' : 'on' } });
@@ -174,7 +175,8 @@ let openedHere = {};
 
 /** What was opened here. The first time, that is what this computer holds: the texts, the PDFs from the web and the books and PDFs whose file is here. */
 async function loadOpened() {
-  sendChoices = (await chrome.storage.local.get(SEND_KEY))[SEND_KEY] || {};
+  const kept = await chrome.storage.local.get([SEND_KEY, 'syncFiles']);
+  [sendChoices, inDrive] = [kept[SEND_KEY] || {}, kept.syncFiles || {}];
   openedHere = await readOpened();
   if ((await chrome.storage.local.get(OPENED_READY_KEY))[OPENED_READY_KEY]) return;
   const files = await Promise.all(['book', 'pdf'].map((kind) => libraryFiles.ids(kind).catch(() => [])));
@@ -533,8 +535,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
     texts = changes[STORE_KEY].newValue || [];
     if (!reading) renderLibrary();
   }
-  if (changes[SEND_KEY]) {
-    sendChoices = changes[SEND_KEY].newValue || {};
+  if (changes[SEND_KEY] || changes.syncFiles) {
+    if (changes[SEND_KEY]) sendChoices = changes[SEND_KEY].newValue || {};
+    if (changes.syncFiles) inDrive = changes.syncFiles.newValue || {};
     if (!reading) renderShelf();
   }
   // A book, PDF or text was opened in another tab.

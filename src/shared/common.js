@@ -337,8 +337,8 @@
     // The library, the settings, the stories and the practice are shared between computers through the learner's Google Drive.
     syncAccount: true,
     // Files of books kept on this computer: 'all', or '3' or '1' for those read last.
-    // The files of books and PDFs go to Drive, unless the learner chose otherwise for one of them.
-    sendFiles: true,
+    // The files of books and PDFs go to Drive by themselves. Off at first: the learner chooses it for each one.
+    sendFiles: false,
     keepFiles: 'all',
     // A copy of each EPUB book is kept in LingoLens. Without one, its file is chosen again each time.
     keepBooks: true,
