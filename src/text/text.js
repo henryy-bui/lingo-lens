@@ -26,6 +26,8 @@ import { EpubError } from '../shared/epub.js';
 import { ZipError } from '../shared/zip.js';
 import { addBook, listBookmarks, listBooks, removeBook } from '../book/books.js';
 import { coverOf } from '../book/covers.js';
+import { libraryFiles } from '../lib/library-files.js';
+import { markOpened, OPENED_KEY, OPENED_READY_KEY, readOpened } from '../ui/opened-here.js';
 import { handOver, listRecent, pageToOpen, pdfCover, removeRecent } from '../reader/recent.js';
 import { keepPref, pullPrefs } from '../ui/view-prefs.js';
 import { arrangeShelf, linkIn, nextToRead, pdfStatus } from '../shared/shelf.js';
@@ -146,6 +148,23 @@ let shelfKind = 'all';
 
 const everything = () => [...books.map(bookItem), ...pdfs.map(pdfItem), ...texts.map(textItem)];
 
+/* Two lists: what was opened on this computer, and everything of the account. */
+const TAB_KEY = 'lingolens-library-tab';
+const TABS = [['here', 'Reading', 'What you opened on this computer'], ['all', 'Library', 'Everything in your library, on all your computers']];
+let openedHere = {};
+
+/** What was opened here. The first time, that is what this computer holds: the texts, the PDFs from the web and the books and PDFs whose file is here. */
+async function loadOpened() {
+  openedHere = await readOpened();
+  if ((await chrome.storage.local.get(OPENED_READY_KEY))[OPENED_READY_KEY]) return;
+  const files = await Promise.all(['book', 'pdf'].map((kind) => libraryFiles.ids(kind).catch(() => [])));
+  const here = new Set(files.flat().map(String));
+  const linked = new Set(pdfs.filter((pdf) => pdf.kind === 'url').map((pdf) => String(pdf.id)));
+  await markOpened(...everything().filter((item) => item.kind === 'TEXT' || here.has(String(item.id)) || linked.has(String(item.id))).map((item) => item.id));
+  await chrome.storage.local.set({ [OPENED_READY_KEY]: true });
+  openedHere = await readOpened();
+}
+
 function renderContinue() {
   const item = nextToRead(everything());
   $('continue').hidden = !item;
@@ -158,7 +177,17 @@ function renderContinue() {
 }
 
 function renderShelf() {
-  const all = everything();
+  const whole = everything();
+  const mine = whole.filter((item) => openedHere[item.id]);
+  const tab = mine.length && localStorage.getItem(TAB_KEY) !== 'all' ? 'here' : 'all'; // with nothing opened here, the library is shown
+  const all = tab === 'here' ? mine : whole;
+  $('shelf-tabs').hidden = !whole.length;
+  for (const button of $('shelf-tabs').children) {
+    const here = button.dataset.tab === 'here';
+    button.disabled = here && !mine.length;
+    button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
+    button.lastChild.textContent = (here ? mine : whole).length;
+  }
   const link = linkIn($('shelf-query').value);
   const query = link ? '' : $('shelf-query').value.trim();
   const has = (kind) => all.some((item) => item.kind === kind);
@@ -168,7 +197,7 @@ function renderShelf() {
   const shown = arrangeShelf(all, { query, kind: shelfKind, sort });
   $('book-list').replaceChildren(...shown.map(bookCard));
 
-  $('book-intro').hidden = all.length > 0;
+  $('book-intro').hidden = whole.length > 0;
   $('shelf-query').placeholder = all.length ? 'Search, or paste a link to a PDF' : 'Paste a link to a PDF';
   $('shelf-sort').hidden = all.length < 2;
   $('shelf-sort').value = sort;
@@ -203,6 +232,11 @@ function refilter() {
 }
 
 $('shelf-query').addEventListener('input', refilter);
+$('shelf-tabs').append(
+  ...TABS.map(([tab, label, title]) =>
+    h('button', { type: 'button', 'data-tab': tab, title, onclick: () => (localStorage.setItem(TAB_KEY, tab), refilter()) }, label, h('span'))
+  )
+);
 $('shelf-kinds').append(...KINDS.map(([kind, label]) => h('button', { type: 'button', 'data-kind': kind, onclick: () => ((shelfKind = kind), refilter()) }, label, h('span'))));
 $('shelf-clear').addEventListener('click', () => {
   $('shelf-query').value = '';
@@ -444,6 +478,7 @@ function route() {
   document.title = item ? `${item.title} | LingoLens` : 'LingoLens Library';
   if (item) {
     item.read = new Date().toISOString(); // the shelf puts what was read last first
+    markOpened(item.id);
     saveTexts();
     renderText();
     window.scrollTo(0, 0);
@@ -473,6 +508,16 @@ chrome.storage.onChanged.addListener((changes, area) => {
     texts = changes[STORE_KEY].newValue || [];
     if (!reading) renderLibrary();
   }
+  // A book, PDF or text was opened in another tab.
+  if (changes[OPENED_KEY]) {
+    openedHere = changes[OPENED_KEY].newValue || {};
+    if (!reading) renderShelf();
+  }
+  // The cover of a book another computer added came from Drive: the books shown without one ask again.
+  if (changes.coversAt) {
+    for (const [id, cover] of [...covers]) cover.then((src) => src || covers.get(id) !== cover || covers.delete(id));
+    setTimeout(() => reading || renderLibrary(), 300);
+  }
   // A book or PDF another computer added, removed or read on. The lists are read once for several changes.
   if (!changes.epubBooks && !changes.readerRecent) return;
   clearTimeout(shelfTimer);
@@ -486,10 +531,11 @@ store.onChange(() => reading && !form.isOpen() && renderText());
 // Back on this tab after a while: what the other computers changed meanwhile is asked for, which costs one small request.
 document.addEventListener('visibilitychange', () => document.hidden || syncAccountNow(15000).then(renderSync));
 const showOrder = () => reading || renderShelf(); // the order of the shelf chosen on another computer
-Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), listRecent(), store.ready, pullPrefs([SORT_KEY], showOrder)]).then(([saved, kept, opened]) => {
+Promise.all([chrome.storage.local.get(STORE_KEY), listBooks(), listRecent(), store.ready, pullPrefs([SORT_KEY], showOrder)]).then(async ([saved, kept, opened]) => {
   texts = Array.isArray(saved[STORE_KEY]) ? saved[STORE_KEY] : [];
   books = kept;
   pdfs = opened;
+  await loadOpened();
   route();
   renderSync();
   syncAccountNow(15000).then(renderSync); // what the other computers changed arrives through chrome.storage

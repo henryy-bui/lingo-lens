@@ -525,6 +525,10 @@ describe('EPUB books', { skip: skipReason }, () => {
     await page.eval(`chrome.storage.local.set({ epubBooks: ${JSON.stringify([...others, mine])} })`);
     await openLibrary();
     await page.reload();
+    // The books that were never opened on this computer wait under Library, and the one that was is under Reading.
+    await page.waitFor(`document.querySelectorAll('#book-list li').length === 1 && document.querySelector('#shelf-tabs [data-tab="here"]').getAttribute('aria-pressed') === 'true'`);
+    assert.equal(await page.eval(`[...document.querySelectorAll('#shelf-tabs button')].map((button) => button.firstChild.textContent + ' ' + button.lastChild.textContent).join(', ')`), 'Reading 1, Library 20');
+    await click('#shelf-tabs [data-tab="all"]');
     await page.waitFor(`document.querySelectorAll('#book-list li').length === 20`);
     assert.equal(await page.eval(`document.querySelector('#book-list .book-name').textContent`), 'The Rich Garden', 'the book read last comes first');
     assert.match(await page.eval(`[...document.querySelectorAll('#book-list .book')].find((li) => li.innerText.startsWith('Book 0')).innerText`), /Finished/);

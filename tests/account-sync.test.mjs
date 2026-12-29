@@ -212,6 +212,71 @@ test('a large file waits until the learner opens the book', async () => {
   assert.equal(await fetchLibraryFile('nothing'), false);
 });
 
+/* The ids below are used by no other test: a file that was fetched a moment ago is never dropped, on whatever computer of a test. */
+test('a learner who keeps only the books read last makes room once Drive holds the others, and opens them again from Drive', async () => {
+  const read = (day) => ({ read: `2026-12-${day}T10:00:00.000Z` });
+  const desk = computer({ epubBooks: [book('k1', read('03')), book('k2', read('02')), book('k3', read('01'))] });
+  for (const id of ['k1', 'k2', 'k3']) await desk.files.put('book', id, epub(`the book ${id}`));
+  await desk.files.keepCover('book', 'k3', new Blob(['a cover'], { type: 'image/jpeg' }));
+  desk.storage.sync.settings = { keepFiles: '1' };
+  await desk.sync();
+  assert.equal(drive.marked('book').length, 3, 'every book is in Drive first');
+  assert.ok(await desk.files.get('book', 'k1'), 'the book read last stays');
+  assert.equal(await desk.files.get('book', 'k2'), null);
+  assert.equal(await desk.files.get('book', 'k3'), null);
+  assert.equal(await (await desk.files.cover('book', 'k3')).text(), 'a cover', 'the cover stays for the shelf');
+  assert.equal(desk.storage.local.epubBooks.length, 3, 'the books stay on the shelf');
+  assert.equal(desk.storage.sync.settings.keepFiles, '1');
+
+  // Opening a book that made room: its file comes back, and stays while it is being opened.
+  desk.use();
+  assert.equal(await fetchLibraryFile('k3'), true);
+  assert.equal(await (await desk.files.get('book', 'k3')).text(), 'the book k3');
+  await desk.sync();
+  assert.ok(await desk.files.get('book', 'k3'), 'it is not taken away under the page that opens it');
+  desk.storage.local.epubBooks = [book('k3', read('05')), book('k1', read('03')), book('k2', read('02'))];
+  clock += 11 * 60_000;
+  await desk.sync();
+  assert.ok(await desk.files.get('book', 'k3'));
+  assert.equal(await desk.files.get('book', 'k1'), null, 'the book read before it makes room');
+
+  // The other computer keeps its own choice, and fetches nothing before a book is opened once it chooses the same.
+  const lap = computer();
+  await lap.sync();
+  assert.ok(await lap.files.get('book', 'k2'), 'a computer that keeps all fetches the small books');
+  assert.equal({ ...lap.storage.sync.settings }.keepFiles ?? 'all', 'all', 'the choice is not shared');
+  const slim = computer();
+  slim.storage.sync.settings = { keepFiles: '3' };
+  await slim.sync();
+  assert.deepEqual(await slim.files.ids('book'), []);
+  assert.equal(await (await slim.files.cover('book', 'k3')).text(), 'a cover', 'the shelf shows the cover of a book that was never opened here');
+  assert.ok(slim.storage.local.coversAt, 'an open library is told');
+  assert.equal(drive.marked('cover').length, 1);
+
+  // Removing the book takes its cover out of Drive too.
+  desk.storage.local.epubBooks = desk.storage.local.epubBooks.filter((item) => item.id !== 'k3');
+  await desk.sync();
+  clock += 2 * 60_000;
+  await desk.sync();
+  assert.equal(drive.marked('cover').length, 0);
+  assert.equal(drive.marked('book').length, 2);
+});
+
+test('a file that was deleted in Drive stays on the computer and is sent again', async () => {
+  const desk = computer({ epubBooks: [book('d1', { read: '2026-12-03T10:00:00.000Z' }), book('d2')] });
+  await desk.files.put('book', 'd1', epub('one'));
+  await desk.files.put('book', 'd2', epub('two'));
+  await desk.sync();
+  const inDrive = drive.marked('book').find((file) => file.name === 'Book d2.epub');
+  inDrive.trashed = true;
+  desk.storage.sync.settings = { keepFiles: '1' };
+  await desk.sync();
+  assert.ok(await desk.files.get('book', 'd2'), 'the only copy is never dropped');
+  await desk.sync();
+  assert.equal(drive.marked('book').filter((file) => file.name === 'Book d2.epub').length, 1, 'Drive has it again');
+  assert.equal(await desk.files.get('book', 'd2'), null, 'and then it makes room');
+});
+
 test('a removed book leaves the other computer and, a minute later, Drive. Undo brings it back', async () => {
   const desk = computer({ epubBooks: [book('b1')] });
   await desk.files.put('book', 'b1', epub('the book'));

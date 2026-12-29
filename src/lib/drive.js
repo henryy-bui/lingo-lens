@@ -71,6 +71,17 @@ export async function fileChecksum(fileId) {
   return (await googleFetch(`${FILES}/${encodeURIComponent(fileId)}?fields=md5Checksum`))?.md5Checksum || '';
 }
 
+/** True when Drive has the whole file and it is not in the bin, so the copy on this computer can go. */
+export async function holdsFile(fileId, size) {
+  try {
+    const about = await googleFetch(`${FILES}/${encodeURIComponent(fileId)}?fields=size,trashed`);
+    return !!about && !about.trashed && Number(about.size) === size;
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+    return false;
+  }
+}
+
 /** Moves a file to the bin of the learner's Drive, where Google keeps it for 30 days. A file that is gone already is fine. */
 export async function binFile(fileId) {
   try {

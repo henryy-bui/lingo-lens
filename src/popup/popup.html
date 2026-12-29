@@ -231,6 +231,15 @@
         <p class="hint">Your daily counts are kept in a tab called LingoLens Progress in your own Google Sheet.</p>
         <label class="toggle"><input type="checkbox" data-setting="syncAccount"><span>Keep my library and settings the same on all my computers</span></label>
         <p class="hint">Your books, PDFs and texts with the place in each, your bookmarks, stories, practice and settings are kept in a folder called LingoLens in your own Google Drive. Sign in with the same Google account on another computer and they are all there.</p>
+        <label class="select-row">
+          <span>Books and PDFs kept on this computer</span>
+          <select data-setting="keepFiles" class="input">
+            <option value="all">All of them</option>
+            <option value="3">The 3 I read last</option>
+            <option value="1">Only the one I read last</option>
+          </select>
+        </label>
+        <p class="hint">To save space, the files of the other books stay only in your Google Drive. They keep their place on the shelf, and LingoLens gets a file again when you open its book, which needs a connection. This works while your library is kept the same on all your computers.</p>
       </section>
 
       <section class="card">

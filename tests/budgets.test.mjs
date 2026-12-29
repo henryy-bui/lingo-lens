@@ -45,7 +45,8 @@ test('the package stays within its size budget', (t) => {
   // Raised to 1560 KB on 2026-12-26 for syncing an account between computers: joining the records, the Google Drive calls,
   // sending and fetching the files of books in pieces. Only the background worker loads it.
   // Raised to 1570 KB on 2026-12-28 for syncing the look of the readers, the options that need a permission and the translations.
-  assert.ok(parts.src < 1570 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised to 1580 KB on 2026-12-29 for keeping only the books read last on a computer and for sharing the covers.
+  assert.ok(parts.src < 1580 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {
@@ -60,7 +61,8 @@ test('the scripts each page loads stay within their budgets', (t) => {
   // Udemy, Coursera and Netflix raised by 5 KB on 2026-12-15 for the LingoLens keys they now share with YouTube and
   // for saving words from the transcript.
   // Coursera raised by 1 KB on 2026-12-26 for the setting that switches syncing between computers on or off.
-  const budgets = { website: 66, youtube: 134, udemy: 124, coursera: 119, netflix: 125 }; // KB
+  // Netflix raised by 1 KB on 2026-12-29 for the setting that keeps only the books read last on a computer.
+  const budgets = { website: 66, youtube: 134, udemy: 124, coursera: 119, netflix: 126 }; // KB
   const sizes = pageScriptBytes();
   for (const [page, budget] of Object.entries(budgets)) {
     t.diagnostic(`${page}: ${(sizes[page] / KB).toFixed(0)} KB (budget ${budget} KB)`);

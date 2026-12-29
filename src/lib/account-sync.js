@@ -16,6 +16,9 @@
  * made again at no cost (the cached words and covers). A setting that needs a permission of Chrome is
  * synced as a wish: it starts to work on a computer once the learner allows it in the popup there.
  * The words are in the sheet, and the streak and the review history in its progress tab.
+ *
+ * A learner who is short of space chooses to keep only the files of the books read last on a computer
+ * (the keepFiles setting). The others stay on the shelf and in Drive, and are fetched again when opened.
  */
 import '../shared/common.js';
 import { ApiError, AuthError, getAccount } from './auth.js';
@@ -30,12 +33,14 @@ const { DEFAULT_SETTINGS } = globalThis.LV;
 
 export const SYNC_KEY = 'accountSync'; // { seen, ready, unsent, stateId, folderId, sum }, see syncRecords
 export const STATUS_KEY = 'accountSyncStatus'; // { syncedAt, error, fileError }, each error { code, message } or null, for the pages
-export const FILES_KEY = 'syncFiles'; // { [id of a book or PDF]: { drive, size, name, type, kind } }: its file in Drive
+export const FILES_KEY = 'syncFiles'; // { [id of a book or PDF]: { drive, size, name, type, kind, cover } }: its file in Drive, and its cover { drive, size } once one was made
+export const COVERS_KEY = 'coversAt'; // when a cover last came from Drive, so an open library shows it
 const UPLOADS_KEY = 'syncUploads'; // { [id]: address }: uploads that were started, to go on with them
 
 const FOLDER_NAME = 'LingoLens';
 const STATE_NAME = 'LingoLens sync data.json';
 const SMALL_FILE_BYTES = 30 * 1024 * 1024; // smaller files are fetched at once, larger ones when the learner opens them
+const OPENING_MS = 10 * 60_000; // a file fetched this short ago is being opened, and stays whatever the learner chose to keep
 const UNDO_MS = 60_000; // a removed book stays in Drive this long, as the library offers to bring it back
 const QUIET_MS = 30_000;
 const FRESH_MS = 4000; // a page that asks for news this soon after the last answer gets that answer, as when a book is opened from the library
@@ -57,7 +62,7 @@ const MAPS = { note: 'grammarNotes', gp: 'grammarPractice', file: FILES_KEY, vie
 const JOINED = ['tr'];
 /* A key that is one record. */
 const WHOLE = ['sentencePractice', 'storyPrefs', 'linePractice'];
-const SYNCED_SETTINGS = Object.keys(DEFAULT_SETTINGS).filter((name) => name !== 'syncAccount');
+const SYNCED_SETTINGS = Object.keys(DEFAULT_SETTINGS).filter((name) => !['syncAccount', 'keepFiles'].includes(name)); // both are a choice for one computer
 const bookmarksKey = (id) => `bookmarks-${id}`; // as in src/book/books.js
 
 const LOCAL_KEYS = [...Object.values(LISTS).map((list) => list.key), ...Object.values(MAPS), ...WHOLE];
@@ -245,12 +250,12 @@ async function syncRecords({ force = false } = {}) {
 
 const FILE_TYPES = { book: 'application/epub+zip', pdf: 'application/pdf' };
 
-/** The books and PDFs of the library whose file LingoLens keeps: [{ kind, id, name }]. */
+/** The books and PDFs of the library whose file LingoLens keeps: [{ kind, id, name, at }], where at is when it was read last. */
 async function keptEntries() {
   const { epubBooks, readerRecent } = await chrome.storage.local.get(['epubBooks', 'readerRecent']);
   return [
-    ...itemsOf(epubBooks).map((book) => ({ kind: 'book', id: String(book.id), name: `${String(book.title || 'Book').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'Book'}.epub` })),
-    ...itemsOf(readerRecent).filter((pdf) => pdf.kind === 'local').map((pdf) => ({ kind: 'pdf', id: String(pdf.id), name: pdf.name || 'Document.pdf' })),
+    ...itemsOf(epubBooks).map((book) => ({ kind: 'book', id: String(book.id), name: `${String(book.title || 'Book').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'Book'}.epub`, at: LISTS.book.at(book) })),
+    ...itemsOf(readerRecent).filter((pdf) => pdf.kind === 'local').map((pdf) => ({ kind: 'pdf', id: String(pdf.id), name: pdf.name || 'Document.pdf', at: LISTS.pdf.at(pdf) })),
   ];
 }
 
@@ -285,6 +290,7 @@ async function sendFile(own, { kind, id, name }, file) {
 }
 
 const fetching = new Map(); // id -> the promise of a file being fetched, so it is never fetched twice at once
+const fetchedAt = new Map(); // id -> when its file was fetched, see OPENING_MS
 
 /** Fetches the file of a book or PDF from Drive and keeps it on this computer. Returns false when Drive has none. */
 function fetchFile(id) {
@@ -305,6 +311,7 @@ function fetchFile(id) {
           return false;
         }
         await libraryFiles.put(about.kind, id, new File([blob], about.name || id, { type: blob.type }));
+        fetchedAt.set(id, Date.now());
         return true;
       })().finally(() => fetching.delete(id))
     );
@@ -312,9 +319,21 @@ function fetchFile(id) {
   return fetching.get(id);
 }
 
+/** The ids of the books and PDFs whose file stays on this computer, or null when the learner keeps them all. */
+let keptAs; // the choice the last round of the files worked with, so a new choice is carried out at once
+const keepChoice = async () => String({ ...DEFAULT_SETTINGS, ...((await chrome.storage.sync.get('settings')).settings || {}) }.keepFiles);
+async function idsToKeep(entries) {
+  keptAs = await keepChoice();
+  const count = Number(keptAs);
+  if (!(count >= 1)) return null;
+  return new Set([...entries].sort((a, b) => b.at - a.at).slice(0, count).map((entry) => entry.id));
+}
+
 /**
  * Sends the files Drive does not have yet, fetches the small ones this computer does not have, and
- * tidies up after a book was removed. Returns true when the list of files in Drive changed.
+ * tidies up after a book was removed. The covers go the same way, all of them. For a learner who keeps only the books read last, no file is
+ * fetched before its book is opened, and the files of the other books leave this computer once Drive
+ * is seen to hold them. Returns true when the list of files in Drive changed.
  * A file that fails does not stop the others. The first failure is thrown at the end.
  * It runs next to the syncing of the records and never holds it up, as a large book takes minutes.
  */
@@ -326,6 +345,7 @@ async function syncFiles() {
   const entries = await keptEntries();
   const here = {};
   for (const kind of Object.keys(FILE_TYPES)) here[kind] = new Set((await libraryFiles.ids(kind).catch(() => [])).map(String));
+  const keep = await idsToKeep(entries);
   const live = new Set(entries.map((entry) => `${entry.kind}:${entry.id}`));
   const removedLongAgo = (name) => own.seen[name]?.gone && Date.now() - own.seen[name].at > UNDO_MS;
   let failure = null;
@@ -343,7 +363,43 @@ async function syncFiles() {
     if (!about && kept) {
       const file = await libraryFiles.get(entry.kind, entry.id).catch(() => null);
       if (file) await attempt(() => sendFile(own, entry, file));
-    } else if (about && !kept && about.size <= SMALL_FILE_BYTES) await attempt(() => fetchFile(entry.id));
+    } else if (about && !kept && !keep && about.size <= SMALL_FILE_BYTES) await attempt(() => fetchFile(entry.id));
+  }
+
+  // The covers are small, so every computer has them all, also of a book whose file it does not keep or has not fetched yet.
+  let covered = false;
+  for (const [entry, about] of entries.map((entry) => [entry, known[entry.id]])) {
+    if (!about?.drive) continue; // a book that was sent in this round has its cover sent in the next
+    await attempt(async () => {
+      const mine = await libraryFiles.cover(entry.kind, entry.id);
+      const made = mine instanceof Blob && mine.size > 0;
+      if (!about.cover && made) {
+        const id = await inFolder(own, (folderId) => drive.uploadFile(mine, { name: `${entry.name}.jpg`, mark: 'cover', folderId }));
+        await changeFiles((all) => all[entry.id] && (all[entry.id].cover = { drive: id, size: mine.size }));
+      } else if (about.cover?.drive && !made) {
+        const cover = await drive.downloadFile(about.cover.drive, about.cover.size, { type: 'image/jpeg' }).catch((err) => {
+          if (err?.status !== 404) throw err;
+          return null; // deleted in Drive: a computer that has the cover sends it again
+        });
+        if (cover) await libraryFiles.keepCover(entry.kind, entry.id, cover);
+        else await changeFiles((all) => all[entry.id] && delete all[entry.id].cover);
+        covered ||= !!cover;
+      }
+    });
+  }
+  if (covered) await chrome.storage.local.set({ [COVERS_KEY]: Date.now() });
+
+  // Making room: a file that was just sent is among them, so the list of files is read again.
+  const sent = keep ? await readFiles() : {};
+  for (const entry of keep ? entries : []) {
+    const about = sent[entry.id];
+    if (keep.has(entry.id) || !about?.drive || !here[entry.kind].has(entry.id)) continue;
+    if (fetching.has(entry.id) || Date.now() - (fetchedAt.get(entry.id) || 0) < OPENING_MS) continue;
+    await attempt(async () => {
+      if (await drive.holdsFile(about.drive, about.size)) return libraryFiles.drop(entry.kind, entry.id);
+      // Deleted in Drive: the file stays here. Forgetting the one in Drive makes the next round send it again.
+      await changeFiles((all) => delete all[entry.id]);
+    });
   }
 
   // A book that was removed: its file leaves Drive, and this computer when another computer removed it.
@@ -351,6 +407,7 @@ async function syncFiles() {
     if (live.has(`${about.kind}:${id}`) || !removedLongAgo(`${about.kind}:${id}`)) continue;
     await attempt(async () => {
       await drive.binFile(about.drive);
+      if (about.cover?.drive) await drive.binFile(about.cover.drive);
       await changeFiles((all) => delete all[id]);
     });
   }
@@ -377,7 +434,10 @@ async function syncOnce(options) {
   if (!(await isOn())) return { skipped: true, applied: [] };
   try {
     const result = await syncRecords(options);
-    if (result.cached) return result;
+    if (result.cached) {
+      if (options?.files !== false && (await keepChoice()) !== keptAs) syncFilesSoon();
+      return result;
+    }
     await setStatus({ syncedAt: Date.now(), error: null });
     if (options?.files !== false) syncFilesSoon();
     return result;

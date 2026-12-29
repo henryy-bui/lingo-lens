@@ -26,6 +26,7 @@ import { addRecent, keepPage, keepPdfCover, listRecent, loadLocalFile, pageToOpe
 import { fetchLibraryFile, syncAccountNow } from '../ui/account-sync.js';
 import { keepPref, pullPrefs } from '../ui/view-prefs.js';
 import { createThumbnails } from './thumbnails.js';
+import { markOpened } from '../ui/opened-here.js';
 import { renderOutline } from './outline.js';
 import { createDocWords } from './doc-words.js';
 import { createHighlights } from './highlights.js';
@@ -766,6 +767,7 @@ async function loadDocument(source, info, file = null) {
       return entry;
     }
     makeCover(pdf, info.key).catch(() => {}); // without one, the library shows the title
+    markOpened(info.key); // the library lists it under what is read on this computer
     return added;
   } catch (err) {
     if (doc.task === task) showLoadError(err);

@@ -38,16 +38,26 @@ const inBrowser = {
       store.delete(id);
       store.delete(coverKey(id));
     }),
+  drop: (kind, id) => withStore(kind, 'readwrite', (store) => store.delete(id)),
+  cover: (kind, id) => withStore(kind, 'readonly', (store) => store.get(coverKey(id))),
+  keepCover: (kind, id, cover) => withStore(kind, 'readwrite', (store) => store.put(cover, coverKey(id))),
   ids: (kind) => withStore(kind, 'readonly', (store) => store.getAllKeys()).then((keys) => keys.filter(isFileKey)),
 };
 
 let files = inBrowser;
 
-/** The kept files: get(kind, id), put(kind, id, file), remove(kind, id) and ids(kind), where kind is 'book' or 'pdf'. */
+/**
+ * The kept files: get(kind, id), put(kind, id, file), remove(kind, id), drop(kind, id) and ids(kind), where kind is
+ * 'book' or 'pdf'. remove is for a book that left the library. drop only lets go of the file and keeps the cover.
+ * cover(kind, id) is the small picture for the shelf, if one was made, and keepCover(kind, id, picture) stores one.
+ */
 export const libraryFiles = {
   get: (kind, id) => files.get(kind, id),
   put: (kind, id, file) => files.put(kind, id, file),
   remove: (kind, id) => files.remove(kind, id),
+  drop: (kind, id) => files.drop(kind, id),
+  cover: (kind, id) => files.cover(kind, id),
+  keepCover: (kind, id, cover) => files.keepCover(kind, id, cover),
   ids: (kind) => files.ids(kind),
 };
 

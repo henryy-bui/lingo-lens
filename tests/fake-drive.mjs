@@ -50,7 +50,7 @@ export function createFakeDrive() {
     if (!upload && id && method === 'GET') {
       const file = files.get(id);
       if (!file || file.trashed) return missing();
-      if (url.searchParams.get('alt') !== 'media') return json(200, { id, md5Checksum: md5(file.bytes) });
+      if (url.searchParams.get('alt') !== 'media') return json(200, { id, md5Checksum: md5(file.bytes), size: String(file.bytes.length), trashed: false });
       const range = /bytes=(\d+)-(\d+)/.exec(headers.get('Range') || '');
       return new Response(range ? file.bytes.slice(Number(range[1]), Number(range[2]) + 1) : file.bytes, { status: range ? 206 : 200 });
     }
@@ -109,7 +109,10 @@ export function createFakeLibraryFiles() {
     kept,
     get: async (kind, id) => kept.get(name(kind, id)) || null,
     put: async (kind, id, file) => void kept.set(name(kind, id), file),
-    remove: async (kind, id) => void kept.delete(name(kind, id)),
-    ids: async (kind) => [...kept.keys()].filter((key) => key.startsWith(`${kind}/`)).map((key) => key.slice(kind.length + 1)),
+    remove: async (kind, id) => void (kept.delete(name(kind, id)), kept.delete(name(kind, `cover-${id}`))),
+    drop: async (kind, id) => void kept.delete(name(kind, id)),
+    cover: async (kind, id) => kept.get(name(kind, `cover-${id}`)),
+    keepCover: async (kind, id, cover) => void kept.set(name(kind, `cover-${id}`), cover),
+    ids: async (kind) => [...kept.keys()].filter((key) => key.startsWith(`${kind}/`) && !key.startsWith(`${kind}/cover-`)).map((key) => key.slice(kind.length + 1)),
   };
 }

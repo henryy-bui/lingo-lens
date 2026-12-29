@@ -34,6 +34,7 @@ import { createBookmarks } from './bookmarks.js';
 import { createKeys } from './keys.js';
 import { createPaging, createScrolling, listenToWheel } from './flow.js';
 import { createSearch } from './search-panel.js';
+import { markOpened } from '../ui/opened-here.js';
 
 const $ = (id) => document.getElementById(id);
 const View = globalThis.LVBookView;
@@ -794,6 +795,7 @@ async function start() {
     book = entry && (await openBook(bookId));
   }
   if (!book) return $('message').replaceChildren('This book is no longer on this computer. Please open its file again in the ', h('a', { href: '../text/text.html' }, 'library'), '.');
+  markOpened(bookId); // the library lists it under what is read on this computer
   document.title = `${book.title} | LingoLens`;
   $('book-title').textContent = book.title;
   $('book-title').title = `${book.title}${book.author ? ` by ${book.author}` : ''}`;
