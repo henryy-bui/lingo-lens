@@ -231,6 +231,8 @@
         <p class="hint">Your daily counts are kept in a tab called LingoLens Progress in your own Google Sheet.</p>
         <label class="toggle"><input type="checkbox" data-setting="syncAccount"><span>Keep my library and settings the same on all my computers</span></label>
         <p class="hint">Your books, PDFs and texts with the place in each, your bookmarks, stories, practice and settings are kept in a folder called LingoLens in your own Google Drive. Sign in with the same Google account on another computer and they are all there.</p>
+        <label class="toggle"><input type="checkbox" data-setting="sendFiles"><span>Send the files of my books and PDFs to Google Drive</span></label>
+        <p class="hint">You can choose otherwise for each book and PDF on the shelf of the library, with "Drive: on" or "Drive: off" under its cover. Your place, your bookmarks and the covers are shared either way.</p>
         <label class="select-row">
           <span>Books and PDFs kept on this computer</span>
           <select data-setting="keepFiles" class="input">
@@ -240,6 +242,8 @@
           </select>
         </label>
         <p class="hint">To save space, the files of the other books stay only in your Google Drive. They keep their place on the shelf, and LingoLens gets a file again when you open its book, which needs a connection. This works while your library is kept the same on all your computers.</p>
+        <label class="toggle"><input type="checkbox" data-setting="keepBooks"><span>Keep a copy of each EPUB book in LingoLens</span></label>
+        <p class="hint">Without a copy, a book you open takes no space in the browser and is not sent to your Google Drive. LingoLens remembers your place and your bookmarks, and asks you to choose the file again each time you open the book. Books you opened before keep their copy until you remove them.</p>
       </section>
 
       <section class="card">

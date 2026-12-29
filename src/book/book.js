@@ -24,7 +24,7 @@ import { suggestFrom, wordsToLearn } from '../shared/suggest.js';
 import { extractSentence } from '../shared/text-tools.js';
 import { bookSource } from '../shared/pasted-text.js';
 import { chapterOf, parentEntry, partOfOldChapter } from '../shared/epub.js';
-import { listBooks, openBook, setBookPlace } from './books.js';
+import { listBooks, readBook, setBookPlace, takeBook } from './books.js';
 import { fetchLibraryFile, syncAccountNow } from '../ui/account-sync.js';
 import { keepPref, pullPrefs } from '../ui/view-prefs.js';
 import { safeSheet } from './book-style.js';
@@ -783,17 +783,40 @@ store.onChange(() => {
 });
 history.scrollRestoration = 'manual';
 
+/** A book of which LingoLens keeps no copy: the learner chooses its file again, and it is read from there. */
+function askForFile(entry) {
+  return new Promise((resolve) => {
+    const note = h('p', { class: 'small', role: 'status' });
+    const choose = async (event) => {
+      const [file] = event.target.files || [];
+      event.target.value = '';
+      if (!file) return;
+      const chosen = await readBook(file, entry).catch(() => null);
+      if (!chosen) return (note.textContent = `That file is not "${entry.title}". Please choose the file of this book.`);
+      $('message').textContent = 'Opening the book';
+      resolve(chosen);
+    };
+    $('message').replaceChildren(
+      h('p', null, `The file of "${entry.title}" is not kept in LingoLens. Choose it again to go on where you stopped.`),
+      h('label', { class: 'btn primary' }, 'Choose the file', h('input', { type: 'file', accept: '.epub,application/epub+zip', hidden: true, onchange: choose })),
+      note,
+      h('p', { class: 'small' }, h('a', { href: '../text/text.html' }, 'Back to the library'))
+    );
+  });
+}
+
 async function start() {
   await syncAccountNow(); // the place may have moved on another computer
   const find = async () => (await listBooks()).find((item) => item.id === bookId);
   let entry = await find();
-  book = entry && (await openBook(bookId));
+  book = entry && (await takeBook(bookId));
   if (!book) {
     // A book another computer added: its file is in the learner's Google Drive.
     $('message').textContent = 'Getting this book from your Google Drive. A large book can take a minute.';
     if (await fetchLibraryFile(bookId)) entry = await find();
-    book = entry && (await openBook(bookId));
+    book = entry && (await takeBook(bookId));
   }
+  if (!book && entry) book = await askForFile(entry);
   if (!book) return $('message').replaceChildren('This book is no longer on this computer. Please open its file again in the ', h('a', { href: '../text/text.html' }, 'library'), '.');
   markOpened(bookId); // the library lists it under what is read on this computer
   document.title = `${book.title} | LingoLens`;

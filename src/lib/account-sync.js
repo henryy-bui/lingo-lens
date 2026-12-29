@@ -17,6 +17,9 @@
  * synced as a wish: it starts to work on a computer once the learner allows it in the popup there.
  * The words are in the sheet, and the streak and the review history in its progress tab.
  *
+ * The learner decides for each book and PDF whether its file goes to Drive (the choice on the shelf, and the
+ * sendFiles setting for those without a choice). The place, the bookmarks and the cover are shared either way.
+ *
  * A learner who is short of space chooses to keep only the files of the books read last on a computer
  * (the keepFiles setting). The others stay on the shelf and in Drive, and are fetched again when opened.
  */
@@ -35,6 +38,7 @@ export const SYNC_KEY = 'accountSync'; // { seen, ready, unsent, stateId, folder
 export const STATUS_KEY = 'accountSyncStatus'; // { syncedAt, error, fileError }, each error { code, message } or null, for the pages
 export const FILES_KEY = 'syncFiles'; // { [id of a book or PDF]: { drive, size, name, type, kind, cover } }: its file in Drive, and its cover { drive, size } once one was made
 export const COVERS_KEY = 'coversAt'; // when a cover last came from Drive, so an open library shows it
+export const SEND_KEY = 'fileSync'; // { [id of a book or PDF]: 'on' or 'off' }: what the learner chose for its file. Without a choice the sendFiles setting decides
 const UPLOADS_KEY = 'syncUploads'; // { [id]: address }: uploads that were started, to go on with them
 
 const FOLDER_NAME = 'LingoLens';
@@ -57,12 +61,12 @@ const LISTS = {
   story: { key: 'stories', at: (story) => time(story.created) },
 };
 /* An object under one key, of which every entry is a record. */
-const MAPS = { note: 'grammarNotes', gp: 'grammarPractice', file: FILES_KEY, view: 'viewPrefs', tr: 'sentenceTranslations' };
+const MAPS = { note: 'grammarNotes', gp: 'grammarPractice', file: FILES_KEY, fs: SEND_KEY, view: 'viewPrefs', tr: 'sentenceTranslations' };
 /* Kinds of which a record is a list of answers that cost something to make. Two computers that added to it keep both. */
 const JOINED = ['tr'];
 /* A key that is one record. */
 const WHOLE = ['sentencePractice', 'storyPrefs', 'linePractice'];
-const SYNCED_SETTINGS = Object.keys(DEFAULT_SETTINGS).filter((name) => !['syncAccount', 'keepFiles'].includes(name)); // both are a choice for one computer
+const SYNCED_SETTINGS = Object.keys(DEFAULT_SETTINGS).filter((name) => !['syncAccount', 'keepFiles', 'keepBooks'].includes(name)); // each is a choice for one computer
 const bookmarksKey = (id) => `bookmarks-${id}`; // as in src/book/books.js
 
 const LOCAL_KEYS = [...Object.values(LISTS).map((list) => list.key), ...Object.values(MAPS), ...WHOLE];
@@ -329,9 +333,17 @@ async function idsToKeep(entries) {
   return new Set([...entries].sort((a, b) => b.at - a.at).slice(0, count).map((entry) => entry.id));
 }
 
+/** Tells for the id of a book or PDF whether the learner wants its file in Drive. */
+async function sendChoice() {
+  const [{ [SEND_KEY]: chosen = {} }, { settings }] = await Promise.all([chrome.storage.local.get(SEND_KEY), chrome.storage.sync.get('settings')]);
+  const byDefault = { ...DEFAULT_SETTINGS, ...(settings || {}) }.sendFiles !== false;
+  return (id) => (chosen[id] ? chosen[id] === 'on' : byDefault);
+}
+
 /**
  * Sends the files Drive does not have yet, fetches the small ones this computer does not have, and
- * tidies up after a book was removed. The covers go the same way, all of them. For a learner who keeps only the books read last, no file is
+ * tidies up after a book was removed. Only the files the learner wants in Drive are sent, and one that is
+ * no longer wanted there leaves Drive from a computer that has it. The covers go the same way, all of them. For a learner who keeps only the books read last, no file is
  * fetched before its book is opened, and the files of the other books leave this computer once Drive
  * is seen to hold them. Returns true when the list of files in Drive changed.
  * A file that fails does not stop the others. The first failure is thrown at the end.
@@ -346,6 +358,7 @@ async function syncFiles() {
   const here = {};
   for (const kind of Object.keys(FILE_TYPES)) here[kind] = new Set((await libraryFiles.ids(kind).catch(() => [])).map(String));
   const keep = await idsToKeep(entries);
+  const wanted = await sendChoice();
   const live = new Set(entries.map((entry) => `${entry.kind}:${entry.id}`));
   const removedLongAgo = (name) => own.seen[name]?.gone && Date.now() - own.seen[name].at > UNDO_MS;
   let failure = null;
@@ -360,7 +373,16 @@ async function syncFiles() {
   for (const entry of entries) {
     const about = known[entry.id];
     const kept = here[entry.kind].has(entry.id);
-    if (!about && kept) {
+    if (!wanted(entry.id)) {
+      // Taken out of Drive by a computer that has the file, so the only copy is never the one that goes.
+      if (about && kept) {
+        await attempt(async () => {
+          await drive.binFile(about.drive);
+          if (about.cover?.drive) await drive.binFile(about.cover.drive);
+          await changeFiles((all) => delete all[entry.id]);
+        });
+      }
+    } else if (!about && kept) {
       const file = await libraryFiles.get(entry.kind, entry.id).catch(() => null);
       if (file) await attempt(() => sendFile(own, entry, file));
     } else if (about && !kept && !keep && about.size <= SMALL_FILE_BYTES) await attempt(() => fetchFile(entry.id));
@@ -369,7 +391,7 @@ async function syncFiles() {
   // The covers are small, so every computer has them all, also of a book whose file it does not keep or has not fetched yet.
   let covered = false;
   for (const [entry, about] of entries.map((entry) => [entry, known[entry.id]])) {
-    if (!about?.drive) continue; // a book that was sent in this round has its cover sent in the next
+    if (!about?.drive || !wanted(entry.id)) continue; // a book that was sent in this round has its cover sent in the next
     await attempt(async () => {
       const mine = await libraryFiles.cover(entry.kind, entry.id);
       const made = mine instanceof Blob && mine.size > 0;

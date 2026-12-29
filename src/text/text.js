@@ -101,7 +101,7 @@ function dropCover(id) {
 function bookItem(book) {
   const progress = book.progress || 0;
   const read = progress >= 0.995 ? 'Finished' : progress >= 0.005 ? `${Math.round(progress * 100)}% read` : book.chapter || book.place?.part > 0 ? 'Started' : 'Not started yet';
-  return { id: book.id, kind: 'EPUB', title: book.title, by: book.author, href: bookPage(book.id), cover: coverOf, progress, read, status: progress >= 0.995 ? 'finished' : read === 'Not started yet' ? 'new' : 'reading', at: Date.parse(book.read || book.at) || 0, remove: () => removeBookItem(book) };
+  return { id: book.id, kind: 'EPUB', file: true, title: book.title, by: book.author, href: bookPage(book.id), cover: coverOf, progress, read, status: progress >= 0.995 ? 'finished' : read === 'Not started yet' ? 'new' : 'reading', at: Date.parse(book.read || book.at) || 0, remove: () => removeBookItem(book) };
 }
 
 function siteOf(url) {
@@ -116,7 +116,7 @@ function pdfItem(pdf) {
   const page = pageToOpen(pdf.id, pdf) || 1;
   const title = pdf.title || pdf.name || 'Untitled PDF';
   const href = pdfPage(pdf.kind === 'url' ? `file=${encodeURIComponent(pdf.url)}` : `local=${encodeURIComponent(pdf.id)}`);
-  return { id: pdf.id, kind: 'PDF', title, by: pdf.kind === 'url' ? siteOf(pdf.url) : '', href, cover: pdfCover, progress: pdf.pages ? Math.min(1, page / pdf.pages) : 0, read: pdf.pages ? `Page ${page} of ${pdf.pages}` : '', status: pdfStatus(page, pdf.pages), at: pdf.openedAt || 0, remove: () => removePdfItem(pdf, title) };
+  return { id: pdf.id, kind: 'PDF', file: pdf.kind === 'local', title, by: pdf.kind === 'url' ? siteOf(pdf.url) : '', href, cover: pdfCover, progress: pdf.pages ? Math.min(1, page / pdf.pages) : 0, read: pdf.pages ? `Page ${page} of ${pdf.pages}` : '', status: pdfStatus(page, pdf.pages), at: pdf.openedAt || 0, remove: () => removePdfItem(pdf, title) };
 }
 
 function textItem(text) {
@@ -124,6 +124,24 @@ function textItem(text) {
 }
 
 const progressBar = ({ progress }) => h('div', { class: 'book-progress', 'aria-hidden': 'true' }, h('div', { style: `width: ${Math.round(progress * 100)}%` }));
+
+/* The learner decides for each book and PDF whether its file goes to Google Drive (see src/lib/account-sync.js). */
+const SEND_KEY = 'fileSync';
+let sendChoices = {};
+let syncing = false; // signed in, with the library kept the same on all computers
+
+function driveChoice(item) {
+  if (!item.file || !syncing) return null;
+  const on = sendChoices[item.id] ? sendChoices[item.id] === 'on' : store.settings?.sendFiles !== false;
+  const choose = async () => {
+    const { [SEND_KEY]: chosen = {} } = await chrome.storage.local.get(SEND_KEY);
+    await chrome.storage.local.set({ [SEND_KEY]: { ...chosen, [item.id]: on ? 'off' : 'on' } });
+  };
+  const title = on
+    ? 'The file is kept in your Google Drive, for your other computers. Click to keep it on this computer only.'
+    : 'The file stays on this computer. Click to keep it in your Google Drive too, for your other computers.';
+  return h('button', { class: 'link book-drive', type: 'button', 'aria-pressed': String(on), 'aria-label': `Keep the file of ${item.title} in Google Drive`, title, onclick: choose }, on ? 'Drive: on' : 'Drive: off');
+}
 
 function bookCard(item) {
   return h(
@@ -137,7 +155,8 @@ function bookCard(item) {
       h('span', { class: 'book-author' }, h('span', { class: 'book-kind' }, item.kind === 'TEXT' ? 'Text' : item.kind), item.by ? ` ${item.by}` : null)
     ),
     item.kind === 'TEXT' ? null : progressBar(item),
-    h('div', { class: 'book-foot' }, h('span', null, item.read), h('button', { class: 'link danger', type: 'button', 'aria-label': `Remove ${item.title}`, onclick: item.remove }, 'Remove'))
+    h('div', { class: 'book-foot' }, h('span', null, item.read), h('button', { class: 'link danger', type: 'button', 'aria-label': `Remove ${item.title}`, onclick: item.remove }, 'Remove')),
+    driveChoice(item)
   );
 }
 
@@ -155,6 +174,7 @@ let openedHere = {};
 
 /** What was opened here. The first time, that is what this computer holds: the texts, the PDFs from the web and the books and PDFs whose file is here. */
 async function loadOpened() {
+  sendChoices = (await chrome.storage.local.get(SEND_KEY))[SEND_KEY] || {};
   openedHere = await readOpened();
   if ((await chrome.storage.local.get(OPENED_READY_KEY))[OPENED_READY_KEY]) return;
   const files = await Promise.all(['book', 'pdf'].map((kind) => libraryFiles.ids(kind).catch(() => [])));
@@ -305,7 +325,7 @@ async function openChosen(file) {
       location.href = pdfPage('open=1');
       return;
     }
-    const entry = await addBook(file);
+    const entry = await addBook(file, { keep: store.settings?.keepBooks !== false });
     $('book-note').textContent = '';
     location.href = bookPage(entry.id);
   } catch (err) {
@@ -497,6 +517,11 @@ async function renderSync() {
   const line = syncLine({ signedIn: !!authAccount, on: store.settings?.syncAccount !== false, status: accountSyncStatus });
   $('sync-note').textContent = line;
   $('sync-note').hidden = !line;
+  const now = !!authAccount && store.settings?.syncAccount !== false;
+  if (now !== syncing) {
+    syncing = now;
+    if (!reading) renderShelf();
+  }
 }
 
 let shelfTimer = 0;
@@ -507,6 +532,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes[STORE_KEY]) {
     texts = changes[STORE_KEY].newValue || [];
     if (!reading) renderLibrary();
+  }
+  if (changes[SEND_KEY]) {
+    sendChoices = changes[SEND_KEY].newValue || {};
+    if (!reading) renderShelf();
   }
   // A book, PDF or text was opened in another tab.
   if (changes[OPENED_KEY]) {
@@ -526,7 +555,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (!reading) renderLibrary();
   }, 300);
 });
-store.onChange(() => reading && !form.isOpen() && renderText());
+store.onChange(() => (reading ? !form.isOpen() && renderText() : renderSync().then(renderShelf))); // also a setting changed in the popup
 
 // Back on this tab after a while: what the other computers changed meanwhile is asked for, which costs one small request.
 document.addEventListener('visibilitychange', () => document.hidden || syncAccountNow(15000).then(renderSync));

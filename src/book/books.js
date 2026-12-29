@@ -11,6 +11,7 @@ import { EpubError, openEpub } from '../shared/epub.js';
 const LIST_KEY = 'epubBooks';
 const DB_NAME = 'lingolens-books';
 const STORE = 'files';
+const HANDED_OVER = 'handed-over'; // { id, file }: a book of which no copy is kept, on its way from the library to the reader
 export const MAX_BOOKS = 20;
 export const MAX_BOOK_BYTES = 200 * 1024 * 1024;
 
@@ -70,9 +71,10 @@ const open = async (file, name = '') => openEpub(await readZip(file), { fallback
 /**
  * Adds a book the learner chose. Returns its entry in the list: { id, title, author, parts, place, progress, at, read }.
  * place is where the learner is, as { part, block, at, gap } (see book.js), progress is from 0 to 1, and
- * read is when it was read last.
+ * read is when it was read last. With keep: false no copy of the file is kept: it is only handed to the reader,
+ * which takes it at once (takeBook), and the learner chooses the file again the next time.
  */
-export async function addBook(file) {
+export async function addBook(file, { keep = true } = {}) {
   if (file.size > MAX_BOOK_BYTES) throw new EpubError('This book is larger than 200 MB, which is more than LingoLens can keep. Books that large are mostly pictures.');
   const book = await open(file, file.name || '');
   const list = await listBooks();
@@ -84,10 +86,10 @@ export async function addBook(file) {
   if (others.length >= MAX_BOOKS) throw new EpubError(`Your library holds ${MAX_BOOKS} books, which is the most LingoLens keeps. Please remove a book you have finished first.`);
 
   const id = `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  await withStore('readwrite', (store) => store.put(file, id)).catch((err) => {
+  await withStore('readwrite', (store) => (keep ? store.put(file, id) : store.put({ id, file }, HANDED_OVER))).catch((err) => {
     throw err?.name === 'QuotaExceededError' ? new EpubError('There is not enough free space on this computer to keep this book. Please remove another book first.') : err;
   });
-  navigator.storage?.persist?.().catch(() => {}); // asks Chrome not to clear the books when the disk is nearly full
+  if (keep) navigator.storage?.persist?.().catch(() => {}); // asks Chrome not to clear the books when the disk is nearly full
   const now = new Date().toISOString();
   const entry = { id, title: book.title, author: book.author, parts: book.parts.length, place: older?.place || null, progress: older?.progress || 0, at: now, read: now };
   if (older?.chapter && !older.place) entry.chapter = older.chapter;
@@ -103,6 +105,21 @@ export async function addBook(file) {
 export async function openBook(id) {
   const file = await withStore('readonly', (store) => store.get(id)).catch(() => null);
   return file ? open(file) : null;
+}
+
+/** The book to read: the kept one, or the one the library just handed over. Null when its file is not here. */
+export async function takeBook(id) {
+  const kept = await openBook(id);
+  if (kept) return kept;
+  const handed = await withStore('readonly', (store) => store.get(HANDED_OVER)).catch(() => null);
+  if (handed) await withStore('readwrite', (store) => store.delete(HANDED_OVER)).catch(() => {});
+  return handed?.id === id && handed.file ? open(handed.file, handed.file.name || '') : null;
+}
+
+/** Opens the file the learner chose for a book of the list, without keeping it. Null when it is another book. */
+export async function readBook(file, entry) {
+  const book = await open(file, file.name || '');
+  return book.title === entry.title && book.author === entry.author ? book : null;
 }
 
 /** Removes a book. Returns a function that brings it back with its file, cover, place and bookmarks while the page is open. */

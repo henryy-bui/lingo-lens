@@ -580,6 +580,45 @@ describe('EPUB books', { skip: skipReason }, () => {
     await page.waitFor(`document.querySelector('#size-now').textContent === '14' && document.documentElement.dataset.theme === 'sepia'`);
   });
 
+  test('a learner who keeps no copies reads a book from its own file, and chooses it again to go on', async () => {
+    const fileKeys = () =>
+      page.eval(`new Promise((resolve) => { const open = indexedDB.open('lingolens-books', 1); open.onsuccess = () => { const keys = open.result.transaction('files').objectStore('files').getAllKeys(); keys.onsuccess = () => resolve(keys.result.map(String)); }; })`);
+    await setSettings(page, { levelMarks: 'B2', keepBooks: false });
+    await page.eval(`chrome.storage.local.set({ epubBooks: [] })`);
+    await openLibrary();
+    await page.reload();
+    await page.waitFor(`!document.querySelector('#library-view').hidden`);
+    await choose(makeZip(BOOK), 'garden.epub');
+    await bookShown();
+    const id = await page.eval(`new URLSearchParams(location.search).get('id')`);
+    const keys = await fileKeys();
+    assert.equal(keys.includes(id), false, 'no copy of the book is kept');
+    assert.equal(keys.includes('handed-over'), false, 'what the library handed over is taken at once');
+    await contents('Chapter Two: Habits');
+    await page.waitFor(`/^Chapter Two|^The list/.test(document.querySelector('#section').textContent)`);
+    await sleep(700); // the place is kept a moment after the page settles
+
+    await page.reload();
+    await page.waitFor(`/is not kept in LingoLens/.test(document.querySelector('#message').textContent)`);
+    const pick = (buffer) =>
+      page.eval(`(() => {
+        const bytes = Uint8Array.from(atob('${buffer}'), (c) => c.charCodeAt(0));
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], 'again.epub', { type: 'application/epub+zip' }));
+        const input = document.querySelector('#message input[type=file]');
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      })()`);
+    await pick(Buffer.from(makeZip(RICH_BOOK)).toString('base64'));
+    await page.waitFor(`/That file is not/.test(document.querySelector('#message').textContent)`);
+    await pick(Buffer.from(makeZip(BOOK)).toString('base64'));
+    await bookShown();
+    await page.waitFor(`/^Chapter Two|^The list/.test(document.querySelector('#section').textContent)`);
+    assert.equal((await fileKeys()).includes(id), false);
+    await setSettings(page, { levelMarks: 'B2', keepBooks: true });
+  });
+
   test('no errors were logged', async () => {
     assert.deepEqual(page.errors(), []);
   });

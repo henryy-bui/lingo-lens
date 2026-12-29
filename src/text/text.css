@@ -69,6 +69,8 @@
 .paste-dialog p { margin: 0; }
 /* Remove stays quiet until it is pointed at, so the titles stand out. */
 .book-foot .link.danger { color: var(--muted); }
+.book-drive { align-self: flex-start; padding-top: 2px; color: var(--muted); font-size: 12.5px; }
+.book-drive[aria-pressed="true"] { color: var(--lv-accent-ink); }
 .book-foot .link.danger:hover, .book-foot .link.danger:focus-visible { color: var(--again); }
 @media (prefers-reduced-motion: reduce) { .cover img, .no-cover, .text-cover { transition: none; } }
 .file-btn { cursor: pointer; }

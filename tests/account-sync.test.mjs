@@ -262,6 +262,47 @@ test('a learner who keeps only the books read last makes room once Drive holds t
   assert.equal(drive.marked('book').length, 2);
 });
 
+test('the learner chooses for each book whether its file goes to Drive', async () => {
+  const desk = computer({ epubBooks: [book('m1'), book('m2')] });
+  await desk.files.put('book', 'm1', epub('one'));
+  await desk.files.put('book', 'm2', epub('two'));
+  desk.storage.sync.settings = { sendFiles: false };
+  desk.storage.local.fileSync = { m2: 'on' };
+  await desk.sync();
+  assert.deepEqual(drive.marked('book').map((file) => file.name), ['Book m2.epub'], 'only the book that was chosen is sent');
+
+  const lap = computer();
+  await lap.sync();
+  assert.equal(lap.storage.local.epubBooks.length, 2, 'both books are on the shelf of the other computer');
+  assert.equal(lap.storage.sync.settings.sendFiles, false, 'and so is the choice for the books without one');
+  assert.deepEqual(lap.storage.local.fileSync, { m2: 'on' });
+  assert.equal(await (await lap.files.get('book', 'm2')).text(), 'two');
+  assert.equal(await lap.files.get('book', 'm1'), null);
+
+  // Taken out of Drive again: the copies on both computers stay, and neither sends it back.
+  lap.storage.local.fileSync = { m2: 'off' };
+  await lap.sync();
+  await lap.sync();
+  assert.equal(drive.marked('book').length, 0);
+  assert.ok(await lap.files.get('book', 'm2'));
+  await desk.sync();
+  await desk.sync();
+  assert.equal(drive.marked('book').length, 0);
+  assert.ok(await desk.files.get('book', 'm2'));
+  assert.equal('m2' in (desk.storage.local[FILES_KEY] || {}), false);
+
+  // A computer that does not have the file leaves the one in Drive alone.
+  desk.storage.local.fileSync = { m1: 'on', m2: 'off' };
+  await desk.sync();
+  await desk.sync();
+  const bare = computer();
+  bare.storage.sync.settings = { keepFiles: '1' };
+  await bare.sync();
+  bare.storage.local.fileSync = { m1: 'off', m2: 'off' };
+  await bare.sync();
+  assert.deepEqual(drive.marked('book').map((file) => file.name), ['Book m1.epub'], 'the only copy it could reach is not thrown away by a computer without the file');
+});
+
 test('a file that was deleted in Drive stays on the computer and is sent again', async () => {
   const desk = computer({ epubBooks: [book('d1', { read: '2026-12-03T10:00:00.000Z' }), book('d2')] });
   await desk.files.put('book', 'd1', epub('one'));

@@ -337,7 +337,11 @@
     // The library, the settings, the stories and the practice are shared between computers through the learner's Google Drive.
     syncAccount: true,
     // Files of books kept on this computer: 'all', or '3' or '1' for those read last.
+    // The files of books and PDFs go to Drive, unless the learner chose otherwise for one of them.
+    sendFiles: true,
     keepFiles: 'all',
+    // A copy of each EPUB book is kept in LingoLens. Without one, its file is chosen again each time.
+    keepBooks: true,
     // A reminder at this time of day ('HH:MM') when words are waiting, or '' for no reminder.
     reviewReminder: '',
     // Harder words the learner has not saved get a coloured underline: '' (off), or 'B1', 'B2', 'C1', 'C2' and harder.

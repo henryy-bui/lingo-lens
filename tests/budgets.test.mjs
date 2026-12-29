@@ -46,7 +46,8 @@ test('the package stays within its size budget', (t) => {
   // sending and fetching the files of books in pieces. Only the background worker loads it.
   // Raised to 1570 KB on 2026-12-28 for syncing the look of the readers, the options that need a permission and the translations.
   // Raised to 1580 KB on 2026-12-29 for keeping only the books read last on a computer and for sharing the covers.
-  assert.ok(parts.src < 1580 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
+  // Raised to 1590 KB on 2026-12-29 for the two lists of the library and for reading an EPUB book of which no copy is kept.
+  assert.ok(parts.src < 1590 * KB, `src is ${(parts.src / KB).toFixed(0)} KB`);
 });
 
 test('the scripts each page loads stay within their budgets', (t) => {
